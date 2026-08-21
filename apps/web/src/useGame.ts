@@ -4,12 +4,18 @@ import {
   bestDiscard,
   createGame,
   getLegalActions,
+  nextHandConfig,
   type Action,
   type GameState,
   type Seat,
 } from "@mahjong/rules-engine";
 
 export const HUMAN_SEAT: Seat = 0;
+
+export interface MatchConfig {
+  minFan: number;
+  useFlowers: boolean;
+}
 
 const AUTO_DELAY_MS = 600;
 
@@ -66,7 +72,8 @@ function autoAction(game: GameState): Action {
 }
 
 export function useGame() {
-  const [game, setGame] = useState<GameState>(() => createGame());
+  const [config, setConfig] = useState<MatchConfig>({ minFan: 0, useFlowers: true });
+  const [game, setGame] = useState<GameState>(() => createGame(config));
 
   const dispatch = useCallback((action: Action) => {
     setGame((g) => applyAction(g, action));
@@ -78,7 +85,20 @@ export function useGame() {
     return () => clearTimeout(timer);
   }, [game, dispatch]);
 
-  const newGame = useCallback(() => setGame(createGame()), []);
+  const newGame = useCallback(() => setGame(createGame(config)), [config]);
 
-  return { game, dispatch, newGame };
+  const nextHand = useCallback(() => setGame((g) => createGame(nextHandConfig(g))), []);
+
+  const updateConfig = useCallback(
+    (patch: Partial<MatchConfig>) => {
+      setConfig((c) => {
+        const next = { ...c, ...patch };
+        setGame(createGame(next));
+        return next;
+      });
+    },
+    [],
+  );
+
+  return { game, dispatch, newGame, nextHand, config, updateConfig };
 }

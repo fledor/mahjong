@@ -8,10 +8,13 @@ import {
   applyAction,
   canWin,
   createGame,
+  fanToPoints,
   fullHandCounts,
   getLegalActions,
+  nextHandConfig,
   possibleChis,
   scoreWinner,
+  settleScore,
   tilesRemaining,
 } from "./game.js";
 
@@ -49,6 +52,7 @@ function makeState(
     winner: null,
     winnerType: null,
     winningTile: null,
+    discarderSeat: null,
     robbingKong: false,
     winByKong: false,
     winByDoubleKong: false,
@@ -58,6 +62,8 @@ function makeState(
     flowerHand: false,
     eightImmortals: false,
     roundNumber: 1,
+    scores: [0, 0, 0, 0],
+    minFan: 0,
     ...opts,
   };
 }
@@ -68,7 +74,7 @@ function empty(): Uint8Array {
 
 describe("createGame", () => {
   it("deals 13 concealed tiles to each of four players", () => {
-    const game = createGame(1234);
+    const game = createGame({ seed: 1234 });
     for (const player of game.players) {
       const total = fullHandCounts(player).reduce((a, b) => a + b, 0);
       expect(total).toBe(13);
@@ -76,7 +82,7 @@ describe("createGame", () => {
   });
 
   it("starts on the dealer (seat 0) in draw phase with the dead wall reserved", () => {
-    const game = createGame(1234);
+    const game = createGame({ seed: 1234 });
     expect(game.current).toBe(0);
     expect(game.phase).toBe("draw");
     expect(game.wallIndex).toBeGreaterThanOrEqual(52);
@@ -84,15 +90,15 @@ describe("createGame", () => {
   });
 
   it("is deterministic given a seed", () => {
-    const a = createGame(7);
-    const b = createGame(7);
+    const a = createGame({ seed: 7 });
+    const b = createGame({ seed: 7 });
     expect(a.wall).toEqual(b.wall);
   });
 });
 
 describe("draw / discard cycle", () => {
   it("draw moves the current player to discard phase with 14 tiles", () => {
-    const game = createGame(1);
+    const game = createGame({ seed: 1 });
     const after = applyAction(game, { type: "draw" });
     expect(after.phase).toBe("discard");
     expect(after.allowSelfDrawWin).toBe(true);
@@ -102,7 +108,7 @@ describe("draw / discard cycle", () => {
   });
 
   it("discard advances to the next seat in draw phase", () => {
-    const game = createGame(1);
+    const game = createGame({ seed: 1 });
     const drawn = applyAction(game, { type: "draw" });
     const tile = getLegalActions(drawn).find(
       (a): a is Extract<Action, { type: "discard" }> => a.type === "discard",
@@ -464,5 +470,82 @@ describe("flowers", () => {
     expect(after.phase).toBe("discard");
     const total = fullHandCounts(after.players[0]!).reduce((a, b) => a + b, 0);
     expect(total).toBe(1);
+  });
+});
+
+describe("settlement & next hand", () => {
+  it("converts fan to points with a cap", () => {
+    expect(fanToPoints("limit")).toBe(256);
+    expect(fanToPoints(0)).toBe(1);
+    expect(fanToPoints(3)).toBe(8);
+    expect(fanToPoints(9)).toBe(256);
+  });
+
+  it("settles a self-draw win: all three pay, dealer pays double", () => {
+    const winner = makePlayer(parseHand("1w 2w 3w 4t 5t 6t 7o 8o 9o 2w 3w 4w dong dong"));
+    const state = makeState([empty(), empty(), empty(), empty()], {
+      players: [makePlayer(empty()), winner, makePlayer(empty()), makePlayer(empty())],
+      phase: "won",
+      winner: 1,
+      winnerType: "zimo",
+      dealer: 0,
+    });
+    const s = settleScore(state)!;
+    expect(s.fan).toBe(3);
+    expect(s.deltas).toEqual([-16, 32, -8, -8]);
+  });
+
+  it("settles a discard win: only the discarder pays, doubled if dealer", () => {
+    const winner = makePlayer(parseHand("1w 2w 3w 4t 5t 6t 7o 8o 9o 2w 3w 4w dong"));
+    const state = makeState([empty(), empty(), empty(), empty()], {
+      players: [makePlayer(empty()), winner, makePlayer(empty()), makePlayer(empty())],
+      phase: "won",
+      winner: 1,
+      winnerType: "hu",
+      dealer: 0,
+      discarderSeat: 0,
+      winningTile: parseTile("dong"),
+    });
+    const s = settleScore(state)!;
+    expect(s.fan).toBe(2);
+    expect(s.deltas).toEqual([-8, 8, 0, 0]);
+  });
+
+  it("makes the winner the next dealer and carries scores", () => {
+    const winner = makePlayer(parseHand("1w 2w 3w 4t 5t 6t 7o 8o 9o 2w 3w 4w dong dong"));
+    const state = makeState([empty(), empty(), empty(), empty()], {
+      players: [makePlayer(empty()), winner, makePlayer(empty()), makePlayer(empty())],
+      phase: "won",
+      winner: 1,
+      winnerType: "zimo",
+      dealer: 0,
+      scores: [10, 20, 30, 40],
+    });
+    const next = nextHandConfig(state, 5);
+    expect(next.dealer).toBe(1);
+    expect(next.scores).toEqual([10 - 16, 20 + 32, 30 - 8, 40 - 8]);
+    expect(next.roundNumber).toBe(2);
+  });
+});
+
+describe("minimum fan", () => {
+  it("blocks a win below the configured minimum fan", () => {
+    const winning = parseHand("1w 2w 3w 4w 5w 6w 7t 7t 7t 8t 8t 8t 9o 9o");
+
+    const noMin = makeState([winning, empty(), empty(), empty()], {
+      phase: "discard",
+      current: 0,
+      allowSelfDrawWin: true,
+      minFan: 0,
+    });
+    expect(getLegalActions(noMin).some((a) => a.type === "zimo")).toBe(true);
+
+    const withMin = makeState([winning, empty(), empty(), empty()], {
+      phase: "discard",
+      current: 0,
+      allowSelfDrawWin: true,
+      minFan: 3,
+    });
+    expect(getLegalActions(withMin).some((a) => a.type === "zimo")).toBe(false);
   });
 });

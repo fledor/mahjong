@@ -63,6 +63,7 @@ export interface GameState {
   winner: Seat | null;
   winnerType: "hu" | "zimo" | null;
   winningTile: TileId | null;
+  discarderSeat: Seat | null;
   robbingKong: boolean;
   winByKong: boolean;
   winByDoubleKong: boolean;
@@ -72,6 +73,8 @@ export interface GameState {
   flowerHand: boolean;
   eightImmortals: boolean;
   roundNumber: number;
+  scores: number[];
+  minFan: number;
 }
 
 export type Action =
@@ -107,6 +110,36 @@ export function canWin(player: PlayerState, extraTile?: TileId): boolean {
   const counts = winningCounts(player);
   if (extraTile !== undefined) counts[extraTile]!++;
   return isStandardWinningHand(counts);
+}
+
+function winningFan(
+  state: GameState,
+  seat: Seat,
+  selfDrawn: boolean,
+  extraTile?: TileId,
+): number | "limit" | null {
+  const player = state.players[seat]!;
+  const counts = winningCounts(player);
+  if (extraTile !== undefined) counts[extraTile]!++;
+  if (!isStandardWinningHand(counts)) return null;
+  const result = scoreHongKongHand(counts, {
+    seatWind: SEAT_WIND[seat]!,
+    prevalentWind: state.prevalentWind,
+    selfDrawn,
+    fullyConcealed: player.melds.every((m) => !m.exposed),
+    kongCount: player.melds.filter((m) => m.kind === "kong").length,
+    winByKong: selfDrawn && state.kongStreak >= 1,
+    winByDoubleKong: selfDrawn && state.kongStreak >= 2,
+    flowers: player.flowers,
+  });
+  return result ? result.fan : null;
+}
+
+function meetsMinFan(fan: number | "limit" | null, minFan: number): boolean {
+  if (fan === null) return false;
+  if (minFan <= 0) return true;
+  if (fan === "limit") return true;
+  return fan >= minFan;
 }
 
 export function possibleChis(player: PlayerState, tile: TileId): TileId[][] {
@@ -161,9 +194,19 @@ function emptyPlayers(): PlayerState[] {
   }));
 }
 
-export function createGame(seed?: number): GameState {
-  const wall = buildFullWall();
-  shuffle(wall, seed);
+export interface GameConfig {
+  seed?: number;
+  dealer?: Seat;
+  prevalentWind?: WindName;
+  roundNumber?: number;
+  scores?: number[];
+  minFan?: number;
+  useFlowers?: boolean;
+}
+
+export function createGame(config: GameConfig = {}): GameState {
+  const wall = buildFullWall(config.useFlowers ?? true);
+  shuffle(wall, config.seed);
   const players = emptyPlayers();
   let idx = 0;
   for (const seat of SEATS) {
@@ -178,6 +221,7 @@ export function createGame(seed?: number): GameState {
       }
     }
   }
+  const dealer = config.dealer ?? 0;
   return {
     wall,
     wallIndex: idx,
@@ -186,9 +230,9 @@ export function createGame(seed?: number): GameState {
     discards: 0,
     wallExhausted: false,
     players,
-    dealer: 0,
-    prevalentWind: "dong",
-    current: 0,
+    dealer,
+    prevalentWind: config.prevalentWind ?? "dong",
+    current: dealer,
     phase: "draw",
     allowSelfDrawWin: false,
     lastDiscard: null,
@@ -198,6 +242,7 @@ export function createGame(seed?: number): GameState {
     winner: null,
     winnerType: null,
     winningTile: null,
+    discarderSeat: null,
     robbingKong: false,
     winByKong: false,
     winByDoubleKong: false,
@@ -206,7 +251,9 @@ export function createGame(seed?: number): GameState {
     winByLastCatch: false,
     flowerHand: false,
     eightImmortals: false,
-    roundNumber: 1,
+    roundNumber: config.roundNumber ?? 1,
+    scores: config.scores ?? [0, 0, 0, 0],
+    minFan: config.minFan ?? 0,
   };
 }
 
@@ -224,7 +271,11 @@ export function getLegalActions(state: GameState): Action[] {
       for (let tile = 0; tile < TILE_TYPE_COUNT; tile++) {
         if (player.concealed[tile]! > 0) actions.push({ type: "discard", tile });
       }
-      if (state.allowSelfDrawWin && canWin(player)) {
+      if (
+        state.allowSelfDrawWin &&
+        canWin(player) &&
+        meetsMinFan(winningFan(state, state.current, true), state.minFan)
+      ) {
         actions.push({ type: "zimo" });
       }
       for (let tile = 0; tile < TILE_TYPE_COUNT; tile++) {
@@ -390,10 +441,20 @@ function applyAddedKong(state: GameState, tile: TileId): GameState {
   return drawReplacement(state, players);
 }
 
-function computeClaim(discarder: Seat, tile: TileId, players: PlayerState[]): Claim | null {
+function computeClaim(
+  state: GameState,
+  discarder: Seat,
+  tile: TileId,
+  players: PlayerState[],
+): Claim | null {
   for (let step = 1; step <= 3; step++) {
     const seat = ((discarder + step) % 4) as Seat;
-    if (canWin(players[seat]!, tile)) return { seat, type: "hu" };
+    if (
+      canWin(players[seat]!, tile) &&
+      meetsMinFan(winningFan(state, seat, false, tile), state.minFan)
+    ) {
+      return { seat, type: "hu" };
+    }
   }
   for (let step = 1; step <= 3; step++) {
     const seat = ((discarder + step) % 4) as Seat;
@@ -410,7 +471,7 @@ function discard(state: GameState, tile: TileId): GameState {
   const seat = state.current;
   players[seat]!.concealed[tile]!--;
   players[seat]!.discards.push(tile);
-  const pendingClaim = computeClaim(seat, tile, players);
+  const pendingClaim = computeClaim(state, seat, tile, players);
   const base = {
     ...state,
     players,
@@ -507,6 +568,7 @@ function finishWin(
     winner: seat,
     winnerType: type,
     winningTile: tile,
+    discarderSeat: type === "hu" ? state.lastDiscard?.seat ?? null : null,
     robbingKong: flags.robbingKong ?? false,
     winByKong: flags.winByKong ?? false,
     winByDoubleKong: flags.winByDoubleKong ?? false,
@@ -551,4 +613,84 @@ export function scoreWinner(state: GameState): HongKongScore | null {
     earthlyHand: state.earthlyHand,
     flowers: player.flowers,
   });
+}
+
+export interface SettlementConfig {
+  capFan?: number;
+  capPoints?: number;
+}
+
+export interface Settlement {
+  winner: Seat;
+  winnerType: "hu" | "zimo";
+  fan: HongKongScore["fan"];
+  points: number;
+  deltas: number[];
+}
+
+export function fanToPoints(fan: HongKongScore["fan"], config: SettlementConfig = {}): number {
+  const capFan = config.capFan ?? 8;
+  const capPoints = config.capPoints ?? 256;
+  if (fan === "limit") return capPoints;
+  if (fan >= capFan) return capPoints;
+  return 2 ** fan;
+}
+
+export function settleScore(state: GameState, config: SettlementConfig = {}): Settlement | null {
+  if (state.phase !== "won" || state.winner === null || state.winnerType === null) {
+    return null;
+  }
+  const score = scoreWinner(state);
+  if (!score) return null;
+  const winner = state.winner;
+  const base = fanToPoints(score.fan, config);
+  const deltas = [0, 0, 0, 0];
+
+  if (state.winnerType === "zimo") {
+    const winnerIsDealer = winner === state.dealer;
+    for (const seat of SEATS) {
+      if (seat === winner) continue;
+      const pay = winnerIsDealer ? 2 * base : seat === state.dealer ? 2 * base : base;
+      deltas[winner]! += pay;
+      deltas[seat]! -= pay;
+    }
+  } else {
+    const payer = state.discarderSeat;
+    if (payer === null) return null;
+    const pay = winner === state.dealer || payer === state.dealer ? 2 * base : base;
+    deltas[winner]! += pay;
+    deltas[payer]! -= pay;
+  }
+
+  return { winner, winnerType: state.winnerType, fan: score.fan, points: deltas[winner]!, deltas };
+}
+
+export function nextHandConfig(state: GameState, seed?: number): GameConfig {
+  let dealer = state.dealer;
+  if (state.phase === "won" && state.winner !== null) {
+    dealer = state.winner;
+  } else if (state.phase === "draw-game") {
+    dealer = nextSeat(state.dealer);
+  }
+
+  const settlement = settleScore(state);
+  const scores = settlement
+    ? state.scores.map((s, i) => s + settlement.deltas[i]!)
+    : [...state.scores];
+
+  const windOrder: WindName[] = ["dong", "nan", "xi", "bei"];
+  const prevalentWind =
+    state.roundNumber % 4 === 0
+      ? windOrder[(windOrder.indexOf(state.prevalentWind) + 1) % 4]!
+      : state.prevalentWind;
+
+  return {
+    seed,
+    dealer,
+    prevalentWind,
+    roundNumber: state.roundNumber + 1,
+    scores,
+    minFan: state.minFan,
+    useFlowers: state.wall.length > 136,
+  };
 }

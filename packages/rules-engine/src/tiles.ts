@@ -142,11 +142,13 @@ export function totalTileCount(counts: ArrayLike<number>): number {
   return total;
 }
 
-export function buildFullWall(): TileId[] {
+export function buildFullWall(includeFlowers = true): TileId[] {
   const wall: TileId[] = [];
   for (let tile = 0; tile < TILE_TYPE_COUNT; tile++) {
     for (let copy = 0; copy < COPIES_PER_TILE; copy++) wall.push(tile);
   }
-  for (let f = 0; f < FLOWER_COUNT; f++) wall.push(FLOWER_START + f);
+  if (includeFlowers) {
+    for (let f = 0; f < FLOWER_COUNT; f++) wall.push(FLOWER_START + f);
+  }
   return wall;
 }

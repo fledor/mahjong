@@ -4,6 +4,7 @@ import {
   getLegalActions,
   scoreWinner,
   SEAT_WIND,
+  settleScore,
   tileToString,
   tilesRemaining,
   type GameState,
@@ -176,13 +177,30 @@ function SeatPanel({
   );
 }
 
-function WinBanner({ game }: { game: GameState }) {
+function WinBanner({
+  game,
+  onNext,
+  onNewGame,
+}: {
+  game: GameState;
+  onNext: () => void;
+  onNewGame: () => void;
+}) {
+  const settlement = settleScore(game);
   if (game.phase === "draw-game") {
     return (
       <div className="overlay">
         <div className="card">
           <h2>Draw game</h2>
           <p>The wall is exhausted with no winner.</p>
+          <div className="actions">
+            <button type="button" onClick={onNext}>
+              Next hand
+            </button>
+            <button type="button" className="button--ghost" onClick={onNewGame}>
+              New game
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -204,7 +222,10 @@ function WinBanner({ game }: { game: GameState }) {
         </div>
         {score && (
           <div className="score">
-            <div className="score-fan">Fan: {String(score.fan)}</div>
+            <div className="score-fan">
+              Fan: {String(score.fan)}
+              {settlement && <> · {settlement.points} points</>}
+            </div>
             <ul>
               {score.entries.map((e, i) => (
                 <li key={i}>
@@ -214,13 +235,21 @@ function WinBanner({ game }: { game: GameState }) {
             </ul>
           </div>
         )}
+        <div className="actions">
+          <button type="button" onClick={onNext}>
+            Next hand
+          </button>
+          <button type="button" className="button--ghost" onClick={onNewGame}>
+            New game
+          </button>
+        </div>
       </div>
     </div>
   );
 }
 
 function App() {
-  const { game, dispatch, newGame } = useGame();
+  const { game, dispatch, newGame, nextHand, config, updateConfig } = useGame();
 
   const myClaim = game.phase === "claim" && game.pendingClaim?.seat === HUMAN_SEAT;
   const canTsumo =
@@ -271,6 +300,36 @@ function App() {
         <div className="meta">
           <span>Wall: {tilesRemaining(game)} left</span>
           <span>Round {game.roundNumber}</span>
+          <span className="scores">
+            {game.scores.map((s, i) => (
+              <span key={i}>
+                {SEAT_WIND[i]} {s}
+              </span>
+            ))}
+          </span>
+        </div>
+        <div className="settings">
+          <label>
+            <input
+              type="checkbox"
+              checked={config.useFlowers}
+              onChange={(e) => updateConfig({ useFlowers: e.target.checked })}
+            />
+            Flowers
+          </label>
+          <label>
+            Min fan
+            <select
+              value={config.minFan}
+              onChange={(e) => updateConfig({ minFan: Number(e.target.value) })}
+            >
+              {[0, 1, 2, 3].map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
       </header>
 
@@ -339,7 +398,7 @@ function App() {
         </button>
       </footer>
 
-      <WinBanner game={game} />
+      <WinBanner game={game} onNext={nextHand} onNewGame={newGame} />
     </>
   );
 }
