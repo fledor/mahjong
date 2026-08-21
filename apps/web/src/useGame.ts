@@ -15,6 +15,7 @@ export const HUMAN_SEAT: Seat = 0;
 export interface MatchConfig {
   minFan: number;
   useFlowers: boolean;
+  noFlowersBonus: boolean;
 }
 
 const AUTO_DELAY_MS = 600;
@@ -72,33 +73,33 @@ function autoAction(game: GameState): Action {
 }
 
 export function useGame() {
-  const [config, setConfig] = useState<MatchConfig>({ minFan: 0, useFlowers: true });
+  const [config, setConfig] = useState<MatchConfig>({
+    minFan: 0,
+    useFlowers: true,
+    noFlowersBonus: false,
+  });
   const [game, setGame] = useState<GameState>(() => createGame(config));
+  const [started, setStarted] = useState(false);
 
   const dispatch = useCallback((action: Action) => {
     setGame((g) => applyAction(g, action));
   }, []);
 
   useEffect(() => {
-    if (!needsAutoAction(game)) return;
+    if (!started || !needsAutoAction(game)) return;
     const timer = setTimeout(() => dispatch(autoAction(game)), AUTO_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [game, dispatch]);
+  }, [game, dispatch, started]);
 
-  const newGame = useCallback(() => setGame(createGame(config)), [config]);
+  // Rule toggles are locked once a match starts; "New game" returns to setup.
+  const startGame = useCallback(() => {
+    setGame(createGame(config));
+    setStarted(true);
+  }, [config]);
+
+  const newGame = useCallback(() => setStarted(false), []);
 
   const nextHand = useCallback(() => setGame((g) => createGame(nextHandConfig(g))), []);
 
-  const updateConfig = useCallback(
-    (patch: Partial<MatchConfig>) => {
-      setConfig((c) => {
-        const next = { ...c, ...patch };
-        setGame(createGame(next));
-        return next;
-      });
-    },
-    [],
-  );
-
-  return { game, dispatch, newGame, nextHand, config, updateConfig };
+  return { game, dispatch, startGame, newGame, nextHand, config, setConfig, started };
 }

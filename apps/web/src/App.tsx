@@ -249,7 +249,55 @@ function WinBanner({
 }
 
 function App() {
-  const { game, dispatch, newGame, nextHand, config, updateConfig } = useGame();
+  const { game, dispatch, newGame, nextHand, startGame, config, setConfig, started } = useGame();
+
+  if (!started) {
+    return (
+      <div className="setup">
+        <header className="topbar">
+          <div>
+            <p className="eyebrow">Mahjong — Hong Kong rules</p>
+            <h1>New game</h1>
+          </div>
+        </header>
+
+        <div className="setup-card">
+          <label>
+            Minimum fan
+            <select
+              value={config.minFan}
+              onChange={(e) => setConfig({ ...config, minFan: Number(e.target.value) })}
+            >
+              {[0, 1, 2, 3].map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={config.useFlowers}
+              onChange={(e) => setConfig({ ...config, useFlowers: e.target.checked })}
+            />
+            Flowers
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={config.noFlowersBonus}
+              onChange={(e) => setConfig({ ...config, noFlowersBonus: e.target.checked })}
+            />
+            No-flowers bonus
+          </label>
+          <button type="button" onClick={startGame}>
+            Start game
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const myClaim = game.phase === "claim" && game.pendingClaim?.seat === HUMAN_SEAT;
   const canZimo =
@@ -283,7 +331,7 @@ function App() {
         : claimType === "gang"
           ? "Gang"
           : "Chi";
-  const kongActions =
+  const gangActions =
     game.phase === "discard" && game.current === HUMAN_SEAT
       ? getLegalActions(game).filter((a) => a.type === "gang")
       : [];
@@ -307,29 +355,6 @@ function App() {
               </span>
             ))}
           </span>
-        </div>
-        <div className="settings">
-          <label>
-            <input
-              type="checkbox"
-              checked={config.useFlowers}
-              onChange={(e) => updateConfig({ useFlowers: e.target.checked })}
-            />
-            Flowers
-          </label>
-          <label>
-            Min fan
-            <select
-              value={config.minFan}
-              onChange={(e) => updateConfig({ minFan: Number(e.target.value) })}
-            >
-              {[0, 1, 2, 3].map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-          </label>
         </div>
       </header>
 
@@ -356,7 +381,7 @@ function App() {
                 Win (Flower Hand)
               </button>
             )}
-            {kongActions.map((action, i) =>
+            {gangActions.map((action, i) =>
               action.type === "gang" ? (
                 <button
                   key={i}
