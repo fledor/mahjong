@@ -1,0 +1,8 @@
+{
+  "name": "mahjong",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  }
+}

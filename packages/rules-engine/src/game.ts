@@ -1,0 +1,554 @@
+import {
+  TILE_TYPE_COUNT,
+  TileId,
+  WindName,
+  buildFullWall,
+  canStartChow,
+  isFlower,
+  isSuited,
+} from "./tiles.js";
+import { isStandardWinningHand } from "./decomposition.js";
+import { scoreHongKongHand, HongKongScore } from "./hongkong-scoring.js";
+
+
+export type Seat = 0 | 1 | 2 | 3;
+
+export const SEATS: readonly Seat[] = [0, 1, 2, 3];
+
+export const SEAT_WIND: readonly WindName[] = ["dong", "nan", "xi", "bei"];
+
+export const DEAD_WALL_SIZE = 14;
+
+export type MeldKind = "chow" | "pung" | "kong";
+
+export interface MeldedSet {
+  kind: MeldKind;
+  tiles: TileId[];
+  exposed: boolean;
+}
+
+export interface PlayerState {
+  concealed: Uint8Array;
+  melds: MeldedSet[];
+  discards: TileId[];
+  flowers: TileId[];
+}
+
+export type Phase = "draw" | "discard" | "claim" | "won" | "draw-game";
+
+export type ClaimType = "hu" | "pon" | "chi" | "kong";
+
+export interface Claim {
+  seat: Seat;
+  type: ClaimType;
+}
+
+export interface GameState {
+  wall: TileId[];
+  wallIndex: number;
+  replacementDraws: number;
+  kongStreak: number;
+  discards: number;
+  wallExhausted: boolean;
+  players: PlayerState[];
+  dealer: Seat;
+  prevalentWind: WindName;
+  current: Seat;
+  phase: Phase;
+  allowSelfDrawWin: boolean;
+  lastDiscard: { seat: Seat; tile: TileId } | null;
+  lastDraw: TileId | null;
+  pendingClaim: Claim | null;
+  pendingKong: { seat: Seat; tile: TileId } | null;
+  winner: Seat | null;
+  winnerType: "hu" | "zimo" | null;
+  winningTile: TileId | null;
+  robbingKong: boolean;
+  winByKong: boolean;
+  winByDoubleKong: boolean;
+  heavenlyHand: boolean;
+  earthlyHand: boolean;
+  winByLastCatch: boolean;
+  flowerHand: boolean;
+  eightImmortals: boolean;
+  roundNumber: number;
+}
+
+export type Action =
+  | { type: "draw" }
+  | { type: "discard"; tile: TileId }
+  | { type: "zimo" }
+  | { type: "flower-win" }
+  | { type: "kong"; tile: TileId; added: boolean }
+  | { type: "claim"; meld: TileId[] }
+  | { type: "pass" };
+
+export function nextSeat(seat: Seat): Seat {
+  return ((seat + 1) % 4) as Seat;
+}
+
+export function fullHandCounts(player: PlayerState): Uint8Array {
+  const counts = Uint8Array.from(player.concealed);
+  for (const meld of player.melds) {
+    for (const tile of meld.tiles) counts[tile]!++;
+  }
+  return counts;
+}
+
+export function winningCounts(player: PlayerState): Uint8Array {
+  const counts = fullHandCounts(player);
+  for (const meld of player.melds) {
+    if (meld.kind === "kong") counts[meld.tiles[0]!]!--;
+  }
+  return counts;
+}
+
+export function canWin(player: PlayerState, extraTile?: TileId): boolean {
+  const counts = winningCounts(player);
+  if (extraTile !== undefined) counts[extraTile]!++;
+  return isStandardWinningHand(counts);
+}
+
+export function possibleChis(player: PlayerState, tile: TileId): TileId[][] {
+  if (!isSuited(tile)) return [];
+  const c = player.concealed;
+  const melds: TileId[][] = [];
+  for (const start of [tile - 2, tile - 1, tile]) {
+    if (start < 0 || !canStartChow(start)) continue;
+    const a = start;
+    const b = start + 1;
+    const c2 = start + 2;
+    if (tile !== a && tile !== b && tile !== c2) continue;
+    const has = (t: TileId) => (c[t]! >= (t === tile ? 0 : 1));
+    if (has(a) && has(b) && has(c2)) melds.push([a, b, c2]);
+  }
+  return melds;
+}
+
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function shuffle(wall: TileId[], seed?: number): void {
+  const rng = seed === undefined ? Math.random : mulberry32(seed);
+  for (let i = wall.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [wall[i], wall[j]] = [wall[j]!, wall[i]!];
+  }
+}
+
+function clonePlayers(players: PlayerState[]): PlayerState[] {
+  return players.map((p) => ({
+    concealed: Uint8Array.from(p.concealed),
+    melds: p.melds.map((m) => ({ kind: m.kind, tiles: [...m.tiles], exposed: m.exposed })),
+    discards: [...p.discards],
+    flowers: [...p.flowers],
+  }));
+}
+
+function emptyPlayers(): PlayerState[] {
+  return SEATS.map(() => ({
+    concealed: new Uint8Array(TILE_TYPE_COUNT),
+    melds: [],
+    discards: [],
+    flowers: [],
+  }));
+}
+
+export function createGame(seed?: number): GameState {
+  const wall = buildFullWall();
+  shuffle(wall, seed);
+  const players = emptyPlayers();
+  let idx = 0;
+  for (const seat of SEATS) {
+    let dealt = 0;
+    while (dealt < 13) {
+      const tile = wall[idx++]!;
+      if (isFlower(tile)) {
+        players[seat]!.flowers.push(tile);
+      } else {
+        players[seat]!.concealed[tile]!++;
+        dealt++;
+      }
+    }
+  }
+  return {
+    wall,
+    wallIndex: idx,
+    replacementDraws: 0,
+    kongStreak: 0,
+    discards: 0,
+    wallExhausted: false,
+    players,
+    dealer: 0,
+    prevalentWind: "dong",
+    current: 0,
+    phase: "draw",
+    allowSelfDrawWin: false,
+    lastDiscard: null,
+    lastDraw: null,
+    pendingClaim: null,
+    pendingKong: null,
+    winner: null,
+    winnerType: null,
+    winningTile: null,
+    robbingKong: false,
+    winByKong: false,
+    winByDoubleKong: false,
+    heavenlyHand: false,
+    earthlyHand: false,
+    winByLastCatch: false,
+    flowerHand: false,
+    eightImmortals: false,
+    roundNumber: 1,
+  };
+}
+
+export function tilesRemaining(state: GameState): number {
+  return state.wall.length - DEAD_WALL_SIZE - state.wallIndex;
+}
+
+export function getLegalActions(state: GameState): Action[] {
+  switch (state.phase) {
+    case "draw":
+      return [{ type: "draw" }];
+    case "discard": {
+      const player = state.players[state.current]!;
+      const actions: Action[] = [];
+      for (let tile = 0; tile < TILE_TYPE_COUNT; tile++) {
+        if (player.concealed[tile]! > 0) actions.push({ type: "discard", tile });
+      }
+      if (state.allowSelfDrawWin && canWin(player)) {
+        actions.push({ type: "zimo" });
+      }
+      for (let tile = 0; tile < TILE_TYPE_COUNT; tile++) {
+        if (player.concealed[tile]! >= 4) actions.push({ type: "kong", tile, added: false });
+      }
+      for (const meld of player.melds) {
+        if (meld.kind === "pung" && player.concealed[meld.tiles[0]!]! >= 1) {
+          actions.push({ type: "kong", tile: meld.tiles[0]!, added: true });
+        }
+      }
+      if (player.flowers.length === 7) actions.push({ type: "flower-win" });
+      return actions;
+    }
+    case "claim": {
+      if (!state.pendingClaim || !state.lastDiscard) return [];
+      const actions: Action[] = [];
+      const tile = state.lastDiscard.tile;
+      if (state.pendingClaim.type === "chi") {
+        const chis = possibleChis(state.players[state.pendingClaim.seat]!, tile);
+        for (const meld of chis) actions.push({ type: "claim", meld });
+      } else if (state.pendingClaim.type === "kong") {
+        actions.push({ type: "claim", meld: [tile, tile, tile, tile] });
+      } else {
+        actions.push({ type: "claim", meld: [tile, tile, tile] });
+      }
+      actions.push({ type: "pass" });
+      return actions;
+    }
+    case "won":
+    case "draw-game":
+      return [];
+  }
+}
+
+export function applyAction(state: GameState, action: Action): GameState {
+  switch (action.type) {
+    case "draw":
+      return draw(state);
+    case "discard":
+      return discard(state, action.tile);
+    case "zimo":
+      return finishWin(state, state.current, "zimo", state.lastDraw, {
+        winByKong: state.kongStreak >= 1,
+        winByDoubleKong: state.kongStreak >= 2,
+      });
+    case "flower-win":
+      return finishWin(state, state.current, "zimo", null, { flowerHand: true });
+    case "kong":
+      return action.added ? applyAddedKong(state, action.tile) : applyConcealedKong(state, action.tile);
+    case "claim":
+      return applyClaim(state, action.meld);
+    case "pass":
+      return pass(state);
+  }
+}
+
+function revealFlower(state: GameState, tile: TileId): GameState {
+  const players = clonePlayers(state.players);
+  players[state.current]!.flowers.push(tile);
+  if (players[state.current]!.flowers.length >= 8) {
+    return finishWin({ ...state, players }, state.current, "zimo", null, {
+      eightImmortals: true,
+    });
+  }
+  return { ...state, players };
+}
+
+function takeReplacement(state: GameState): { state: GameState; tile: TileId } | null {
+  if (state.replacementDraws >= DEAD_WALL_SIZE) return null;
+  const tile = state.wall[state.wall.length - 1 - state.replacementDraws]!;
+  return { state: { ...state, replacementDraws: state.replacementDraws + 1 }, tile };
+}
+
+function draw(state: GameState): GameState {
+  let s: GameState = { ...state, players: clonePlayers(state.players) };
+  if (s.wallIndex >= s.wall.length - DEAD_WALL_SIZE) {
+    return { ...s, phase: "draw-game" };
+  }
+  let tile = s.wall[s.wallIndex]!;
+  s = { ...s, wallIndex: s.wallIndex + 1 };
+  while (isFlower(tile)) {
+    s = revealFlower(s, tile);
+    if (s.phase === "won") return s;
+    const r = takeReplacement(s);
+    if (r === null) return { ...s, phase: "draw-game" };
+    s = r.state;
+    tile = r.tile;
+  }
+  s.players[s.current]!.concealed[tile]!++;
+  return {
+    ...s,
+    lastDraw: tile,
+    wallExhausted: s.wallIndex >= s.wall.length - DEAD_WALL_SIZE,
+    kongStreak: 0,
+    phase: "discard",
+    allowSelfDrawWin: true,
+  };
+}
+
+function drawReplacement(state: GameState, players: PlayerState[]): GameState {
+  let s: GameState = { ...state, players };
+  const r = takeReplacement(s);
+  if (r === null) return { ...s, phase: "draw-game" };
+  s = r.state;
+  let tile = r.tile;
+  while (isFlower(tile)) {
+    s = revealFlower(s, tile);
+    if (s.phase === "won") return s;
+    const r2 = takeReplacement(s);
+    if (r2 === null) return { ...s, phase: "draw-game" };
+    s = r2.state;
+    tile = r2.tile;
+  }
+  s.players[s.current]!.concealed[tile]!++;
+  return {
+    ...s,
+    lastDraw: tile,
+    kongStreak: s.kongStreak + 1,
+    phase: "discard",
+    allowSelfDrawWin: true,
+  };
+}
+
+function applyConcealedKong(state: GameState, tile: TileId): GameState {
+  const players = clonePlayers(state.players);
+  const p = players[state.current]!;
+  p.concealed[tile]! -= 4;
+  p.melds.push({ kind: "kong", tiles: [tile, tile, tile, tile], exposed: false });
+  return drawReplacement(state, players);
+}
+
+function upgradePung(player: PlayerState, tile: TileId): void {
+  const pung = player.melds.find((m) => m.kind === "pung" && m.tiles[0] === tile);
+  if (!pung) throw new Error(`no exposed pung of tile ${tile} to upgrade`);
+  pung.kind = "kong";
+  pung.tiles = [tile, tile, tile, tile];
+}
+
+function findRobber(state: GameState, tile: TileId): Seat | null {
+  for (let step = 1; step <= 3; step++) {
+    const seat = ((state.current + step) % 4) as Seat;
+    if (canWin(state.players[seat]!, tile)) return seat;
+  }
+  return null;
+}
+
+function applyAddedKong(state: GameState, tile: TileId): GameState {
+  const robber = findRobber(state, tile);
+  const players = clonePlayers(state.players);
+  players[state.current]!.concealed[tile]!--;
+  if (robber !== null) {
+    return {
+      ...state,
+      players,
+      lastDiscard: { seat: state.current, tile },
+      pendingClaim: { seat: robber, type: "hu" },
+      pendingKong: { seat: state.current, tile },
+      phase: "claim",
+      allowSelfDrawWin: false,
+    };
+  }
+  upgradePung(players[state.current]!, tile);
+  return drawReplacement(state, players);
+}
+
+function computeClaim(discarder: Seat, tile: TileId, players: PlayerState[]): Claim | null {
+  for (let step = 1; step <= 3; step++) {
+    const seat = ((discarder + step) % 4) as Seat;
+    if (canWin(players[seat]!, tile)) return { seat, type: "hu" };
+  }
+  for (let step = 1; step <= 3; step++) {
+    const seat = ((discarder + step) % 4) as Seat;
+    if (players[seat]!.concealed[tile]! >= 3) return { seat, type: "kong" };
+    if (players[seat]!.concealed[tile]! >= 2) return { seat, type: "pon" };
+  }
+  const next = nextSeat(discarder);
+  if (possibleChis(players[next]!, tile).length > 0) return { seat: next, type: "chi" };
+  return null;
+}
+
+function discard(state: GameState, tile: TileId): GameState {
+  const players = clonePlayers(state.players);
+  const seat = state.current;
+  players[seat]!.concealed[tile]!--;
+  players[seat]!.discards.push(tile);
+  const pendingClaim = computeClaim(seat, tile, players);
+  const base = {
+    ...state,
+    players,
+    lastDiscard: { seat, tile },
+    discards: state.discards + 1,
+    kongStreak: 0,
+    allowSelfDrawWin: false,
+  };
+  if (pendingClaim) {
+    return { ...base, pendingClaim, phase: "claim" };
+  }
+  return { ...base, current: nextSeat(seat), phase: "draw" };
+}
+
+function applyClaim(state: GameState, meld: TileId[]): GameState {
+  const claim = state.pendingClaim;
+  const discarded = state.lastDiscard;
+  if (!claim || !discarded) return state;
+
+  if (claim.type === "hu") {
+    return finishWin(state, claim.seat, "hu", discarded.tile, {
+      robbingKong: state.pendingKong !== null,
+    });
+  }
+
+  const players = clonePlayers(state.players);
+  const claimant = players[claim.seat]!;
+
+  const toRemove = new Uint8Array(TILE_TYPE_COUNT);
+  for (const tile of meld) toRemove[tile]!++;
+  toRemove[discarded.tile]!--;
+  for (let tile = 0; tile < TILE_TYPE_COUNT; tile++) {
+    claimant.concealed[tile]! -= toRemove[tile]!;
+  }
+
+  claimant.melds.push({
+    kind: claim.type === "chi" ? "chow" : claim.type === "kong" ? "kong" : "pung",
+    tiles: [...meld],
+    exposed: true,
+  });
+  players[discarded.seat]!.discards.pop();
+
+  const base: GameState = {
+    ...state,
+    players,
+    current: claim.seat,
+    lastDiscard: null,
+    pendingClaim: null,
+    pendingKong: null,
+  };
+
+  if (claim.type === "kong") {
+    return drawReplacement(base, players);
+  }
+  return { ...base, kongStreak: 0, phase: "discard", allowSelfDrawWin: false };
+}
+
+function pass(state: GameState): GameState {
+  if (state.pendingKong) {
+    const players = clonePlayers(state.players);
+    upgradePung(players[state.pendingKong.seat]!, state.pendingKong.tile);
+    return drawReplacement(
+      { ...state, players, lastDiscard: null, pendingClaim: null, pendingKong: null },
+      players,
+    );
+  }
+  const discarded = state.lastDiscard;
+  if (!discarded) return state;
+  return {
+    ...state,
+    current: nextSeat(discarded.seat),
+    kongStreak: 0,
+    phase: "draw",
+    allowSelfDrawWin: false,
+    pendingClaim: null,
+  };
+}
+
+function finishWin(
+  state: GameState,
+  seat: Seat,
+  type: "hu" | "zimo",
+  tile: TileId | null,
+  flags: {
+    robbingKong?: boolean;
+    winByKong?: boolean;
+    winByDoubleKong?: boolean;
+    flowerHand?: boolean;
+    eightImmortals?: boolean;
+  } = {},
+): GameState {
+  return {
+    ...state,
+    winner: seat,
+    winnerType: type,
+    winningTile: tile,
+    robbingKong: flags.robbingKong ?? false,
+    winByKong: flags.winByKong ?? false,
+    winByDoubleKong: flags.winByDoubleKong ?? false,
+    flowerHand: flags.flowerHand ?? false,
+    eightImmortals: flags.eightImmortals ?? false,
+    heavenlyHand: type === "zimo" && state.discards === 0 && state.kongStreak === 0,
+    earthlyHand: type === "hu" && state.discards === 1,
+    winByLastCatch: state.wallExhausted,
+    phase: "won",
+    pendingClaim: null,
+    pendingKong: null,
+  };
+}
+
+export function scoreWinner(state: GameState): HongKongScore | null {
+  if (state.phase !== "won" || state.winner === null) {
+    return null;
+  }
+  if (state.eightImmortals) {
+    return { fan: "limit", entries: [{ name: "Eight Immortals", fan: "limit" }] };
+  }
+  if (state.flowerHand) {
+    return { fan: 3, entries: [{ name: "Flower Hand", fan: 3 }] };
+  }
+  if (state.winnerType === null) return null;
+  const player = state.players[state.winner]!;
+  const counts = winningCounts(player);
+  if (state.winnerType === "hu" && state.winningTile !== null) {
+    counts[state.winningTile]!++;
+  }
+  return scoreHongKongHand(counts, {
+    seatWind: SEAT_WIND[state.winner]!,
+    prevalentWind: state.prevalentWind,
+    selfDrawn: state.winnerType === "zimo",
+    fullyConcealed: player.melds.every((m) => !m.exposed),
+    kongCount: player.melds.filter((m) => m.kind === "kong").length,
+    winByKong: state.winByKong,
+    robbingKong: state.robbingKong,
+    winByDoubleKong: state.winByDoubleKong,
+    winByLastCatch: state.winByLastCatch,
+    heavenlyHand: state.heavenlyHand,
+    earthlyHand: state.earthlyHand,
+    flowers: player.flowers,
+  });
+}

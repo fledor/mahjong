@@ -1,0 +1,34 @@
+:root {
+  --bg: #14231c;
+  --surface: #1c3226;
+  --ink: #ecf1e8;
+  --muted: #8ba594;
+  --accent: #7fc794;
+  --tile-bg: #f4f1e6;
+  --tile-ink: #1c1c1c;
+
+  color-scheme: dark;
+  font: 16px/1.5 -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+}
+
+#root {
+  max-width: 1200px;
+  margin: 0 auto;
+  height: 100dvh;
+  padding: 0.5rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  overflow: hidden;
+}

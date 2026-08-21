@@ -1,0 +1,84 @@
+import { useCallback, useEffect, useState } from "react";
+import {
+  applyAction,
+  bestDiscard,
+  createGame,
+  getLegalActions,
+  type Action,
+  type GameState,
+  type Seat,
+} from "@mahjong/rules-engine";
+
+export const HUMAN_SEAT: Seat = 0;
+
+const AUTO_DELAY_MS = 600;
+
+const BOT_CLAIM_CHANCE = 0.5;
+
+function needsAutoAction(game: GameState): boolean {
+  switch (game.phase) {
+    case "draw":
+      return true;
+    case "discard":
+      return game.current !== HUMAN_SEAT;
+    case "claim":
+      return game.pendingClaim !== null && game.pendingClaim.seat !== HUMAN_SEAT;
+    case "won":
+    case "draw-game":
+      return false;
+  }
+}
+
+function autoAction(game: GameState): Action {
+  const legal = getLegalActions(game);
+
+  if (game.phase === "discard") {
+    const zimo = legal.find((a) => a.type === "zimo");
+    if (zimo) return zimo;
+    const flowerWin = legal.find((a) => a.type === "flower-win");
+    if (flowerWin) return flowerWin;
+    const kongs = legal.filter((a) => a.type === "kong");
+    if (kongs.length > 0) return kongs[0]!;
+  }
+
+  if (game.phase === "claim" && game.pendingClaim) {
+    const claims = legal.filter((a) => a.type === "claim");
+    if (claims.length > 0) {
+      if (game.pendingClaim.type === "hu" || game.pendingClaim.type === "kong") {
+        return claims[0]!;
+      }
+      if (Math.random() < BOT_CLAIM_CHANCE) {
+        return claims[Math.floor(Math.random() * claims.length)]!;
+      }
+    }
+    const pass = legal.find((a) => a.type === "pass");
+    if (pass) return pass;
+  }
+
+  const draw = legal.find((a) => a.type === "draw");
+  if (draw) return draw;
+
+  const best = bestDiscard(game.players[game.current]!);
+  if (best !== null) return { type: "discard", tile: best };
+
+  const discards = legal.filter((a) => a.type === "discard");
+  return discards[Math.floor(Math.random() * discards.length)]!;
+}
+
+export function useGame() {
+  const [game, setGame] = useState<GameState>(() => createGame());
+
+  const dispatch = useCallback((action: Action) => {
+    setGame((g) => applyAction(g, action));
+  }, []);
+
+  useEffect(() => {
+    if (!needsAutoAction(game)) return;
+    const timer = setTimeout(() => dispatch(autoAction(game)), AUTO_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [game, dispatch]);
+
+  const newGame = useCallback(() => setGame(createGame()), []);
+
+  return { game, dispatch, newGame };
+}
