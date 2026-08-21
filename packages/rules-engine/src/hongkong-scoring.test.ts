@@ -295,4 +295,58 @@ describe("scoreHongKongHand", () => {
       expect(names(score!.entries)).not.toContain("Flower");
     });
   });
+
+  describe("oracle parity (HSKPeter/hk-mahjong-hand-calculation)", () => {
+    const cases: [string, number | "limit", ScoringContext][] = [
+      ["1o 1o 1o 4o 4o 4o 2w 3w 4w 1t 1t 1t 6o 6o", 0, silent], // 雞糊
+      ["1o 2o 3o 1t 2t 3t 1w 2w 3w 4w 5w 6w 7w 7w", 1, silent], // 平糊
+      ["1t 1t 1t 5t 5t 5t 7t 8t 9t xi xi xi bei bei", 3, silent], // 混一色
+      ["1t 1t 1t 5t 5t 5t 8t 8t 8t xi xi xi bei bei", 6, silent], // 混一色 對對糊
+      ["2o 2o 2o 2w 2w 2w 5o 5o 5o bai bai bai nan nan", 4, silent], // 對對糊 (有中發白)
+      ["2o 2o 2o 2w 2w 2w 5o 5o 5o 5t 5t 5t nan nan", 3, silent], // 對對糊 (無中發白)
+      ["dong dong dong 9w 9w 9w 9t 9t 9t 1o 1o 1o bei bei", 4, silent], // 花么
+      ["zhong zhong zhong fa fa fa bai bai 7w 8w 9w 1o 1o 1o", 5, silent], // 小三元
+      ["zhong zhong zhong fa fa fa bai bai 2w 2w 2w 8t 8t 8t", 8, silent], // 小三元 對對糊
+      ["fa fa fa bai bai bai 3w 3w 3w 4w 4w 4w zhong zhong", 11, { ...silent, kongCount: 1 }],
+      ["1w 1w 1w 3w 3w 3w 5w 5w 5w 7w 8w 9w 9w 9w", 7, silent], // 清一色
+      ["1w 1w 1w 3w 3w 3w 5w 5w 5w 7w 7w 9w 9w 9w", 10, silent], // 清一色 對對糊
+      ["1o 2o 3o 2o 3o 4o 4o 5o 6o 7o 8o 9o 9o 9o", 8, silent], // 清一色 平糊
+      ["dong dong dong nan nan nan xi xi xi bei bei 2t 3t 4t", "limit", silent],
+      ["zhong zhong zhong fa fa fa bai bai bai 2w 2w 8t 8t 8t", "limit", silent],
+      ["dong dong dong nan nan nan xi xi xi bei bei bei 2t 2t", "limit", silent], // 大四喜
+      ["dong dong dong nan nan nan xi xi xi bei bei bei fa fa", "limit", silent], // 字一色
+      ["1o 1o 1o 9o 9o 9o 1t 1t 1t 9t 9t 9t 1w 1w", "limit", silent], // 全么九
+      ["2o 2o 2o 2w 2w 2w 5o 5o 5o 5t 5t 5t nan nan", "limit", { ...silent, selfDrawn: true, fullyConcealed: true }],
+      ["1o 1o 1o 4o 4o 4o 2w 3w 4w 1t 1t 1t 6o 6o", "limit", { ...silent, winByDoubleKong: true }],
+      ["2o 2o 2o 2w 2w 2w 5o 5o 5o 5t 5t 5t nan nan", "limit", { ...silent, kongCount: 4 }],
+      ["1w 1w 1w 2w 2w 3w 4w 5w 6w 7w 8w 9w 9w 9w", "limit", silent], // 九子連環
+      ["1o 1o 1o 4o 4o 4o 2w 3w 4w 1t 1t 1t 6o 6o", "limit", { ...silent, heavenlyHand: true }], // 天糊
+      ["1o 1o 1o 4o 4o 4o 2w 3w 4w 1t 1t 1t 6o 6o", "limit", { ...silent, earthlyHand: true }], // 地糊
+      ["1o 1o 1t 1w 9o 9t 9w dong nan xi bei zhong fa bai", "limit", silent], // 十三幺
+    ];
+
+    it.each(cases)("%s => %o", (tokens, expected, ctx) => {
+      const score = scoreHongKongHand(parseHand(tokens), ctx);
+      expect(score?.fan).toBe(expected);
+    });
+
+    it("adds the oracle's special-config bonuses on top of a 3-fan base hand", () => {
+      const base = "1t 1t 1t 5t 5t 5t 7t 8t 9t xi xi xi bei bei";
+      const bonuses: [ScoringContext, number][] = [
+        [{ ...silent, selfDrawn: true }, 1],
+        [{ ...silent, fullyConcealed: true }, 1],
+        [{ ...silent, robbingKong: true }, 1],
+        [{ ...silent, selfDrawn: true, fullyConcealed: true }, 2],
+        [{ ...silent, selfDrawn: true, winByLastCatch: true }, 2],
+        [{ ...silent, selfDrawn: true, winByKong: true }, 2],
+        [{ ...silent, seatWind: "dong", flowers: [34] }, 1], // 正花 (spring = east)
+        [{ ...silent, flowers: [38, 39, 40, 41] }, 2], // 一台花 (four blooms)
+        [{ ...silent, noFlowersBonus: true }, 1], // 無花
+      ];
+      for (const [ctx, bonus] of bonuses) {
+        const score = scoreHongKongHand(parseHand(base), ctx);
+        expect(score?.fan).toBe(3 + bonus);
+      }
+    });
+  });
 });

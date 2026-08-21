@@ -75,6 +75,7 @@ export interface GameState {
   roundNumber: number;
   scores: number[];
   minFan: number;
+  noFlowersBonus: boolean;
 }
 
 export type Action =
@@ -202,6 +203,7 @@ export interface GameConfig {
   scores?: number[];
   minFan?: number;
   useFlowers?: boolean;
+  noFlowersBonus?: boolean;
 }
 
 export function createGame(config: GameConfig = {}): GameState {
@@ -254,6 +256,7 @@ export function createGame(config: GameConfig = {}): GameState {
     roundNumber: config.roundNumber ?? 1,
     scores: config.scores ?? [0, 0, 0, 0],
     minFan: config.minFan ?? 0,
+    noFlowersBonus: config.noFlowersBonus ?? false,
   };
 }
 
@@ -612,6 +615,7 @@ export function scoreWinner(state: GameState): HongKongScore | null {
     heavenlyHand: state.heavenlyHand,
     earthlyHand: state.earthlyHand,
     flowers: player.flowers,
+    noFlowersBonus: state.noFlowersBonus,
   });
 }
 
@@ -691,6 +695,7 @@ export function nextHandConfig(state: GameState, seed?: number): GameConfig {
     roundNumber: state.roundNumber + 1,
     scores,
     minFan: state.minFan,
+    noFlowersBonus: state.noFlowersBonus,
     useFlowers: state.wall.length > 136,
   };
 }

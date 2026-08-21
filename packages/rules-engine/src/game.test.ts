@@ -64,6 +64,7 @@ function makeState(
     roundNumber: 1,
     scores: [0, 0, 0, 0],
     minFan: 0,
+    noFlowersBonus: false,
     ...opts,
   };
 }

@@ -27,6 +27,7 @@ export interface ScoringContext {
   heavenlyHand?: boolean;
   earthlyHand?: boolean;
   flowers?: number[];
+  noFlowersBonus?: boolean;
 }
 
 export type FanValue = number | "limit";
@@ -73,22 +74,26 @@ export function scoreHongKongHand(
   if (isAllHonors(counts)) {
     return { fan: "limit", entries: [{ name: "All Honors", fan: "limit" }] };
   }
-  if (context.selfDrawn && context.fullyConcealed && (context.kongCount ?? 0) === 0 && isAllPungs(counts)) {
-    return { fan: "limit", entries: [{ name: "Kaan Kaan Hand", fan: "limit" }] };
-  }
 
   const decompositions = decomposeStandardHand(counts);
   if (decompositions.length === 0) return null;
+
+  for (const melds of decompositions) {
+    const limitName = scoreDragonWindLimit(melds);
+    if (limitName) {
+      return { fan: "limit", entries: [{ name: limitName, fan: "limit" }] };
+    }
+  }
+
+  if (context.selfDrawn && context.fullyConcealed && (context.kongCount ?? 0) === 0 && isAllPungs(counts)) {
+    return { fan: "limit", entries: [{ name: "Kaan Kaan Hand", fan: "limit" }] };
+  }
 
   const handLevelEntries = scoreHandLevel(counts, context);
 
   let best: { fan: number; entries: FanEntry[] } | null = null;
   for (const melds of decompositions) {
-    const decomposed = scoreDecomposition(melds, context);
-    if (decomposed.limitName) {
-      return { fan: "limit", entries: [{ name: decomposed.limitName, fan: "limit" }] };
-    }
-    const entries = [...handLevelEntries, ...decomposed.entries];
+    const entries = [...handLevelEntries, ...scoreDecomposition(melds, context)];
     const fan = entries.reduce((sum, entry) => sum + (entry.fan as number), 0);
     if (!best || fan > best.fan) best = { fan, entries };
   }
@@ -120,6 +125,9 @@ function scoreHandLevel(counts: ArrayLike<number>, context: ScoringContext): Fan
   if (context.fullyConcealed) entries.push({ name: "Fully Concealed Hand", fan: 1 });
 
   entries.push(...scoreFlowers(context.flowers, context.seatWind));
+  if (context.noFlowersBonus && (!context.flowers || context.flowers.length === 0)) {
+    entries.push({ name: "No Flowers", fan: 1 });
+  }
 
   return entries;
 }
@@ -150,18 +158,31 @@ function scoreFlowers(flowers: number[] | undefined, seatWind: WindName): FanEnt
   return entries;
 }
 
-interface DecompositionScore {
-  entries: FanEntry[];
-  limitName?: string;
-}
-
-function scoreDecomposition(melds: Meld[], context: ScoringContext): DecompositionScore {
+function scoreDragonWindLimit(melds: Meld[]): string | null {
   const groups = melds.filter((meld) => meld.type !== "pair");
   const dragonPungs = groups.filter((meld) => meld.type === "pung" && isDragon(meld.tile));
   const windPungs = groups.filter((meld) => meld.type === "pung" && isWind(meld.tile));
 
-  if (dragonPungs.length === 3) return { entries: [], limitName: "Great Three Dragons" };
-  if (windPungs.length === 4) return { entries: [], limitName: "Great Four Winds" };
+  if (dragonPungs.length === 3) return "Great Three Dragons";
+  if (windPungs.length === 4) return "Great Four Winds";
+
+  const isSmallFourWinds =
+    windPungs.length === 3 &&
+    melds.some(
+      (meld) =>
+        meld.type === "pair" &&
+        isWind(meld.tile) &&
+        !windPungs.some((pung) => pung.tile === meld.tile),
+    );
+  if (isSmallFourWinds) return "Small Four Winds";
+
+  return null;
+}
+
+function scoreDecomposition(melds: Meld[], context: ScoringContext): FanEntry[] {
+  const groups = melds.filter((meld) => meld.type !== "pair");
+  const dragonPungs = groups.filter((meld) => meld.type === "pung" && isDragon(meld.tile));
+  const windPungs = groups.filter((meld) => meld.type === "pung" && isWind(meld.tile));
 
   const isSmallThreeDragons =
     dragonPungs.length === 2 &&
@@ -171,15 +192,6 @@ function scoreDecomposition(melds: Meld[], context: ScoringContext): Decompositi
         isDragon(meld.tile) &&
         !dragonPungs.some((pung) => pung.tile === meld.tile),
     );
-  const isSmallFourWinds =
-    windPungs.length === 3 &&
-    melds.some(
-      (meld) =>
-        meld.type === "pair" &&
-        isWind(meld.tile) &&
-        !windPungs.some((pung) => pung.tile === meld.tile),
-    );
-  if (isSmallFourWinds) return { entries: [], limitName: "Small Four Winds" };
 
   const entries: FanEntry[] = [];
 
@@ -210,7 +222,7 @@ function scoreDecomposition(melds: Meld[], context: ScoringContext): Decompositi
     else if (isPrevalent) entries.push({ name: "Prevalent Wind", fan: 1 });
   }
 
-  return { entries };
+  return entries;
 }
 
 function isNineGates(counts: ArrayLike<number>): boolean {
