@@ -72,6 +72,7 @@ describe("scoreHongKongHand", () => {
   });
 
   it("suppresses the individual dragon bonus for pengs already counted in Small Three Dragons", () => {
+    // 小三元 = 5, not 5 + 1 + 1: dragon-peng bonuses don't stack on top.
     const hand = parseHand(
       "zhong zhong zhong fa fa fa bai bai 1w 2w 3w 4t 5t 6t",
     );
@@ -105,6 +106,7 @@ describe("scoreHongKongHand", () => {
   });
 
   it("treats Small Four Winds as a limit hand", () => {
+    // A suited 4th set, so it isn't also an All Honors (字一色) hand.
     const hand = parseHand(
       "dong dong dong nan nan nan xi xi xi 1w 1w 1w bei bei",
     );
@@ -133,7 +135,9 @@ describe("scoreHongKongHand", () => {
     expect(names(score!.entries)).toEqual(["Double Wind"]);
   });
 
-  describe("oracle parity (hk-mahjong-hand-calculation FaanCalculation.test.ts)", () => {
+  // Cases from hk-mahjong-hand-calculation's FaanCalculation.test.ts (MIT),
+  // with Unicode tiles decoded to this engine's notation.
+  describe("oracle cases (hk-mahjong-hand-calculation)", () => {
     const cases: [string, string, number][] = [
       ["雞糊 (no pattern)", "1o 1o 1o 4o 4o 4o 2w 3w 4w 1t 1t 1t 6o 6o", 0],
       ["平糊 (all chi)", "1o 2o 3o 1t 2t 3t 1w 2w 3w 4w 5w 6w 7w 7w", 1],
@@ -296,7 +300,7 @@ describe("scoreHongKongHand", () => {
     });
   });
 
-  describe("oracle parity (HSKPeter/hk-mahjong-hand-calculation)", () => {
+  describe("oracle cases (hk-mahjong-hand-calculation)", () => {
     const cases: [string, number | "limit", ScoringContext][] = [
       ["1o 1o 1o 4o 4o 4o 2w 3w 4w 1t 1t 1t 6o 6o", 0, silent], // 雞糊
       ["1o 2o 3o 1t 2t 3t 1w 2w 3w 4w 5w 6w 7w 7w", 1, silent], // 平糊

@@ -19,6 +19,8 @@ describe("calculateShanten", () => {
   });
 
   it("is 1-shanten for the classic '5 blocks, no pair yet' shape", () => {
+    // 3 melds + 2 proto-runs, no pair: 1-shanten, not 2 — completing one
+    // proto-run and discarding the other's leftover reaches tanki tenpai.
     const hand = parseHand("1w 2w 3w 4w 5w 6w 7w 8w 9w 2o 3o 5t 6t");
     expect(calculateShanten(hand)).toBe(1);
   });
@@ -50,7 +52,8 @@ describe("calculateShanten", () => {
     expect(calculateShanten(hand)).toBe(0);
   });
 
-  describe("oracle-verified (MahjongRepository/mahjong)", () => {
+  describe("oracle cases (MahjongRepository/mahjong)", () => {
+    // Expected values from the `mahjong` library's shanten calculator.
     const cases: [string, number][] = [
       ["6w 6w 7w 7w 4t 4t 9t 9t 2o 2o 4o xi xi", 0],
       ["1w 1w 5w 5w 9t 9t xi xi zhong zhong fa fa bai", 0],
