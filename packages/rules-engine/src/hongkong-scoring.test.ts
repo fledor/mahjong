@@ -21,7 +21,7 @@ describe("scoreHongKongHand", () => {
     expect(scoreHongKongHand(hand, silent)).toBeNull();
   });
 
-  it("scores an all-chow hand at 1 fan", () => {
+  it("scores an all-chi hand at 1 fan", () => {
     const hand = parseHand("1w 2w 3w 4t 5t 6t 7o 8o 9o 2o 3o 4o dong dong");
     const score = scoreHongKongHand(hand, silent);
     expect(score?.fan).toBe(1);
@@ -41,7 +41,7 @@ describe("scoreHongKongHand", () => {
     );
   });
 
-  it("scores a hand that is both all-pungs and pure-suit", () => {
+  it("scores a hand that is both all-pengs and pure-suit", () => {
     const hand = parseHand("1w 1w 1w 4w 4w 4w 7w 7w 7w 2w 2w 2w 5w 5w");
     const score = scoreHongKongHand(hand, silent);
     expect(score?.fan).toBe(10);
@@ -55,10 +55,9 @@ describe("scoreHongKongHand", () => {
     expect(names(score!.entries)).toEqual(["Mixed One Suit"]);
   });
 
-  it("scores seven pairs as a special shape (not implemented by the oracle — flagged, see file header)", () => {
+  it("does not treat seven pairs as a winning shape", () => {
     const hand = parseHand("1w 1w 3w 3w 5w 5w 7t 7t 9t 9t dong dong zhong zhong");
-    const score = scoreHongKongHand(hand, silent);
-    expect(score).toEqual({ fan: 4, entries: [{ name: "Seven Pairs", fan: 4 }] });
+    expect(scoreHongKongHand(hand, silent)).toBeNull();
   });
 
   it("scores thirteen orphans as a limit hand", () => {
@@ -72,7 +71,7 @@ describe("scoreHongKongHand", () => {
     });
   });
 
-  it("suppresses the individual dragon bonus for pungs already counted in Small Three Dragons", () => {
+  it("suppresses the individual dragon bonus for pengs already counted in Small Three Dragons", () => {
     const hand = parseHand(
       "zhong zhong zhong fa fa fa bai bai 1w 2w 3w 4t 5t 6t",
     );
@@ -137,29 +136,29 @@ describe("scoreHongKongHand", () => {
   describe("oracle parity (hk-mahjong-hand-calculation FaanCalculation.test.ts)", () => {
     const cases: [string, string, number][] = [
       ["雞糊 (no pattern)", "1o 1o 1o 4o 4o 4o 2w 3w 4w 1t 1t 1t 6o 6o", 0],
-      ["平糊 (all chow)", "1o 2o 3o 1t 2t 3t 1w 2w 3w 4w 5w 6w 7w 7w", 1],
+      ["平糊 (all chi)", "1o 2o 3o 1t 2t 3t 1w 2w 3w 4w 5w 6w 7w 7w", 1],
       [
         "混一色 (mixed one suit)",
         "1t 1t 1t 5t 5t 5t 7t 8t 9t xi xi xi bei bei",
         3,
       ],
       [
-        "混一色 對對糊 (mixed one suit + all pungs)",
+        "混一色 對對糊 (mixed one suit + all pengs)",
         "1t 1t 1t 5t 5t 5t 8t 8t 8t xi xi xi bei bei",
         6,
       ],
       [
-        "對對糊 有中發白 (all pungs, one dragon)",
+        "對對糊 有中發白 (all pengs, one dragon)",
         "2o 2o 2o 2w 2w 2w 5o 5o 5o bai bai bai nan nan",
         4,
       ],
       [
-        "對對糊 無中發白 (all pungs, no dragons)",
+        "對對糊 無中發白 (all pengs, no dragons)",
         "2o 2o 2o 2w 2w 2w 5o 5o 5o 5t 5t 5t nan nan",
         3,
       ],
       [
-        "花么 (mixed orphans + all pungs)",
+        "花么 (mixed orphans + all pengs)",
         "dong dong dong 9w 9w 9w 9t 9t 9t 1o 1o 1o bei bei",
         4,
       ],
@@ -169,7 +168,7 @@ describe("scoreHongKongHand", () => {
         7,
       ],
       [
-        "清一色 平糊 (pure one suit + all chow)",
+        "清一色 平糊 (pure one suit + all chi)",
         "1o 2o 3o 2o 3o 4o 4o 5o 6o 7o 8o 9o 9o 9o",
         8,
       ],
@@ -181,37 +180,38 @@ describe("scoreHongKongHand", () => {
     });
   });
 
-  describe("kongs", () => {
-    it("scores four kongs + pair as the All Kongs limit hand", () => {
+  describe("gangs", () => {
+    it("scores four gangs + pair as the All Kongs limit hand", () => {
+      // Four pengs (each standing in for a gang, already reduced) + pair.
       const hand = parseHand(
         "1w 1w 1w 2w 2w 2w 3w 3w 3w 4w 4w 4w dong dong",
       );
-      const score = scoreHongKongHand(hand, { ...silent, kongCount: 4 });
+      const score = scoreHongKongHand(hand, { ...silent, gangCount: 4 });
       expect(score?.fan).toBe("limit");
       expect(names(score!.entries)).toEqual(["All Kongs"]);
     });
 
-    it("scores win-by-kong as 2 fan instead of a normal self-pick", () => {
+    it("scores win-by-gang as 2 fan instead of a normal self-pick", () => {
       const hand = parseHand("1w 1w 1w 2w 3w 4w 5w 6w 7w 8w 8w 8w 9w 9w");
       const score = scoreHongKongHand(hand, {
         ...silent,
         selfDrawn: true,
-        winByKong: true,
+        winByGang: true,
       });
       expect(names(score!.entries)).toContain("Win by Kong");
       expect(score!.entries.find((e) => e.name === "Win by Kong")!.fan).toBe(2);
       expect(names(score!.entries)).not.toContain("Self-Pick");
     });
 
-    it("adds 1 fan for robbing a kong", () => {
+    it("adds 1 fan for robbing a gang", () => {
       const hand = parseHand("1w 1w 1w 2w 3w 4w 5w 6w 7w 8w 8w 8w 9w 9w");
-      const score = scoreHongKongHand(hand, { ...silent, robbingKong: true });
+      const score = scoreHongKongHand(hand, { ...silent, robbingGang: true });
       expect(score!.entries.find((e) => e.name === "Robbing the Kong")!.fan).toBe(1);
     });
 
-    it("scores win-by-double-kong as a limit hand", () => {
+    it("scores win-by-double-gang as a limit hand", () => {
       const hand = parseHand("1w 1w 1w 2w 3w 4w 5w 6w 7w 8w 8w 8w 9w 9w");
-      const score = scoreHongKongHand(hand, { ...silent, winByDoubleKong: true });
+      const score = scoreHongKongHand(hand, { ...silent, winByDoubleGang: true });
       expect(score?.fan).toBe("limit");
       expect(names(score!.entries)).toEqual(["Win by Double Kong"]);
     });
@@ -250,7 +250,7 @@ describe("scoreHongKongHand", () => {
       expect(names(score!.entries)).toEqual(["Kaan Kaan Hand"]);
     });
 
-    it("scores mixed orphans (花幺) at 1 fan alongside all pungs", () => {
+    it("scores mixed orphans (花幺) at 1 fan alongside all pengs", () => {
       const hand = parseHand("1w 1w 1w 9w 9w 9w dong dong dong 1t 1t 1t nan nan");
       const score = scoreHongKongHand(hand, silent);
       expect(names(score!.entries)).toContain("Mixed Orphans");
@@ -307,7 +307,7 @@ describe("scoreHongKongHand", () => {
       ["dong dong dong 9w 9w 9w 9t 9t 9t 1o 1o 1o bei bei", 4, silent], // 花么
       ["zhong zhong zhong fa fa fa bai bai 7w 8w 9w 1o 1o 1o", 5, silent], // 小三元
       ["zhong zhong zhong fa fa fa bai bai 2w 2w 2w 8t 8t 8t", 8, silent], // 小三元 對對糊
-      ["fa fa fa bai bai bai 3w 3w 3w 4w 4w 4w zhong zhong", 11, { ...silent, kongCount: 1 }],
+      ["fa fa fa bai bai bai 3w 3w 3w 4w 4w 4w zhong zhong", 11, { ...silent, gangCount: 1 }], // 小三元 混一色 對對糊 (with gang)
       ["1w 1w 1w 3w 3w 3w 5w 5w 5w 7w 8w 9w 9w 9w", 7, silent], // 清一色
       ["1w 1w 1w 3w 3w 3w 5w 5w 5w 7w 7w 9w 9w 9w", 10, silent], // 清一色 對對糊
       ["1o 2o 3o 2o 3o 4o 4o 5o 6o 7o 8o 9o 9o 9o", 8, silent], // 清一色 平糊
@@ -317,8 +317,8 @@ describe("scoreHongKongHand", () => {
       ["dong dong dong nan nan nan xi xi xi bei bei bei fa fa", "limit", silent], // 字一色
       ["1o 1o 1o 9o 9o 9o 1t 1t 1t 9t 9t 9t 1w 1w", "limit", silent], // 全么九
       ["2o 2o 2o 2w 2w 2w 5o 5o 5o 5t 5t 5t nan nan", "limit", { ...silent, selfDrawn: true, fullyConcealed: true }],
-      ["1o 1o 1o 4o 4o 4o 2w 3w 4w 1t 1t 1t 6o 6o", "limit", { ...silent, winByDoubleKong: true }],
-      ["2o 2o 2o 2w 2w 2w 5o 5o 5o 5t 5t 5t nan nan", "limit", { ...silent, kongCount: 4 }],
+      ["1o 1o 1o 4o 4o 4o 2w 3w 4w 1t 1t 1t 6o 6o", "limit", { ...silent, winByDoubleGang: true }],
+      ["2o 2o 2o 2w 2w 2w 5o 5o 5o 5t 5t 5t nan nan", "limit", { ...silent, gangCount: 4 }], // 十八羅漢
       ["1w 1w 1w 2w 2w 3w 4w 5w 6w 7w 8w 9w 9w 9w", "limit", silent], // 九子連環
       ["1o 1o 1o 4o 4o 4o 2w 3w 4w 1t 1t 1t 6o 6o", "limit", { ...silent, heavenlyHand: true }], // 天糊
       ["1o 1o 1o 4o 4o 4o 2w 3w 4w 1t 1t 1t 6o 6o", "limit", { ...silent, earthlyHand: true }], // 地糊
@@ -335,10 +335,10 @@ describe("scoreHongKongHand", () => {
       const bonuses: [ScoringContext, number][] = [
         [{ ...silent, selfDrawn: true }, 1],
         [{ ...silent, fullyConcealed: true }, 1],
-        [{ ...silent, robbingKong: true }, 1],
+        [{ ...silent, robbingGang: true }, 1],
         [{ ...silent, selfDrawn: true, fullyConcealed: true }, 2],
         [{ ...silent, selfDrawn: true, winByLastCatch: true }, 2],
-        [{ ...silent, selfDrawn: true, winByKong: true }, 2],
+        [{ ...silent, selfDrawn: true, winByGang: true }, 2],
         [{ ...silent, seatWind: "dong", flowers: [34] }, 1], // 正花 (spring = east)
         [{ ...silent, flowers: [38, 39, 40, 41] }, 2], // 一台花 (four blooms)
         [{ ...silent, noFlowersBonus: true }, 1], // 無花

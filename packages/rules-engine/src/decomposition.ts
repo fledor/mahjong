@@ -1,8 +1,8 @@
-import { TILE_TYPE_COUNT, TileId, canStartChow, totalTileCount } from "./tiles.js";
+import { TILE_TYPE_COUNT, TileId, canStartChi, totalTileCount } from "./tiles.js";
 
 export const STANDARD_HAND_SIZE = 14;
 
-export type MeldType = "chow" | "pung" | "pair";
+export type MeldType = "chi" | "peng" | "pair";
 
 export interface Meld {
   type: MeldType;
@@ -39,17 +39,17 @@ function collectGroupings(counts: Uint8Array, melds: Meld[], results: Meld[][]):
 
   if (counts[next]! >= 3) {
     counts[next]! -= 3;
-    melds.push({ type: "pung", tile: next });
+    melds.push({ type: "peng", tile: next });
     collectGroupings(counts, melds, results);
     melds.pop();
     counts[next]! += 3;
   }
 
-  if (canStartChow(next) && counts[next + 1]! > 0 && counts[next + 2]! > 0) {
+  if (canStartChi(next) && counts[next + 1]! > 0 && counts[next + 2]! > 0) {
     counts[next]!--;
     counts[next + 1]!--;
     counts[next + 2]!--;
-    melds.push({ type: "chow", tile: next });
+    melds.push({ type: "chi", tile: next });
     collectGroupings(counts, melds, results);
     melds.pop();
     counts[next]!++;

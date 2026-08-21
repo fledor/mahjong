@@ -43,14 +43,14 @@ function autoAction(game: GameState): Action {
     if (zimo) return zimo;
     const flowerWin = legal.find((a) => a.type === "flower-win");
     if (flowerWin) return flowerWin;
-    const kongs = legal.filter((a) => a.type === "kong");
-    if (kongs.length > 0) return kongs[0]!;
+    const gangs = legal.filter((a) => a.type === "gang");
+    if (gangs.length > 0) return gangs[0]!;
   }
 
   if (game.phase === "claim" && game.pendingClaim) {
     const claims = legal.filter((a) => a.type === "claim");
     if (claims.length > 0) {
-      if (game.pendingClaim.type === "hu" || game.pendingClaim.type === "kong") {
+      if (game.pendingClaim.type === "hu" || game.pendingClaim.type === "gang") {
         return claims[0]!;
       }
       if (Math.random() < BOT_CLAIM_CHANCE) {

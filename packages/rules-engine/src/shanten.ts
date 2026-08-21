@@ -1,4 +1,4 @@
-import { TILE_TYPE_COUNT, TileId, canStartChow, isSuited, rankOf } from "./tiles.js";
+import { TILE_TYPE_COUNT, TileId, canStartChi, isSuited, rankOf } from "./tiles.js";
 
 export function calculateShanten(counts: ArrayLike<number>, exposedMelds = 0): number {
   const working = Uint8Array.from(counts);
@@ -33,7 +33,7 @@ function standardFormShanten(counts: Uint8Array, targetMelds: number): number {
       counts[next]! += 3;
     }
 
-    if (canStartChow(next) && counts[next + 1]! > 0 && counts[next + 2]! > 0) {
+    if (canStartChi(next) && counts[next + 1]! > 0 && counts[next + 2]! > 0) {
       counts[next]!--;
       counts[next + 1]!--;
       counts[next + 2]!--;

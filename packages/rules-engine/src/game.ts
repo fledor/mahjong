@@ -3,7 +3,7 @@ import {
   TileId,
   WindName,
   buildFullWall,
-  canStartChow,
+  canStartChi,
   isFlower,
   isSuited,
 } from "./tiles.js";
@@ -19,7 +19,7 @@ export const SEAT_WIND: readonly WindName[] = ["dong", "nan", "xi", "bei"];
 
 export const DEAD_WALL_SIZE = 14;
 
-export type MeldKind = "chow" | "pung" | "kong";
+export type MeldKind = "chi" | "peng" | "gang";
 
 export interface MeldedSet {
   kind: MeldKind;
@@ -36,7 +36,7 @@ export interface PlayerState {
 
 export type Phase = "draw" | "discard" | "claim" | "won" | "draw-game";
 
-export type ClaimType = "hu" | "pon" | "chi" | "kong";
+export type ClaimType = "hu" | "peng" | "chi" | "gang";
 
 export interface Claim {
   seat: Seat;
@@ -47,7 +47,7 @@ export interface GameState {
   wall: TileId[];
   wallIndex: number;
   replacementDraws: number;
-  kongStreak: number;
+  gangStreak: number;
   discards: number;
   wallExhausted: boolean;
   players: PlayerState[];
@@ -59,14 +59,14 @@ export interface GameState {
   lastDiscard: { seat: Seat; tile: TileId } | null;
   lastDraw: TileId | null;
   pendingClaim: Claim | null;
-  pendingKong: { seat: Seat; tile: TileId } | null;
+  pendingGang: { seat: Seat; tile: TileId } | null;
   winner: Seat | null;
   winnerType: "hu" | "zimo" | null;
   winningTile: TileId | null;
   discarderSeat: Seat | null;
-  robbingKong: boolean;
-  winByKong: boolean;
-  winByDoubleKong: boolean;
+  robbingGang: boolean;
+  winByGang: boolean;
+  winByDoubleGang: boolean;
   heavenlyHand: boolean;
   earthlyHand: boolean;
   winByLastCatch: boolean;
@@ -83,7 +83,7 @@ export type Action =
   | { type: "discard"; tile: TileId }
   | { type: "zimo" }
   | { type: "flower-win" }
-  | { type: "kong"; tile: TileId; added: boolean }
+  | { type: "gang"; tile: TileId; added: boolean }
   | { type: "claim"; meld: TileId[] }
   | { type: "pass" };
 
@@ -102,7 +102,7 @@ export function fullHandCounts(player: PlayerState): Uint8Array {
 export function winningCounts(player: PlayerState): Uint8Array {
   const counts = fullHandCounts(player);
   for (const meld of player.melds) {
-    if (meld.kind === "kong") counts[meld.tiles[0]!]!--;
+    if (meld.kind === "gang") counts[meld.tiles[0]!]!--;
   }
   return counts;
 }
@@ -128,9 +128,9 @@ function winningFan(
     prevalentWind: state.prevalentWind,
     selfDrawn,
     fullyConcealed: player.melds.every((m) => !m.exposed),
-    kongCount: player.melds.filter((m) => m.kind === "kong").length,
-    winByKong: selfDrawn && state.kongStreak >= 1,
-    winByDoubleKong: selfDrawn && state.kongStreak >= 2,
+    gangCount: player.melds.filter((m) => m.kind === "gang").length,
+    winByGang: selfDrawn && state.gangStreak >= 1,
+    winByDoubleGang: selfDrawn && state.gangStreak >= 2,
     flowers: player.flowers,
   });
   return result ? result.fan : null;
@@ -148,7 +148,7 @@ export function possibleChis(player: PlayerState, tile: TileId): TileId[][] {
   const c = player.concealed;
   const melds: TileId[][] = [];
   for (const start of [tile - 2, tile - 1, tile]) {
-    if (start < 0 || !canStartChow(start)) continue;
+    if (start < 0 || !canStartChi(start)) continue;
     const a = start;
     const b = start + 1;
     const c2 = start + 2;
@@ -228,7 +228,7 @@ export function createGame(config: GameConfig = {}): GameState {
     wall,
     wallIndex: idx,
     replacementDraws: 0,
-    kongStreak: 0,
+    gangStreak: 0,
     discards: 0,
     wallExhausted: false,
     players,
@@ -240,14 +240,14 @@ export function createGame(config: GameConfig = {}): GameState {
     lastDiscard: null,
     lastDraw: null,
     pendingClaim: null,
-    pendingKong: null,
+    pendingGang: null,
     winner: null,
     winnerType: null,
     winningTile: null,
     discarderSeat: null,
-    robbingKong: false,
-    winByKong: false,
-    winByDoubleKong: false,
+    robbingGang: false,
+    winByGang: false,
+    winByDoubleGang: false,
     heavenlyHand: false,
     earthlyHand: false,
     winByLastCatch: false,
@@ -282,11 +282,11 @@ export function getLegalActions(state: GameState): Action[] {
         actions.push({ type: "zimo" });
       }
       for (let tile = 0; tile < TILE_TYPE_COUNT; tile++) {
-        if (player.concealed[tile]! >= 4) actions.push({ type: "kong", tile, added: false });
+        if (player.concealed[tile]! >= 4) actions.push({ type: "gang", tile, added: false });
       }
       for (const meld of player.melds) {
-        if (meld.kind === "pung" && player.concealed[meld.tiles[0]!]! >= 1) {
-          actions.push({ type: "kong", tile: meld.tiles[0]!, added: true });
+        if (meld.kind === "peng" && player.concealed[meld.tiles[0]!]! >= 1) {
+          actions.push({ type: "gang", tile: meld.tiles[0]!, added: true });
         }
       }
       if (player.flowers.length === 7) actions.push({ type: "flower-win" });
@@ -299,7 +299,7 @@ export function getLegalActions(state: GameState): Action[] {
       if (state.pendingClaim.type === "chi") {
         const chis = possibleChis(state.players[state.pendingClaim.seat]!, tile);
         for (const meld of chis) actions.push({ type: "claim", meld });
-      } else if (state.pendingClaim.type === "kong") {
+      } else if (state.pendingClaim.type === "gang") {
         actions.push({ type: "claim", meld: [tile, tile, tile, tile] });
       } else {
         actions.push({ type: "claim", meld: [tile, tile, tile] });
@@ -321,13 +321,13 @@ export function applyAction(state: GameState, action: Action): GameState {
       return discard(state, action.tile);
     case "zimo":
       return finishWin(state, state.current, "zimo", state.lastDraw, {
-        winByKong: state.kongStreak >= 1,
-        winByDoubleKong: state.kongStreak >= 2,
+        winByGang: state.gangStreak >= 1,
+        winByDoubleGang: state.gangStreak >= 2,
       });
     case "flower-win":
       return finishWin(state, state.current, "zimo", null, { flowerHand: true });
-    case "kong":
-      return action.added ? applyAddedKong(state, action.tile) : applyConcealedKong(state, action.tile);
+    case "gang":
+      return action.added ? applyAddedGang(state, action.tile) : applyConcealedGang(state, action.tile);
     case "claim":
       return applyClaim(state, action.meld);
     case "pass":
@@ -372,7 +372,7 @@ function draw(state: GameState): GameState {
     ...s,
     lastDraw: tile,
     wallExhausted: s.wallIndex >= s.wall.length - DEAD_WALL_SIZE,
-    kongStreak: 0,
+    gangStreak: 0,
     phase: "discard",
     allowSelfDrawWin: true,
   };
@@ -396,25 +396,25 @@ function drawReplacement(state: GameState, players: PlayerState[]): GameState {
   return {
     ...s,
     lastDraw: tile,
-    kongStreak: s.kongStreak + 1,
+    gangStreak: s.gangStreak + 1,
     phase: "discard",
     allowSelfDrawWin: true,
   };
 }
 
-function applyConcealedKong(state: GameState, tile: TileId): GameState {
+function applyConcealedGang(state: GameState, tile: TileId): GameState {
   const players = clonePlayers(state.players);
   const p = players[state.current]!;
   p.concealed[tile]! -= 4;
-  p.melds.push({ kind: "kong", tiles: [tile, tile, tile, tile], exposed: false });
+  p.melds.push({ kind: "gang", tiles: [tile, tile, tile, tile], exposed: false });
   return drawReplacement(state, players);
 }
 
-function upgradePung(player: PlayerState, tile: TileId): void {
-  const pung = player.melds.find((m) => m.kind === "pung" && m.tiles[0] === tile);
-  if (!pung) throw new Error(`no exposed pung of tile ${tile} to upgrade`);
-  pung.kind = "kong";
-  pung.tiles = [tile, tile, tile, tile];
+function upgradePeng(player: PlayerState, tile: TileId): void {
+  const peng = player.melds.find((m) => m.kind === "peng" && m.tiles[0] === tile);
+  if (!peng) throw new Error(`no exposed peng of tile ${tile} to upgrade`);
+  peng.kind = "gang";
+  peng.tiles = [tile, tile, tile, tile];
 }
 
 function findRobber(state: GameState, tile: TileId): Seat | null {
@@ -425,7 +425,7 @@ function findRobber(state: GameState, tile: TileId): Seat | null {
   return null;
 }
 
-function applyAddedKong(state: GameState, tile: TileId): GameState {
+function applyAddedGang(state: GameState, tile: TileId): GameState {
   const robber = findRobber(state, tile);
   const players = clonePlayers(state.players);
   players[state.current]!.concealed[tile]!--;
@@ -435,12 +435,12 @@ function applyAddedKong(state: GameState, tile: TileId): GameState {
       players,
       lastDiscard: { seat: state.current, tile },
       pendingClaim: { seat: robber, type: "hu" },
-      pendingKong: { seat: state.current, tile },
+      pendingGang: { seat: state.current, tile },
       phase: "claim",
       allowSelfDrawWin: false,
     };
   }
-  upgradePung(players[state.current]!, tile);
+  upgradePeng(players[state.current]!, tile);
   return drawReplacement(state, players);
 }
 
@@ -461,8 +461,8 @@ function computeClaim(
   }
   for (let step = 1; step <= 3; step++) {
     const seat = ((discarder + step) % 4) as Seat;
-    if (players[seat]!.concealed[tile]! >= 3) return { seat, type: "kong" };
-    if (players[seat]!.concealed[tile]! >= 2) return { seat, type: "pon" };
+    if (players[seat]!.concealed[tile]! >= 3) return { seat, type: "gang" };
+    if (players[seat]!.concealed[tile]! >= 2) return { seat, type: "peng" };
   }
   const next = nextSeat(discarder);
   if (possibleChis(players[next]!, tile).length > 0) return { seat: next, type: "chi" };
@@ -480,7 +480,7 @@ function discard(state: GameState, tile: TileId): GameState {
     players,
     lastDiscard: { seat, tile },
     discards: state.discards + 1,
-    kongStreak: 0,
+    gangStreak: 0,
     allowSelfDrawWin: false,
   };
   if (pendingClaim) {
@@ -496,7 +496,7 @@ function applyClaim(state: GameState, meld: TileId[]): GameState {
 
   if (claim.type === "hu") {
     return finishWin(state, claim.seat, "hu", discarded.tile, {
-      robbingKong: state.pendingKong !== null,
+      robbingGang: state.pendingGang !== null,
     });
   }
 
@@ -511,7 +511,7 @@ function applyClaim(state: GameState, meld: TileId[]): GameState {
   }
 
   claimant.melds.push({
-    kind: claim.type === "chi" ? "chow" : claim.type === "kong" ? "kong" : "pung",
+    kind: claim.type === "chi" ? "chi" : claim.type === "gang" ? "gang" : "peng",
     tiles: [...meld],
     exposed: true,
   });
@@ -523,21 +523,21 @@ function applyClaim(state: GameState, meld: TileId[]): GameState {
     current: claim.seat,
     lastDiscard: null,
     pendingClaim: null,
-    pendingKong: null,
+    pendingGang: null,
   };
 
-  if (claim.type === "kong") {
+  if (claim.type === "gang") {
     return drawReplacement(base, players);
   }
-  return { ...base, kongStreak: 0, phase: "discard", allowSelfDrawWin: false };
+  return { ...base, gangStreak: 0, phase: "discard", allowSelfDrawWin: false };
 }
 
 function pass(state: GameState): GameState {
-  if (state.pendingKong) {
+  if (state.pendingGang) {
     const players = clonePlayers(state.players);
-    upgradePung(players[state.pendingKong.seat]!, state.pendingKong.tile);
+    upgradePeng(players[state.pendingGang.seat]!, state.pendingGang.tile);
     return drawReplacement(
-      { ...state, players, lastDiscard: null, pendingClaim: null, pendingKong: null },
+      { ...state, players, lastDiscard: null, pendingClaim: null, pendingGang: null },
       players,
     );
   }
@@ -546,7 +546,7 @@ function pass(state: GameState): GameState {
   return {
     ...state,
     current: nextSeat(discarded.seat),
-    kongStreak: 0,
+    gangStreak: 0,
     phase: "draw",
     allowSelfDrawWin: false,
     pendingClaim: null,
@@ -559,9 +559,9 @@ function finishWin(
   type: "hu" | "zimo",
   tile: TileId | null,
   flags: {
-    robbingKong?: boolean;
-    winByKong?: boolean;
-    winByDoubleKong?: boolean;
+    robbingGang?: boolean;
+    winByGang?: boolean;
+    winByDoubleGang?: boolean;
     flowerHand?: boolean;
     eightImmortals?: boolean;
   } = {},
@@ -572,17 +572,17 @@ function finishWin(
     winnerType: type,
     winningTile: tile,
     discarderSeat: type === "hu" ? state.lastDiscard?.seat ?? null : null,
-    robbingKong: flags.robbingKong ?? false,
-    winByKong: flags.winByKong ?? false,
-    winByDoubleKong: flags.winByDoubleKong ?? false,
+    robbingGang: flags.robbingGang ?? false,
+    winByGang: flags.winByGang ?? false,
+    winByDoubleGang: flags.winByDoubleGang ?? false,
     flowerHand: flags.flowerHand ?? false,
     eightImmortals: flags.eightImmortals ?? false,
-    heavenlyHand: type === "zimo" && state.discards === 0 && state.kongStreak === 0,
+    heavenlyHand: type === "zimo" && state.discards === 0 && state.gangStreak === 0,
     earthlyHand: type === "hu" && state.discards === 1,
     winByLastCatch: state.wallExhausted,
     phase: "won",
     pendingClaim: null,
-    pendingKong: null,
+    pendingGang: null,
   };
 }
 
@@ -607,10 +607,10 @@ export function scoreWinner(state: GameState): HongKongScore | null {
     prevalentWind: state.prevalentWind,
     selfDrawn: state.winnerType === "zimo",
     fullyConcealed: player.melds.every((m) => !m.exposed),
-    kongCount: player.melds.filter((m) => m.kind === "kong").length,
-    winByKong: state.winByKong,
-    robbingKong: state.robbingKong,
-    winByDoubleKong: state.winByDoubleKong,
+    gangCount: player.melds.filter((m) => m.kind === "gang").length,
+    winByGang: state.winByGang,
+    robbingGang: state.robbingGang,
+    winByDoubleGang: state.winByDoubleGang,
     winByLastCatch: state.winByLastCatch,
     heavenlyHand: state.heavenlyHand,
     earthlyHand: state.earthlyHand,

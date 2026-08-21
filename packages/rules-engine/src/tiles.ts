@@ -93,7 +93,7 @@ export function isTerminalOrHonor(tile: TileId): boolean {
   return isTerminal(tile) || isHonor(tile);
 }
 
-export function canStartChow(tile: TileId): boolean {
+export function canStartChi(tile: TileId): boolean {
   return isSuited(tile) && rankOf(tile) <= 7;
 }
 

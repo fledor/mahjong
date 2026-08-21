@@ -36,7 +36,7 @@ function makeState(
     wall: testWall(),
     wallIndex: 0,
     replacementDraws: 0,
-    kongStreak: 0,
+    gangStreak: 0,
     discards: 0,
     wallExhausted: false,
     players: concealed.map(makePlayer),
@@ -48,14 +48,14 @@ function makeState(
     lastDiscard: null,
     lastDraw: null,
     pendingClaim: null,
-    pendingKong: null,
+    pendingGang: null,
     winner: null,
     winnerType: null,
     winningTile: null,
     discarderSeat: null,
-    robbingKong: false,
-    winByKong: false,
-    winByDoubleKong: false,
+    robbingGang: false,
+    winByGang: false,
+    winByDoubleGang: false,
     heavenlyHand: false,
     earthlyHand: false,
     winByLastCatch: false,
@@ -131,8 +131,8 @@ describe("draw / discard cycle", () => {
   });
 });
 
-describe("pon", () => {
-  it("offers a pon to a player holding two of the discarded tile", () => {
+describe("peng", () => {
+  it("offers a peng to a player holding two of the discarded tile", () => {
     const discarder = parseHand("1w 2w 3w 4w 5w 6w 7w 8w 9w 1o 1o 1o 5w 5w");
     const nan = parseHand("5w 5w 2t 3t 4t 5t 6t 7t 8t 9t 1o 2o 3o");
     const state = makeState([discarder, nan, empty(), empty()], {
@@ -142,7 +142,7 @@ describe("pon", () => {
     const five = parseTile("5w");
     const after = applyAction(state, { type: "discard", tile: five });
     expect(after.phase).toBe("claim");
-    expect(after.pendingClaim).toEqual({ seat: 1, type: "pon" });
+    expect(after.pendingClaim).toEqual({ seat: 1, type: "peng" });
 
     const claimAction = getLegalActions(after).find((a) => a.type === "claim")!;
     expect(claimAction).toEqual({ type: "claim", meld: [five, five, five] });
@@ -151,7 +151,7 @@ describe("pon", () => {
     expect(claimed.current).toBe(1);
     expect(claimed.phase).toBe("discard");
     expect(claimed.players[1]!.melds).toEqual([
-      { kind: "pung", tiles: [five, five, five], exposed: true },
+      { kind: "peng", tiles: [five, five, five], exposed: true },
     ]);
     expect(claimed.players[1]!.concealed[five]).toBe(0);
     expect(claimed.players[0]!.discards).toEqual([]);
@@ -159,7 +159,7 @@ describe("pon", () => {
 });
 
 describe("chi", () => {
-  it("offers a chi to the next seat with all possible chows", () => {
+  it("offers a chi to the next seat with all possible chis", () => {
     const discarder = parseHand("1w 2w 3w 4w 5w 6w 7w 8w 9w 1o 1o 1o 5w 5w");
     const nan = parseHand("3w 4w 6w 7w 2t 3t 4t 5t 6t 7t 8t 9t 1o");
     const state = makeState([discarder, nan, empty(), empty()], {
@@ -182,7 +182,7 @@ describe("chi", () => {
       meld: [parseTile("3w"), parseTile("4w"), five],
     });
     expect(claimed.players[1]!.melds).toEqual([
-      { kind: "chow", tiles: [parseTile("3w"), parseTile("4w"), five], exposed: true },
+      { kind: "chi", tiles: [parseTile("3w"), parseTile("4w"), five], exposed: true },
     ]);
   });
 
@@ -219,7 +219,7 @@ describe("hu", () => {
 });
 
 describe("claim priority", () => {
-  it("prefers hu over pon and chi", () => {
+  it("prefers hu over peng and chi", () => {
     const discarder = parseHand("1w 2w 3w 4w 5w 6w 7w 8w 9w 1o 1o 1o 5w 5w");
     const nan = parseHand("1w 1w 1w 2w 3w 4w 5w 6w 7w 8w 8w 8w 5w");
     const xi = parseHand("5w 5w 2t 3t 4t 5t 6t 7t 8t 9t 1o 2o 3o");
@@ -235,7 +235,7 @@ describe("claim priority", () => {
     expect(after.pendingClaim).toEqual({ seat: 1, type: "hu" });
   });
 
-  it("prefers pon over chi regardless of seat distance", () => {
+  it("prefers peng over chi regardless of seat distance", () => {
     const discarder = parseHand("1w 2w 3w 4w 5w 6w 7w 8w 9w 1o 1o 1o 5w 5w");
     const nan = parseHand("3w 4w 6w 7w 2t 3t 4t 5t 6t 7t 8t 9t 1o");
     const xi = parseHand("5w 5w 2t 3t 4t 5t 6t 7t 8t 9t 1o 2o 3o");
@@ -245,7 +245,7 @@ describe("claim priority", () => {
     });
     const five = parseTile("5w");
     const after = applyAction(state, { type: "discard", tile: five });
-    expect(after.pendingClaim).toEqual({ seat: 2, type: "pon" });
+    expect(after.pendingClaim).toEqual({ seat: 2, type: "peng" });
   });
 
   it("breaks ties between equal claims by nearest seat", () => {
@@ -258,7 +258,7 @@ describe("claim priority", () => {
     });
     const five = parseTile("5w");
     const after = applyAction(state, { type: "discard", tile: five });
-    expect(after.pendingClaim).toEqual({ seat: 1, type: "pon" });
+    expect(after.pendingClaim).toEqual({ seat: 1, type: "peng" });
   });
 });
 
@@ -297,7 +297,7 @@ describe("zimo", () => {
   });
 });
 
-describe("kong", () => {
+describe("gang", () => {
   function emptyPlayer(): PlayerState {
     return { concealed: empty(), melds: [], discards: [], flowers: [] };
   }
@@ -306,7 +306,7 @@ describe("kong", () => {
     return makeState([empty(), empty(), empty(), empty()], { players, ...opts });
   }
 
-  it("declares a concealed kong and draws a replacement", () => {
+  it("declares a concealed gang and draws a replacement", () => {
     const w1 = parseTile("1w");
     const p0: PlayerState = {
       concealed: parseHand("1w 1w 1w 1w 2w 3w 4w 5w 6w 7w 8w 9w 9w 9w"),
@@ -319,25 +319,25 @@ describe("kong", () => {
       current: 0,
       allowSelfDrawWin: true,
     });
-    const kong = getLegalActions(state).find((a) => a.type === "kong" && !a.added)!;
-    expect(kong).toEqual({ type: "kong", tile: w1, added: false });
+    const gang = getLegalActions(state).find((a) => a.type === "gang" && !a.added)!;
+    expect(gang).toEqual({ type: "gang", tile: w1, added: false });
 
-    const after = applyAction(state, kong);
+    const after = applyAction(state, gang);
     expect(after.players[0]!.melds).toEqual([
-      { kind: "kong", tiles: [w1, w1, w1, w1], exposed: false },
+      { kind: "gang", tiles: [w1, w1, w1, w1], exposed: false },
     ]);
     expect(after.players[0]!.concealed[w1]).toBe(0);
     expect(after.replacementDraws).toBe(1);
-    expect(after.kongStreak).toBe(1);
+    expect(after.gangStreak).toBe(1);
     expect(after.phase).toBe("discard");
     expect(after.allowSelfDrawWin).toBe(true);
   });
 
-  it("adds a fourth tile to an exposed pung (small kong)", () => {
+  it("adds a fourth tile to an exposed peng (small gang)", () => {
     const w9 = parseTile("9w");
     const p0: PlayerState = {
       concealed: parseHand("9w 1w 2w 3w 4w 5w 6w 7w 8w 8w 8w"),
-      melds: [{ kind: "pung", tiles: [w9, w9, w9], exposed: true }],
+      melds: [{ kind: "peng", tiles: [w9, w9, w9], exposed: true }],
       discards: [],
       flowers: [],
     };
@@ -345,19 +345,20 @@ describe("kong", () => {
       phase: "discard",
       current: 0,
     });
-    const kong = getLegalActions(state).find((a) => a.type === "kong" && a.added)!;
-    expect(kong).toEqual({ type: "kong", tile: w9, added: true });
+    const gang = getLegalActions(state).find((a) => a.type === "gang" && a.added)!;
+    expect(gang).toEqual({ type: "gang", tile: w9, added: true });
 
-    const after = applyAction(state, kong);
+    const after = applyAction(state, gang);
     expect(after.players[0]!.melds).toEqual([
-      { kind: "kong", tiles: [w9, w9, w9, w9], exposed: true },
+      { kind: "gang", tiles: [w9, w9, w9, w9], exposed: true },
     ]);
-    expect(after.kongStreak).toBe(1);
+    expect(after.gangStreak).toBe(1);
     expect(after.phase).toBe("discard");
   });
 
-  it("lets an opponent rob an added kong", () => {
+  it("lets an opponent rob an added gang", () => {
     const w9 = parseTile("9w");
+    // Winner needs 9w as the pair: three pengs + 9w9w.
     const robber: PlayerState = {
       concealed: parseHand("1w 1w 1w 2w 3w 4w 5w 6w 7w 8w 8w 8w 9w"),
       melds: [],
@@ -366,7 +367,7 @@ describe("kong", () => {
     };
     const konger: PlayerState = {
       concealed: parseHand("9w 2w 3w 4w 5w 6w 7w 1w 2w 3w 4w 5w 6w"),
-      melds: [{ kind: "pung", tiles: [w9, w9, w9], exposed: true }],
+      melds: [{ kind: "peng", tiles: [w9, w9, w9], exposed: true }],
       discards: [],
       flowers: [],
     };
@@ -374,23 +375,23 @@ describe("kong", () => {
       phase: "discard",
       current: 0,
     });
-    const kong = getLegalActions(state).find((a) => a.type === "kong" && a.added)!;
-    const after = applyAction(state, kong);
+    const gang = getLegalActions(state).find((a) => a.type === "gang" && a.added)!;
+    const after = applyAction(state, gang);
 
     expect(after.phase).toBe("claim");
-    expect(after.pendingKong).toEqual({ seat: 0, tile: w9 });
+    expect(after.pendingGang).toEqual({ seat: 0, tile: w9 });
     expect(after.pendingClaim).toEqual({ seat: 1, type: "hu" });
 
     const won = applyAction(after, { type: "claim", meld: [w9, w9, w9] });
     expect(won.phase).toBe("won");
     expect(won.winner).toBe(1);
-    expect(won.robbingKong).toBe(true);
+    expect(won.robbingGang).toBe(true);
 
     const score = scoreWinner(won);
     expect(score!.entries.map((e) => e.name)).toContain("Robbing the Kong");
   });
 
-  it("claims a kong from a discard (large kong)", () => {
+  it("claims a gang from a discard (large gang)", () => {
     const w1 = parseTile("1w");
     const discarder: PlayerState = {
       concealed: parseHand("1w 2w 3w 4w 5w 6w 7w 8w 9w 1o 1o 1o 5w 5w"),
@@ -409,21 +410,21 @@ describe("kong", () => {
       current: 0,
     });
     const after = applyAction(state, { type: "discard", tile: w1 });
-    expect(after.pendingClaim).toEqual({ seat: 1, type: "kong" });
+    expect(after.pendingClaim).toEqual({ seat: 1, type: "gang" });
 
     const claimAction = getLegalActions(after).find((a) => a.type === "claim")!;
     expect(claimAction).toEqual({ type: "claim", meld: [w1, w1, w1, w1] });
 
     const claimed = applyAction(after, claimAction);
     expect(claimed.players[1]!.melds).toEqual([
-      { kind: "kong", tiles: [w1, w1, w1, w1], exposed: true },
+      { kind: "gang", tiles: [w1, w1, w1, w1], exposed: true },
     ]);
-    expect(claimed.kongStreak).toBe(1);
+    expect(claimed.gangStreak).toBe(1);
     expect(claimed.current).toBe(1);
     expect(claimed.phase).toBe("discard");
   });
 
-  it("scores a self-pick on a kong replacement as win by kong", () => {
+  it("scores a self-pick on a gang replacement as win by gang", () => {
     const p0: PlayerState = {
       concealed: parseHand("1w 1w 1w 1w 2w 3w 4w 5w 6w 7w 8w 8w 8w 9w"),
       melds: [],
@@ -434,15 +435,18 @@ describe("kong", () => {
       phase: "discard",
       current: 0,
       allowSelfDrawWin: true,
-      kongStreak: 0,
+      gangStreak: 0,
     });
     // Put 9w at the dead-wall tail.
     const wall = state.wall.slice();
     wall[wall.length - 1] = parseTile("9w");
     const seeded = { ...state, wall };
 
+    // The concealed gang of 1w: remove 4x1w, draw replacement (9w) -> tenpai
+    // was 1w1w1w1w + ... 9w (14 tiles). Removing the gang leaves
+    // 2w3w4w 5w6w7w 8w8w8w 9w (10) + replacement 9w -> win.
     const afterKong = applyAction(seeded, {
-      type: "kong",
+      type: "gang",
       tile: parseTile("1w"),
       added: false,
     });
@@ -450,8 +454,8 @@ describe("kong", () => {
     expect(canWin(afterKong.players[0]!)).toBe(true);
 
     const won = applyAction(afterKong, { type: "zimo" });
-    expect(won.winByKong).toBe(true);
-    expect(won.winByDoubleKong).toBe(false);
+    expect(won.winByGang).toBe(true);
+    expect(won.winByDoubleGang).toBe(false);
     const score = scoreWinner(won);
     expect(score!.entries.map((e) => e.name)).toContain("Win by Kong");
   });

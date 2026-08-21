@@ -19,10 +19,10 @@ export interface ScoringContext {
   prevalentWind: WindName;
   selfDrawn: boolean;
   fullyConcealed: boolean;
-  kongCount?: number;
-  winByKong?: boolean;
-  robbingKong?: boolean;
-  winByDoubleKong?: boolean;
+  gangCount?: number;
+  winByGang?: boolean;
+  robbingGang?: boolean;
+  winByDoubleGang?: boolean;
   winByLastCatch?: boolean;
   heavenlyHand?: boolean;
   earthlyHand?: boolean;
@@ -54,14 +54,14 @@ export function scoreHongKongHand(
   if (context.earthlyHand) {
     return { fan: "limit", entries: [{ name: "Earthly Hand", fan: "limit" }] };
   }
-  if (context.winByDoubleKong) {
+  if (context.winByDoubleGang) {
     return { fan: "limit", entries: [{ name: "Win by Double Kong", fan: "limit" }] };
   }
 
   const special = scoreSpecialShape(counts);
   if (special) return special;
 
-  if (context.kongCount === 4) {
+  if (context.gangCount === 4) {
     return { fan: "limit", entries: [{ name: "All Kongs", fan: "limit" }] };
   }
 
@@ -85,7 +85,7 @@ export function scoreHongKongHand(
     }
   }
 
-  if (context.selfDrawn && context.fullyConcealed && (context.kongCount ?? 0) === 0 && isAllPungs(counts)) {
+  if (context.selfDrawn && context.fullyConcealed && (context.gangCount ?? 0) === 0 && isAllPengs(counts)) {
     return { fan: "limit", entries: [{ name: "Kaan Kaan Hand", fan: "limit" }] };
   }
 
@@ -117,10 +117,10 @@ function scoreHandLevel(counts: ArrayLike<number>, context: ScoringContext): Fan
   }
 
   if (context.selfDrawn) {
-    if (context.winByKong) entries.push({ name: "Win by Kong", fan: 2 });
+    if (context.winByGang) entries.push({ name: "Win by Kong", fan: 2 });
     else entries.push({ name: "Self-Pick", fan: 1 });
   }
-  if (context.robbingKong) entries.push({ name: "Robbing the Kong", fan: 1 });
+  if (context.robbingGang) entries.push({ name: "Robbing the Kong", fan: 1 });
   else if (context.winByLastCatch) entries.push({ name: "Win by Last Catch", fan: 1 });
   if (context.fullyConcealed) entries.push({ name: "Fully Concealed Hand", fan: 1 });
 
@@ -160,19 +160,19 @@ function scoreFlowers(flowers: number[] | undefined, seatWind: WindName): FanEnt
 
 function scoreDragonWindLimit(melds: Meld[]): string | null {
   const groups = melds.filter((meld) => meld.type !== "pair");
-  const dragonPungs = groups.filter((meld) => meld.type === "pung" && isDragon(meld.tile));
-  const windPungs = groups.filter((meld) => meld.type === "pung" && isWind(meld.tile));
+  const dragonPengs = groups.filter((meld) => meld.type === "peng" && isDragon(meld.tile));
+  const windPengs = groups.filter((meld) => meld.type === "peng" && isWind(meld.tile));
 
-  if (dragonPungs.length === 3) return "Great Three Dragons";
-  if (windPungs.length === 4) return "Great Four Winds";
+  if (dragonPengs.length === 3) return "Great Three Dragons";
+  if (windPengs.length === 4) return "Great Four Winds";
 
   const isSmallFourWinds =
-    windPungs.length === 3 &&
+    windPengs.length === 3 &&
     melds.some(
       (meld) =>
         meld.type === "pair" &&
         isWind(meld.tile) &&
-        !windPungs.some((pung) => pung.tile === meld.tile),
+        !windPengs.some((peng) => peng.tile === meld.tile),
     );
   if (isSmallFourWinds) return "Small Four Winds";
 
@@ -181,39 +181,39 @@ function scoreDragonWindLimit(melds: Meld[]): string | null {
 
 function scoreDecomposition(melds: Meld[], context: ScoringContext): FanEntry[] {
   const groups = melds.filter((meld) => meld.type !== "pair");
-  const dragonPungs = groups.filter((meld) => meld.type === "pung" && isDragon(meld.tile));
-  const windPungs = groups.filter((meld) => meld.type === "pung" && isWind(meld.tile));
+  const dragonPengs = groups.filter((meld) => meld.type === "peng" && isDragon(meld.tile));
+  const windPengs = groups.filter((meld) => meld.type === "peng" && isWind(meld.tile));
 
   const isSmallThreeDragons =
-    dragonPungs.length === 2 &&
+    dragonPengs.length === 2 &&
     melds.some(
       (meld) =>
         meld.type === "pair" &&
         isDragon(meld.tile) &&
-        !dragonPungs.some((pung) => pung.tile === meld.tile),
+        !dragonPengs.some((peng) => peng.tile === meld.tile),
     );
 
   const entries: FanEntry[] = [];
 
-  if (groups.every((meld) => meld.type === "chow")) {
+  if (groups.every((meld) => meld.type === "chi")) {
     entries.push({ name: "All Chow", fan: 1 });
   }
-  if (groups.every((meld) => meld.type === "pung")) {
+  if (groups.every((meld) => meld.type === "peng")) {
     entries.push({ name: "All Pungs", fan: 3 });
   }
-  if (melds.every((meld) => meld.type !== "chow" && isTerminalOrHonor(meld.tile))) {
+  if (melds.every((meld) => meld.type !== "chi" && isTerminalOrHonor(meld.tile))) {
     entries.push({ name: "Mixed Orphans", fan: 1 });
   }
 
   if (isSmallThreeDragons) {
     entries.push({ name: "Small Three Dragons", fan: 5 });
   } else {
-    for (const meld of dragonPungs) {
+    for (const meld of dragonPengs) {
       entries.push({ name: `${DRAGON_LABEL[dragonOf(meld.tile)]} Dragon`, fan: 1 });
     }
   }
 
-  for (const meld of windPungs) {
+  for (const meld of windPengs) {
     const wind = windOf(meld.tile);
     const isSeat = wind === context.seatWind;
     const isPrevalent = wind === context.prevalentWind;
@@ -264,33 +264,21 @@ function isAllTerminals(counts: ArrayLike<number>): boolean {
   return true;
 }
 
-function isAllPungs(counts: ArrayLike<number>): boolean {
-  let pungs = 0;
+function isAllPengs(counts: ArrayLike<number>): boolean {
+  let pengs = 0;
   let pairs = 0;
   for (let tile = 0; tile < TILE_TYPE_COUNT; tile++) {
     const count = counts[tile]!;
     if (count === 0) continue;
-    if (count === 3) pungs++;
+    if (count === 3) pengs++;
     else if (count === 2) pairs++;
     else return false;
   }
-  return pungs === 4 && pairs === 1;
+  return pengs === 4 && pairs === 1;
 }
 
 function scoreSpecialShape(counts: ArrayLike<number>): HongKongScore | null {
   if (totalTileCount(counts) !== STANDARD_HAND_SIZE) return null;
-
-  let distinctTypes = 0;
-  let allPairs = true;
-  for (let tile = 0; tile < TILE_TYPE_COUNT; tile++) {
-    const count = counts[tile]!;
-    if (count === 0) continue;
-    distinctTypes++;
-    if (count !== 2) allPairs = false;
-  }
-  if (distinctTypes === 7 && allPairs) {
-    return { fan: 4, entries: [{ name: "Seven Pairs", fan: 4 }] };
-  }
 
   let terminalOrHonorTypes = 0;
   let duplicated = false;

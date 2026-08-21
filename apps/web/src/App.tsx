@@ -252,7 +252,7 @@ function App() {
   const { game, dispatch, newGame, nextHand, config, updateConfig } = useGame();
 
   const myClaim = game.phase === "claim" && game.pendingClaim?.seat === HUMAN_SEAT;
-  const canTsumo =
+  const canZimo =
     game.phase === "discard" &&
     game.current === HUMAN_SEAT &&
     getLegalActions(game).some((a) => a.type === "zimo");
@@ -275,17 +275,17 @@ function App() {
   const claimType = game.pendingClaim?.type;
   const claimButtonLabel =
     claimType === "hu"
-      ? game.pendingKong
-        ? "Rob Kong"
+      ? game.pendingGang
+        ? "Rob Gang"
         : "Win"
-      : claimType === "pon"
-        ? "Pon"
-        : claimType === "kong"
-          ? "Kong"
+      : claimType === "peng"
+        ? "Peng"
+        : claimType === "gang"
+          ? "Gang"
           : "Chi";
   const kongActions =
     game.phase === "discard" && game.current === HUMAN_SEAT
-      ? getLegalActions(game).filter((a) => a.type === "kong")
+      ? getLegalActions(game).filter((a) => a.type === "gang")
       : [];
 
   return (
@@ -346,7 +346,7 @@ function App() {
 
           <div className="mid">
             <p className="status">{status}</p>
-            {canTsumo && (
+            {canZimo && (
               <button type="button" onClick={() => dispatch({ type: "zimo" })}>
                 Declare win (zimo)
               </button>
@@ -357,13 +357,13 @@ function App() {
               </button>
             )}
             {kongActions.map((action, i) =>
-              action.type === "kong" ? (
+              action.type === "gang" ? (
                 <button
                   key={i}
                   type="button"
                   onClick={() => dispatch(action)}
                 >
-                  {action.added ? `Kong (add) ${tileToString(action.tile)}` : `Kong ${tileToString(action.tile)}`}
+                  {action.added ? `Gang (add) ${tileToString(action.tile)}` : `Gang ${tileToString(action.tile)}`}
                 </button>
               ) : null,
             )}

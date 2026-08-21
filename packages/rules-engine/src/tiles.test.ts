@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildFullWall,
-  canStartChow,
+  canStartChi,
   isTerminal,
   isTerminalOrHonor,
   parseHand,
@@ -59,10 +59,10 @@ describe("tile classification", () => {
     expect(isTerminalOrHonor(parseTile("2w"))).toBe(false);
   });
 
-  it("only allows chows to start at rank <= 7, within a suit", () => {
-    expect(canStartChow(parseTile("7w"))).toBe(true);
-    expect(canStartChow(parseTile("8w"))).toBe(false);
-    expect(canStartChow(parseTile("dong"))).toBe(false);
+  it("only allows chis to start at rank <= 7, within a suit", () => {
+    expect(canStartChi(parseTile("7w"))).toBe(true);
+    expect(canStartChi(parseTile("8w"))).toBe(false);
+    expect(canStartChi(parseTile("dong"))).toBe(false);
   });
 
   it("reports suit correctly across block boundaries", () => {

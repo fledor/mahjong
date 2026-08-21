@@ -15,7 +15,7 @@ describe("bestDiscard", () => {
 
   it("accounts for already-exposed melds", () => {
     const p = player("2w 3w 4w 5w 6w 7w dong dong 9o 9o 1o", [
-      { kind: "pung", tiles: [0, 0, 0], exposed: true },
+      { kind: "peng", tiles: [0, 0, 0], exposed: true },
     ]);
     expect(bestDiscard(p)).toBe(parseTile("1o"));
   });
