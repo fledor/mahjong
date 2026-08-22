@@ -87,7 +87,8 @@ export function useGame() {
 
   useEffect(() => {
     if (!started || !needsAutoAction(game)) return;
-    const timer = setTimeout(() => dispatch(autoAction(game)), AUTO_DELAY_MS);
+    const delay = game.phase === "draw" ? 0 : AUTO_DELAY_MS;
+    const timer = setTimeout(() => dispatch(autoAction(game)), delay);
     return () => clearTimeout(timer);
   }, [game, dispatch, started]);
 
