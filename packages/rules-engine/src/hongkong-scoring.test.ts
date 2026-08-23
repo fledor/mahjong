@@ -128,11 +128,11 @@ describe("scoreHongKongHand", () => {
     });
   });
 
-  it("collapses seat+prevalent wind into a single Double Wind bonus", () => {
+  it("stacks seat wind and prevalent wind as two separate bonuses when they coincide", () => {
     const hand = parseHand("dong dong dong 1w 2w 3w 4t 5t 6t 7o 8o 9o 5o 5o");
     const score = scoreHongKongHand(hand, { ...silent, seatWind: "dong", prevalentWind: "dong" });
     expect(score?.fan).toBe(2);
-    expect(names(score!.entries)).toEqual(["Double Wind"]);
+    expect(names(score!.entries)).toEqual(["Prevalent Wind", "Seat Wind"]);
   });
 
   // Cases from hk-mahjong-hand-calculation's FaanCalculation.test.ts (MIT),

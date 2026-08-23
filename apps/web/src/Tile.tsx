@@ -1,4 +1,5 @@
-import type { CSSProperties } from "react";
+import { useContext, type CSSProperties } from "react";
+import { TileLabelContext } from "./TileLabelContext";
 
 
 export type TileSuit = "p" | "b" | "c" | "h";
@@ -31,6 +32,15 @@ const FLOWER_SVG: Record<string, string> = {
   竹: "Flower4",
 };
 
+
+const WIND_LABEL: Record<string, string> = { 東: "E", 南: "S", 西: "W", 北: "N" };
+const DRAGON_LABEL: Record<string, string> = { 中: "R", 發: "G", 白: "W" };
+
+function cornerLabel(suit: TileSuit, num: number, ch: string): string | null {
+  if (suit !== "h") return String(num);
+  return WIND_LABEL[ch] ?? DRAGON_LABEL[ch] ?? null;
+}
+
 export function Tile({
   face,
   w = 56,
@@ -58,6 +68,8 @@ export function Tile({
   const n = face.num ?? 0;
   const ch = face.ch ?? "";
   const r = Math.max(2, Math.round(h * 0.06));
+  const showLabel = useContext(TileLabelContext);
+  const label = showLabel && !faceDown ? cornerLabel(suit, n, ch) : null;
 
   let shadow: string;
   if (dir === "left") shadow = "3px 0 0 #4c2011, 6px 0 0 #341509, 8px 2px 10px rgba(0,0,0,.45)";
@@ -129,6 +141,25 @@ export function Tile({
             pointerEvents: "none",
           }}
         />
+      )}
+      {label && (
+        <span
+          style={{
+            position: "absolute",
+            top: 1,
+            right: 2,
+            fontFamily: "'Silkscreen', monospace",
+            fontWeight: 700,
+            fontSize: Math.max(10, Math.round(h * 0.26)),
+            lineHeight: 1,
+            color: "#7a4a1e",
+            WebkitTextStroke: "4px #f4e5c6",
+            paintOrder: "stroke fill",
+            pointerEvents: "none",
+          }}
+        >
+          {label}
+        </span>
       )}
     </div>
   );

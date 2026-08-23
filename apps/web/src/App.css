@@ -50,7 +50,7 @@
   flex-direction: column;
   align-items: stretch;
   gap: 8px;
-  width: 200px;
+  width: 240px;
 }
 
 .corner--left {
@@ -171,6 +171,13 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  width: 100%;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
 }
 
 .rules-title {
@@ -181,19 +188,21 @@
 }
 
 .rules-toggle {
+  flex: none;
   width: 18px;
   height: 18px;
-  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   font-family: "Silkscreen", monospace;
   font-size: 12px;
   line-height: 1;
   color: #dcb173;
   background: transparent;
   border: 1px solid #6a4a2c;
-  cursor: pointer;
 }
 
-.rules-toggle:hover {
+.rules-header:hover .rules-toggle {
   border-color: #6b4526;
   color: #f4e0bb;
 }
@@ -201,16 +210,28 @@
 .rules-list {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 3px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.rules-group {
+.rules-row {
+  position: relative;
   display: flex;
-  flex-direction: column;
-  gap: 1px;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rules-name {
+  font-family: "Silkscreen", monospace;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  color: #c7a874;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .rules-fan {
@@ -219,14 +240,7 @@
   letter-spacing: 0.08em;
   color: #f0cf90;
   font-variant-numeric: tabular-nums;
-}
-
-.rules-names {
-  font-family: "Silkscreen", monospace;
-  font-size: 11px;
-  line-height: 1.5;
-  letter-spacing: 0.02em;
-  color: #c7a874;
+  flex: none;
 }
 
 .rules-divider {
@@ -235,13 +249,41 @@
   background: rgba(233, 197, 134, 0.16);
 }
 
-.rules-limit-text {
-  margin: 0;
-  font-family: "Silkscreen", monospace;
-  font-size: 11px;
-  line-height: 1.7;
-  letter-spacing: 0.02em;
+.rules-name--limit {
   color: #8a6c42;
+}
+
+.pattern-tooltip {
+  position: absolute;
+  right: 100%;
+  top: 50%;
+  transform: translateY(-50%);
+  margin-right: 12px;
+  z-index: 10;
+  width: max-content;
+  padding: 10px;
+  border: 2px solid #6a4a2c;
+  background: rgba(10, 7, 4, 0.98);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+  box-sizing: border-box;
+  pointer-events: none;
+}
+
+.pattern-tooltip-tiles {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 3px;
+  margin-bottom: 8px;
+}
+
+.pattern-tooltip-desc {
+  margin: 0;
+  max-width: 210px;
+  font-family: "Silkscreen", monospace;
+  font-size: 10px;
+  line-height: 1.6;
+  letter-spacing: 0.02em;
+  color: #e9d8b8;
 }
 
 /* --- Buttons (shared pixel style) --- */
@@ -724,6 +766,23 @@
   border: 1px solid #6a4a2c;
   border-radius: 3px;
   padding: 0.25rem 0.5rem;
+}
+
+.setup-divider {
+  height: 1px;
+  margin: 0.2rem 0;
+  background: rgba(233, 197, 134, 0.16);
+}
+
+.corner-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-family: "Silkscreen", monospace;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: #dcb173;
+  cursor: pointer;
 }
 
 /* --- Win / draw overlay --- */

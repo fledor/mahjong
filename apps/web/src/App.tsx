@@ -1,6 +1,7 @@
 import {
   fullHandCounts,
   getLegalActions,
+  parseTile,
   scoreWinner,
   SEAT_WIND,
   settleScore,
@@ -16,6 +17,7 @@ import {
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { HUMAN_SEAT, useGame } from "./useGame";
 import { Tile } from "./Tile";
+import { TileLabelContext } from "./TileLabelContext";
 import { tileFace } from "./tileArt";
 import "./App.css";
 
@@ -44,7 +46,6 @@ const FAN_VALUES: { name: string; fan: number }[] = [
   { name: "Flower Hand", fan: 3 },
   { name: "Complete Seasons", fan: 2 },
   { name: "Complete Flowers", fan: 2 },
-  { name: "Double Wind", fan: 2 },
   { name: "Win by Kong", fan: 2 },
   { name: "Self-Pick", fan: 1 },
   { name: "Robbing the Kong", fan: 1 },
@@ -59,15 +60,7 @@ const FAN_VALUES: { name: string; fan: number }[] = [
   { name: "Prevalent Wind", fan: 1 },
 ];
 
-const FAN_GROUPS: { fan: number; names: string[] }[] = (() => {
-  const byFan = new Map<number, string[]>();
-  for (const entry of FAN_VALUES) {
-    const names = byFan.get(entry.fan) ?? [];
-    names.push(entry.name);
-    byFan.set(entry.fan, names);
-  }
-  return [...byFan.entries()].sort((a, b) => a[0] - b[0]).map(([fan, names]) => ({ fan, names }));
-})();
+const FAN_VALUES_SORTED = [...FAN_VALUES].sort((a, b) => a.fan - b.fan);
 
 const LIMIT_HANDS = [
   "Heavenly Hand",
@@ -84,6 +77,171 @@ const LIMIT_HANDS = [
   "Win by Double Kong",
   "Eight Immortals",
 ];
+
+const SEASON_TILE_IDS: TileId[] = [34, 35, 36, 37];
+const FLOWER_TILE_IDS: TileId[] = [38, 39, 40, 41];
+
+function t(...tokens: string[]): TileId[] {
+  return tokens.map(parseTile);
+}
+
+const GENERIC_REST_OF_HAND = t("1w", "2w", "3w", "4t", "5t", "6t", "7o", "8o", "9o", "5w", "5w");
+
+interface PatternInfo {
+  tiles: TileId[];
+  fillerTiles?: TileId[];
+  description: string;
+}
+
+const PATTERN_INFO: Record<string, PatternInfo> = {
+  "All One Suit": {
+    tiles: t("1w", "2w", "3w", "4w", "5w", "6w", "7w", "8w", "9w", "2w", "2w", "2w", "8w", "8w"),
+    description: "Every tile is the same suit — no honors at all.",
+  },
+  "Small Three Dragons": {
+    tiles: t("zhong", "zhong", "zhong", "fa", "fa", "fa", "bai", "bai"),
+    fillerTiles: t("1w", "2w", "3w", "4t", "5t", "6t"),
+    description: "Two dragon pengs plus a pair of the third dragon.",
+  },
+  "All Pungs": {
+    tiles: t("2w", "2w", "2w", "7o", "7o", "7o", "4w", "4w", "4w", "dong", "dong", "dong"),
+    fillerTiles: t("9t", "9t"),
+    description: "Every set is a peng or gang — no chows.",
+  },
+  "Mixed One Suit": {
+    // Every tile is constrained (wan or honor, no other suit) — no filler.
+    tiles: t("1w", "2w", "3w", "4w", "5w", "6w", "dong", "dong", "dong", "zhong", "zhong", "zhong", "7w", "7w"),
+    description: "One suit plus honor tiles (winds and/or dragons).",
+  },
+  "Flower Hand": {
+    tiles: [...SEASON_TILE_IDS, ...FLOWER_TILE_IDS.slice(0, 3)],
+    description: "Holding 7 of the 8 flower/season tiles — an instant win.",
+  },
+  "Complete Seasons": {
+    tiles: SEASON_TILE_IDS,
+    description: "Collecting all four season tiles (春夏秋冬).",
+  },
+  "Complete Flowers": {
+    tiles: FLOWER_TILE_IDS,
+    description: "Collecting all four flower tiles (梅蘭菊竹).",
+  },
+  "Win by Kong": {
+    tiles: t("6w", "6w", "6w", "6w"),
+    fillerTiles: GENERIC_REST_OF_HAND,
+    description: "Self-drawing your winning tile as the replacement after declaring a gang.",
+  },
+  "Self-Pick": {
+    tiles: [],
+    description: "Winning by drawing your own winning tile, not by claiming a discard.",
+  },
+  "Robbing the Kong": {
+    tiles: t("9t", "9t", "9t"),
+    fillerTiles: GENERIC_REST_OF_HAND,
+    description: "Winning on the tile another player just used to upgrade a peng into a gang.",
+  },
+  "Win by Last Catch": {
+    tiles: [],
+    description: "Winning on the very last tile drawn or discarded from the wall.",
+  },
+  "Fully Concealed Hand": {
+    tiles: [],
+    description: "No melds were ever exposed — the whole hand stayed concealed until the win.",
+  },
+  "No Flowers": {
+    tiles: [],
+    description: "You drew zero flower/season tiles this hand (a house-rule bonus).",
+  },
+  "Flower (matched)": {
+    tiles: [SEASON_TILE_IDS[0]!],
+    description: "A flower or season tile matching your own seat wind — 1 fan each.",
+  },
+  "All Chow": {
+    tiles: t("1w", "2w", "3w", "4t", "5t", "6t", "1o", "2o", "3o", "7o", "8o", "9o"),
+    fillerTiles: t("5w", "5w"),
+    description: "Every set is a chow (run) — no pengs or gangs.",
+  },
+  "Mixed Orphans": {
+    tiles: t("1w", "1w", "1w", "9w", "9w", "9w", "zhong", "zhong", "zhong", "bei", "bei", "bei", "dong", "dong"),
+    description: "Every set is a terminal (1/9) or honor tile — mixed suits allowed.",
+  },
+  "Dragon Peng": {
+    tiles: t("zhong", "zhong", "zhong"),
+    fillerTiles: GENERIC_REST_OF_HAND,
+    description: "A peng of any one dragon tile.",
+  },
+  "Seat Wind": {
+    tiles: t("nan", "nan", "nan"),
+    fillerTiles: GENERIC_REST_OF_HAND,
+    description: "A peng of the wind matching your own seat. Stacks with Prevalent Wind if it's also the round's wind.",
+  },
+  "Prevalent Wind": {
+    tiles: t("dong", "dong", "dong"),
+    fillerTiles: GENERIC_REST_OF_HAND,
+    description: "A peng of the round's current prevailing wind. Stacks with Seat Wind if it's also your own.",
+  },
+  "Heavenly Hand": {
+    tiles: [],
+    description: "The dealer's own opening 13 tiles already form a complete winning hand.",
+  },
+  "Earthly Hand": {
+    tiles: [],
+    description: "A non-dealer wins by claiming the dealer's very first discard.",
+  },
+  "All Kongs": {
+    tiles: t("3w", "3w", "3w", "3w", "7t", "7t", "7t", "7t", "2o", "2o", "2o", "2o", "dong", "dong", "dong", "dong"),
+    fillerTiles: t("5o", "5o"),
+    description: "Four gangs (kongs) in one hand.",
+  },
+  "All Terminals": {
+    // Every tile is constrained (1 or 9 of any suit) — no filler.
+    tiles: t("1w", "1w", "1w", "9w", "9w", "9w", "1t", "1t", "1t", "9t", "9t", "9t", "1o", "1o"),
+    description: "Every tile is a terminal (1 or 9) — no honors, no middle ranks.",
+  },
+  "All Honors": {
+    // Every tile is constrained (a wind or dragon) — no filler.
+    tiles: t("dong", "dong", "dong", "zhong", "zhong", "zhong", "fa", "fa", "fa", "bai", "bai", "bai", "nan", "nan"),
+    description: "Every tile is a wind or dragon — no suited tiles at all.",
+  },
+  "Nine Gates": {
+    tiles: t("1w", "1w", "1w", "2w", "3w", "4w", "5w", "6w", "7w", "8w", "9w", "9w", "9w"),
+    fillerTiles: t("5w"),
+    description: "A concealed 1112345678999 in one suit, waiting on any tile 1-9 of it.",
+  },
+  "Kaan Kaan Hand": {
+    tiles: t("4w", "4w", "4w", "7t", "7t", "7t", "2o", "2o", "2o", "dong", "dong", "dong"),
+    fillerTiles: t("9w", "9w"),
+    description: "Self-drawn, fully concealed, and every set is a peng — no gangs.",
+  },
+  "Great Three Dragons": {
+    tiles: t("zhong", "zhong", "zhong", "fa", "fa", "fa", "bai", "bai", "bai"),
+    fillerTiles: t("1w", "2w", "3w", "5t", "5t"),
+    description: "Pengs of all three dragons.",
+  },
+  "Great Four Winds": {
+    tiles: t("dong", "dong", "dong", "nan", "nan", "nan", "xi", "xi", "xi", "bei", "bei", "bei"),
+    fillerTiles: t("5o", "5o"),
+    description: "Pengs of all four winds.",
+  },
+  "Small Four Winds": {
+    tiles: t("dong", "dong", "dong", "nan", "nan", "nan", "xi", "xi", "xi", "bei", "bei"),
+    fillerTiles: t("1w", "2w", "3w"),
+    description: "Pengs of three winds plus a pair of the fourth.",
+  },
+  "Thirteen Orphans": {
+    tiles: t("1w", "9w", "1t", "9t", "1o", "9o", "dong", "nan", "xi", "bei", "zhong", "fa", "bai"),
+    fillerTiles: t("1w"),
+    description: "One of every terminal and honor tile, plus a second copy of any one.",
+  },
+  "Win by Double Kong": {
+    tiles: t("8t", "8t", "8t", "8t", "3o", "3o", "3o", "3o"),
+    fillerTiles: t("1w", "2w", "3w", "dong", "dong", "dong", "9w", "9w"),
+    description: "Self-drawing your winning tile as the replacement after a second consecutive gang.",
+  },
+  "Eight Immortals": {
+    tiles: [...SEASON_TILE_IDS, ...FLOWER_TILE_IDS],
+    description: "Holding all 8 flower/season tiles — an automatic win.",
+  },
+};
 
 const MAX_HAND_TILES = 14;
 const HAND_TILE_W = 56;
@@ -422,6 +580,26 @@ function DiscardFlash({ zone, tile, dx, dy }: { zone: Side; tile: TileId; dx: nu
   );
 }
 
+const PATTERN_FILLER_STYLE: CSSProperties = { filter: "grayscale(1) brightness(0.6)", opacity: 0.7 };
+
+function PatternTooltip({ tiles, fillerTiles = [], description }: PatternInfo) {
+  return (
+    <div className="pattern-tooltip">
+      {tiles.length > 0 && (
+        <div className="pattern-tooltip-tiles">
+          {tiles.map((tile, i) => (
+            <Tile face={tileFace(tile)} w={22} h={30} key={`t${i}`} />
+          ))}
+          {fillerTiles.map((tile, i) => (
+            <Tile face={tileFace(tile)} w={22} h={30} key={`f${i}`} style={PATTERN_FILLER_STYLE} />
+          ))}
+        </div>
+      )}
+      <p className="pattern-tooltip-desc">{description}</p>
+    </div>
+  );
+}
+
 function WinBanner({ game, onNext, onNewGame }: { game: GameState; onNext: () => void; onNewGame: () => void }) {
   const settlement = settleScore(game);
   if (game.phase === "draw-game") {
@@ -490,6 +668,8 @@ function App() {
   const [hoveredTile, setHoveredTile] = useState<TileId | null>(null);
   const [hoverIndex, setHoverIndex] = useState(-1);
   const [rulesOpen, setRulesOpen] = useState(true);
+  const [hoveredPattern, setHoveredPattern] = useState<string | null>(null);
+  const [showTileLabels, setShowTileLabels] = useState(false);
 
   const [flash, setFlash] = useState<{
     seat: Seat;
@@ -562,6 +742,15 @@ function App() {
               />
               <span>No-flowers bonus</span>
             </label>
+            <div className="setup-divider" />
+            <label className="setup-field setup-field--check">
+              <input
+                type="checkbox"
+                checked={showTileLabels}
+                onChange={(e) => setShowTileLabels(e.target.checked)}
+              />
+              <span>Tile labels (1-9, N/E/S/W, G/W/R)</span>
+            </label>
             <button type="button" className="btn-pixel" onClick={startGame}>
               Start game
             </button>
@@ -604,7 +793,7 @@ function App() {
   let status: string;
   if (game.phase === "won") status = "HAND OVER";
   else if (game.phase === "draw-game") status = "DRAW GAME";
-  else if (myClaim) status = "YOU CAN CLAIM";
+  else if (myClaim) status = "CLAIM?";
   else if (game.phase === "claim") status = `${seatLabel(game.pendingClaim!.seat).toUpperCase()} DECIDING…`;
   else if (game.phase === "discard" && game.current === HUMAN_SEAT) status = "DISCARD?";
   else status = `${seatLabel(game.current).toUpperCase()}'S TURN`;
@@ -615,6 +804,7 @@ function App() {
   const handRowWidth = HAND_TILE_W * MAX_HAND_TILES + HAND_GAP * (MAX_HAND_TILES - 1) + HAND_PAD_X * 2 + DRAWN_GAP;
 
   return (
+    <TileLabelContext.Provider value={showTileLabels}>
     <div className="app-shell">
       <div className="crt-overlay" />
       <div className="vignette-overlay" />
@@ -651,34 +841,56 @@ function App() {
         <button type="button" className="btn-pixel" onClick={newGame}>
           New game
         </button>
+        <label className="corner-toggle">
+          <input type="checkbox" checked={showTileLabels} onChange={(e) => setShowTileLabels(e.target.checked)} />
+          <span>Tile labels</span>
+        </label>
       </div>
 
       <div className="corner corner--right">
         <div className="rules-box">
-          <div className="rules-header">
+          <button
+            type="button"
+            className="rules-header"
+            onClick={() => setRulesOpen((open) => !open)}
+            aria-label={rulesOpen ? "Collapse fan values" : "Expand fan values"}
+          >
             <span className="rules-title">FAN VALUES</span>
-            <button
-              type="button"
-              className="rules-toggle"
-              onClick={() => setRulesOpen((open) => !open)}
-              aria-label={rulesOpen ? "Collapse fan values" : "Expand fan values"}
-            >
-              {rulesOpen ? "−" : "+"}
-            </button>
-          </div>
+            <span className="rules-toggle">{rulesOpen ? "−" : "+"}</span>
+          </button>
           {rulesOpen && (
             <>
               <ul className="rules-list">
-                {FAN_GROUPS.map((group) => (
-                  <li className="rules-group" key={group.fan}>
-                    <span className="rules-fan">{group.fan} FAN</span>
-                    <span className="rules-names">{group.names.join(", ")}</span>
+                {FAN_VALUES_SORTED.map((entry) => (
+                  <li
+                    className="rules-row"
+                    key={entry.name}
+                    onMouseEnter={() => setHoveredPattern(entry.name)}
+                    onMouseLeave={() => setHoveredPattern(null)}
+                  >
+                    <span className="rules-name">{entry.name}</span>
+                    <span className="rules-fan">{entry.fan}</span>
+                    {hoveredPattern === entry.name && PATTERN_INFO[entry.name] && (
+                      <PatternTooltip {...PATTERN_INFO[entry.name]!} />
+                    )}
                   </li>
                 ))}
               </ul>
               <div className="rules-divider" />
               <div className="rules-title">LIMIT HANDS</div>
-              <p className="rules-limit-text">{LIMIT_HANDS.join(" · ")}</p>
+              <ul className="rules-list">
+                {LIMIT_HANDS.map((name) => (
+                  <li
+                    className="rules-row"
+                    key={name}
+                    onMouseEnter={() => setHoveredPattern(name)}
+                    onMouseLeave={() => setHoveredPattern(null)}
+                  >
+                    <span className="rules-name rules-name--limit">{name}</span>
+                    {hoveredPattern === name && PATTERN_INFO[name] && <PatternTooltip {...PATTERN_INFO[name]!} />}
+                  </li>
+                ))}
+              </ul>
             </>
           )}
         </div>
@@ -761,7 +973,7 @@ function App() {
                         <>
                           <button
                             type="button"
-                            className="btn-pixel btn-pixel--sm"
+                            className="btn-pixel"
                             onClick={() => claimActions[0] && dispatch(claimActions[0])}
                           >
                             {claimButtonLabel}
@@ -769,7 +981,7 @@ function App() {
                           {passAction && (
                             <button
                               type="button"
-                              className="btn-pixel btn-pixel--sm btn-pixel--ghost"
+                              className="btn-pixel btn-pixel--ghost"
                               onClick={() => dispatch(passAction)}
                             >
                               Pass
@@ -843,6 +1055,7 @@ function App() {
 
       <WinBanner game={game} onNext={nextHand} onNewGame={newGame} />
     </div>
+    </TileLabelContext.Provider>
   );
 }
 

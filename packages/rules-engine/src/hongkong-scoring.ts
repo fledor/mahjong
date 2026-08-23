@@ -215,11 +215,8 @@ function scoreDecomposition(melds: Meld[], context: ScoringContext): FanEntry[] 
 
   for (const meld of windPengs) {
     const wind = windOf(meld.tile);
-    const isSeat = wind === context.seatWind;
-    const isPrevalent = wind === context.prevalentWind;
-    if (isSeat && isPrevalent) entries.push({ name: "Double Wind", fan: 2 });
-    else if (isSeat) entries.push({ name: "Seat Wind", fan: 1 });
-    else if (isPrevalent) entries.push({ name: "Prevalent Wind", fan: 1 });
+    if (wind === context.seatWind) entries.push({ name: "Seat Wind", fan: 1 });
+    if (wind === context.prevalentWind) entries.push({ name: "Prevalent Wind", fan: 1 });
   }
 
   return entries;
