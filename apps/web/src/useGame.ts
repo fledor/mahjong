@@ -19,6 +19,7 @@ export interface MatchConfig {
 }
 
 const AUTO_DELAY_MS = 600;
+const DRAW_DELAY_MS = 220;
 
 const BOT_CLAIM_CHANCE = 0.5;
 
@@ -87,7 +88,7 @@ export function useGame() {
 
   useEffect(() => {
     if (!started || !needsAutoAction(game)) return;
-    const delay = game.phase === "draw" ? 0 : AUTO_DELAY_MS;
+    const delay = game.phase === "draw" ? DRAW_DELAY_MS : AUTO_DELAY_MS;
     const timer = setTimeout(() => dispatch(autoAction(game)), delay);
     return () => clearTimeout(timer);
   }, [game, dispatch, started]);

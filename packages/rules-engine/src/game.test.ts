@@ -216,6 +216,21 @@ describe("hu", () => {
     expect(score).not.toBeNull();
     expect(score!.entries.map((e) => e.name)).toContain("All One Suit");
   });
+
+  it("rejects a win that only completes by re-splitting an already-exposed meld", () => {
+    // Exposed peng of 5w is a fixed triplet: it can't lend one tile to a
+    // 4w-5w-6w chi while treating the other two as the pair. Without
+    // borrowing from it, 4w and 6w are stranded (the only 5w's are locked
+    // in the peng) and the rest of the hand can't complete a standard shape.
+    const w5 = parseTile("5w");
+    const player: PlayerState = {
+      concealed: parseHand("4w 1t 2t 3t 7t 8t 9t 1o 2o 3o"),
+      melds: [{ kind: "peng", tiles: [w5, w5, w5], exposed: true }],
+      discards: [],
+      flowers: [],
+    };
+    expect(canWin(player, parseTile("6w"))).toBe(false);
+  });
 });
 
 describe("claim priority", () => {

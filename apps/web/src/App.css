@@ -11,7 +11,9 @@
   overflow-y: auto;
   overflow-x: hidden;
   box-sizing: border-box;
-  padding: 16px 34px 24px;
+  padding: 10px 34px 16px;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .crt-overlay {
@@ -26,7 +28,7 @@
     rgba(255, 190, 110, 0.02) 2px,
     rgba(255, 190, 110, 0.02) 3px
   );
-  opacity: 0.3;
+  opacity: 0.2;
 }
 
 .vignette-overlay {
@@ -48,7 +50,7 @@
   flex-direction: column;
   align-items: stretch;
   gap: 8px;
-  width: 168px;
+  width: 200px;
 }
 
 .corner--left {
@@ -84,7 +86,7 @@
 
 .brand-sub {
   font-family: "Silkscreen", monospace;
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.8;
   letter-spacing: 0.1em;
   color: #dcb173;
@@ -108,7 +110,7 @@
 
 .stat-label {
   font-family: "Silkscreen", monospace;
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.12em;
   color: #dcb173;
 }
@@ -138,7 +140,7 @@
 
 .score-name {
   font-family: "Silkscreen", monospace;
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: 0.1em;
   color: #dcb173;
 }
@@ -152,6 +154,94 @@
 
 .score-pts--mine {
   color: #f0cf90;
+}
+
+.rules-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 11px;
+  border: 2px solid #6a4a2c;
+  background: rgba(14, 9, 5, 0.92);
+  box-shadow: inset 0 0 0 1px rgba(233, 197, 134, 0.06);
+}
+
+.rules-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rules-title {
+  font-family: "Silkscreen", monospace;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: #dcb173;
+}
+
+.rules-toggle {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  font-family: "Silkscreen", monospace;
+  font-size: 12px;
+  line-height: 1;
+  color: #dcb173;
+  background: transparent;
+  border: 1px solid #6a4a2c;
+  cursor: pointer;
+}
+
+.rules-toggle:hover {
+  border-color: #6b4526;
+  color: #f4e0bb;
+}
+
+.rules-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rules-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.rules-fan {
+  font-family: "Silkscreen", monospace;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: #f0cf90;
+  font-variant-numeric: tabular-nums;
+}
+
+.rules-names {
+  font-family: "Silkscreen", monospace;
+  font-size: 11px;
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+  color: #c7a874;
+}
+
+.rules-divider {
+  height: 1px;
+  margin: 2px 0;
+  background: rgba(233, 197, 134, 0.16);
+}
+
+.rules-limit-text {
+  margin: 0;
+  font-family: "Silkscreen", monospace;
+  font-size: 11px;
+  line-height: 1.7;
+  letter-spacing: 0.02em;
+  color: #8a6c42;
 }
 
 /* --- Buttons (shared pixel style) --- */
@@ -204,16 +294,17 @@
   row-gap: 4px;
   column-gap: 34px;
   flex: 0 0 auto;
-  margin-top: 46px;
+  margin-top: 34px;
 }
 
 /* --- Opponent panels --- */
 
 .opp-label {
+  position: absolute;
   display: flex;
   align-items: center;
   font-family: "Silkscreen", monospace;
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: 0.18em;
   color: #9a7440;
   white-space: nowrap;
@@ -229,16 +320,40 @@
 }
 
 .opp-backs {
+  position: relative;
   display: flex;
   gap: 3px;
   flex-direction: row-reverse;
-  width: 431px;
+  width: 459px;
+}
+
+.opp-backs:not(.opp-backs--vertical) .opp-label {
+  left: 100%;
+  top: 50%;
+  margin-left: 10px;
+  transform: translateY(-50%);
+}
+
+/* BEI (vertical, top-anchored): label sits above the box, outside it,
+   horizontally centered. */
+.opp-backs--vertical .opp-label {
+  bottom: 100%;
+  left: 50%;
+  margin-bottom: 8px;
+  transform: translateX(-50%);
+}
+
+.opp-backs--vertical.opp-backs--end .opp-label {
+  bottom: auto;
+  top: 100%;
+  margin-bottom: 0;
+  margin-top: 8px;
 }
 
 .opp-backs--vertical {
   flex-direction: column;
   width: auto;
-  height: 431px;
+  height: 459px;
 }
 
 .opp-backs--vertical.opp-backs--end {
@@ -280,13 +395,6 @@
   gap: 12px;
 }
 
-.opp-stack {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 6px;
-}
-
 .opp--left,
 .opp--right {
   grid-row: 2;
@@ -322,15 +430,15 @@
 
 .opp-meld-box {
   position: relative;
-  width: 38px;
-  height: 353px;
+  width: 41px;
+  height: 377px;
 }
 
 .opp-meld-box .meld-row {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 353px;
+  width: 377px;
 }
 
 .opp-meld-box .meld-row.meld-row--rot90 {
@@ -342,7 +450,7 @@
 }
 
 .opp-meld-reserve {
-  height: 38px;
+  height: 41px;
 }
 
 /* --- Felt square (perspective table center) --- */
@@ -351,8 +459,8 @@
   grid-column: 2;
   grid-row: 2;
   height: 100%;
-  max-height: 585px;
-  min-height: 505px;
+  max-height: 620px;
+  min-height: 535px;
   aspect-ratio: 1;
   transform: perspective(1500px) rotateX(13deg);
 }
@@ -395,37 +503,79 @@
 
 .felt-grid {
   display: grid;
-  grid-template-columns: 120px 183px 120px;
-  grid-template-rows: 120px 183px 120px;
+  grid-template-columns: 129px 195px 129px;
+  grid-template-rows: 129px 195px 129px;
   gap: 8px;
 }
 
 .discard-cell--top {
   grid-column: 2;
   grid-row: 1;
+  width: 261px;
+  justify-self: end;
 }
 
 .discard-cell--left {
   grid-column: 1;
   grid-row: 2;
+  height: 261px;
+  align-self: start;
 }
 
 .discard-cell--right {
   grid-column: 3;
   grid-row: 2;
+  height: 261px;
+  align-self: end;
 }
 
 .discard-cell--bottom {
   grid-column: 2;
   grid-row: 3;
+  width: 261px;
+  justify-self: start;
 }
 
 .discard-grid {
-  display: grid;
-  grid-template-columns: repeat(6, 28px);
-  grid-auto-rows: 38px;
-  gap: 3px;
-  align-content: start;
+  position: relative;
+}
+
+.discard-flash {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.discard-flash-tile {
+  animation-name: discard-flash-pop;
+  animation-timing-function: cubic-bezier(0.22, 0.85, 0.3, 1);
+  animation-fill-mode: forwards;
+}
+
+@keyframes discard-flash-pop {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) rotate(0deg) scale(0.5);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0deg) scale(1.08);
+  }
+  25% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0deg) scale(1);
+  }
+  65% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0deg) scale(1);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(var(--flash-dx, 0px), var(--flash-dy, 0px)) rotate(var(--flash-rot, 0deg)) scale(0.42);
+  }
 }
 
 .prompt-box {
@@ -451,7 +601,7 @@
 
 .prompt-text {
   font-family: "Silkscreen", monospace;
-  font-size: 9px;
+  font-size: 12px;
   letter-spacing: 0.2em;
   color: #9fbfa6;
   text-align: center;
@@ -486,7 +636,7 @@
   min-height: 45px;
   white-space: nowrap;
   font-family: "Silkscreen", monospace;
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: 0.16em;
   color: #9a7440;
 }

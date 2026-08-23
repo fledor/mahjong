@@ -13,7 +13,7 @@ import {
   type TileId,
   type WindName,
 } from "@mahjong/rules-engine";
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { HUMAN_SEAT, useGame } from "./useGame";
 import { Tile } from "./Tile";
 import { tileFace } from "./tileArt";
@@ -28,9 +28,62 @@ const SIDES: Record<Side, { seat: Seat; dir: "up" | "left" | "right" }> = {
   bottom: { seat: 0, dir: "up" },
 };
 
+const SEAT_TO_SIDE: Record<Seat, Side> = { 0: "bottom", 1: "right", 2: "top", 3: "left" };
+
 const ROTATION: Record<Side, 0 | 90 | 180 | 270> = { bottom: 0, top: 180, left: 90, right: 270 };
 
+const FLASH_ROTATION: Record<Side, number> = { bottom: 0, top: 180, left: 90, right: -90 };
+
 const WIND_GLYPH: Record<WindName, string> = { dong: "東", nan: "南", xi: "西", bei: "北" };
+
+const FAN_VALUES: { name: string; fan: number }[] = [
+  { name: "All One Suit", fan: 7 },
+  { name: "Small Three Dragons", fan: 5 },
+  { name: "All Pungs", fan: 3 },
+  { name: "Mixed One Suit", fan: 3 },
+  { name: "Flower Hand", fan: 3 },
+  { name: "Complete Seasons", fan: 2 },
+  { name: "Complete Flowers", fan: 2 },
+  { name: "Double Wind", fan: 2 },
+  { name: "Win by Kong", fan: 2 },
+  { name: "Self-Pick", fan: 1 },
+  { name: "Robbing the Kong", fan: 1 },
+  { name: "Win by Last Catch", fan: 1 },
+  { name: "Fully Concealed Hand", fan: 1 },
+  { name: "No Flowers", fan: 1 },
+  { name: "Flower (matched)", fan: 1 },
+  { name: "All Chow", fan: 1 },
+  { name: "Mixed Orphans", fan: 1 },
+  { name: "Dragon Peng", fan: 1 },
+  { name: "Seat Wind", fan: 1 },
+  { name: "Prevalent Wind", fan: 1 },
+];
+
+const FAN_GROUPS: { fan: number; names: string[] }[] = (() => {
+  const byFan = new Map<number, string[]>();
+  for (const entry of FAN_VALUES) {
+    const names = byFan.get(entry.fan) ?? [];
+    names.push(entry.name);
+    byFan.set(entry.fan, names);
+  }
+  return [...byFan.entries()].sort((a, b) => a[0] - b[0]).map(([fan, names]) => ({ fan, names }));
+})();
+
+const LIMIT_HANDS = [
+  "Heavenly Hand",
+  "Earthly Hand",
+  "All Kongs",
+  "All Terminals",
+  "All Honors",
+  "Nine Gates",
+  "Kaan Kaan Hand",
+  "Great Three Dragons",
+  "Great Four Winds",
+  "Small Four Winds",
+  "Thirteen Orphans",
+  "Win by Double Kong",
+  "Eight Immortals",
+];
 
 const MAX_HAND_TILES = 14;
 const HAND_TILE_W = 56;
@@ -38,10 +91,43 @@ const HAND_GAP = 5;
 const HAND_PAD_X = 18;
 const DRAWN_GAP = 10;
 
-const DISCARD_TILE_W = 28;
-const DISCARD_TILE_H = 38;
-const DISCARD_LOCAL_W = DISCARD_TILE_W * 6 + 3 * 5;
-const DISCARD_LOCAL_H = DISCARD_TILE_H * 3 + 3 * 2;
+const DISCARD_TILE_W = 30;
+const DISCARD_TILE_H = 41;
+
+const DISCARD_ROW_CAPACITY = [6, 7, 8];
+const DISCARD_LOCAL_W =
+  Math.max(...DISCARD_ROW_CAPACITY) * DISCARD_TILE_W + (Math.max(...DISCARD_ROW_CAPACITY) - 1) * 3;
+const DISCARD_LOCAL_H = DISCARD_TILE_H * DISCARD_ROW_CAPACITY.length + 3 * (DISCARD_ROW_CAPACITY.length - 1);
+
+function discardTilePosition(index: number): { x: number; y: number } {
+  let row = 0;
+  let col = index;
+  while (row < DISCARD_ROW_CAPACITY.length - 1 && col >= DISCARD_ROW_CAPACITY[row]!) {
+    col -= DISCARD_ROW_CAPACITY[row]!;
+    row++;
+  }
+  return { x: col * (DISCARD_TILE_W + 3), y: row * (DISCARD_TILE_H + 3) };
+}
+
+const FLASH_TILE_W = 72;
+const FLASH_TILE_H = 98;
+const FLASH_DURATION_MS = 700;
+
+function flashOffset(zone: Side, index: number): { dx: number; dy: number } {
+  const { x, y } = discardTilePosition(index);
+  const dxLocal = x + DISCARD_TILE_W / 2 - DISCARD_LOCAL_W / 2;
+  const dyLocal = y + DISCARD_TILE_H / 2 - DISCARD_LOCAL_H / 2;
+  switch (ROTATION[zone]) {
+    case 0:
+      return { dx: dxLocal, dy: dyLocal };
+    case 180:
+      return { dx: -dxLocal, dy: -dyLocal };
+    case 90:
+      return { dx: -dyLocal, dy: dxLocal };
+    case 270:
+      return { dx: dyLocal, dy: -dxLocal };
+  }
+}
 
 
 function seatLabel(seat: Seat): string {
@@ -141,12 +227,14 @@ function BackTile({ side }: { side: Side }) {
 
 function MeldGroup({
   melds,
+  flowers = [],
   rotation,
   tileSize = { w: DISCARD_TILE_W, h: DISCARD_TILE_H },
   hoveredTile,
   setHoveredTile,
 }: {
   melds: MeldedSet[];
+  flowers?: TileId[];
   rotation: 0 | 90 | 180 | 270;
   tileSize?: { w: number; h: number };
   hoveredTile: TileId | null;
@@ -169,6 +257,18 @@ function MeldGroup({
               onMouseLeave={() => setHoveredTile(null)}
             />
           ))}
+        </span>
+      ))}
+      {flowers.map((tile, i) => (
+        <span className="meld" key={`flower${i}`}>
+          <Tile
+            face={tileFace(tile)}
+            w={tileSize.w}
+            h={tileSize.h}
+            highlight={hoveredTile === tile}
+            onMouseEnter={() => setHoveredTile(tile)}
+            onMouseLeave={() => setHoveredTile(null)}
+          />
         </span>
       ))}
     </div>
@@ -202,6 +302,7 @@ function OpponentPanel({
     <div
       className={`opp-backs${isTurn ? " opp-backs--active" : ""}${vertical ? " opp-backs--vertical" : ""}${side === "right" ? " opp-backs--end" : ""}`}
     >
+      {label}
       {Array.from({ length: count }).map((_, i) => (
         <BackTile side={side} key={i} />
       ))}
@@ -211,13 +312,11 @@ function OpponentPanel({
   if (side === "top") {
     return (
       <div className="opp opp--top">
-        <div className="opp-stack">
-          {label}
-          {backs}
-        </div>
+        {backs}
         <div className="opp-meld-reserve">
           <MeldGroup
             melds={player.melds}
+            flowers={player.flowers}
             rotation={ROTATION[side]}
             hoveredTile={hoveredTile}
             setHoveredTile={setHoveredTile}
@@ -229,13 +328,13 @@ function OpponentPanel({
 
   return (
     <div className={`opp opp--${side}`}>
-      {label}
       <div className={`opp-row${side === "right" ? " opp-row--end" : ""}`}>
         {side === "left" ? (
           <>
             <div className="opp-meld-box">
               <MeldGroup
                 melds={player.melds}
+                flowers={player.flowers}
                 rotation={ROTATION[side]}
                 hoveredTile={hoveredTile}
                 setHoveredTile={setHoveredTile}
@@ -249,6 +348,7 @@ function OpponentPanel({
             <div className="opp-meld-box">
               <MeldGroup
                 melds={player.melds}
+                flowers={player.flowers}
                 rotation={ROTATION[side]}
                 hoveredTile={hoveredTile}
                 setHoveredTile={setHoveredTile}
@@ -265,32 +365,59 @@ function DiscardZone({
   zone,
   tiles,
   lastInPlay,
+  hideLastTile,
   hoveredTile,
   setHoveredTile,
 }: {
   zone: Side;
   tiles: TileId[];
   lastInPlay: boolean;
+  hideLastTile: TileId | null;
   hoveredTile: TileId | null;
   setHoveredTile: (t: TileId | null) => void;
 }) {
   return (
     <div className={`discard-cell discard-cell--${zone}`}>
       <Rotated width={DISCARD_LOCAL_W} height={DISCARD_LOCAL_H} rotation={ROTATION[zone]}>
-        <div className="discard-grid">
-          {tiles.map((tile, i) => (
-            <Tile
-              face={tileFace(tile)}
-              w={DISCARD_TILE_W}
-              h={DISCARD_TILE_H}
-              key={i}
-              highlight={(lastInPlay && i === tiles.length - 1) || hoveredTile === tile}
-              onMouseEnter={() => setHoveredTile(tile)}
-              onMouseLeave={() => setHoveredTile(null)}
-            />
-          ))}
+        <div className="discard-grid" style={{ width: DISCARD_LOCAL_W, height: DISCARD_LOCAL_H }}>
+          {tiles.map((tile, i) => {
+            if (i === tiles.length - 1 && tile === hideLastTile) return null;
+            const { x, y } = discardTilePosition(i);
+            return (
+              <Tile
+                face={tileFace(tile)}
+                w={DISCARD_TILE_W}
+                h={DISCARD_TILE_H}
+                key={i}
+                style={{ position: "absolute", left: x, top: y }}
+                highlight={(lastInPlay && i === tiles.length - 1) || hoveredTile === tile}
+                onMouseEnter={() => setHoveredTile(tile)}
+                onMouseLeave={() => setHoveredTile(null)}
+              />
+            );
+          })}
         </div>
       </Rotated>
+    </div>
+  );
+}
+
+function DiscardFlash({ zone, tile, dx, dy }: { zone: Side; tile: TileId; dx: number; dy: number }) {
+  return (
+    <div className={`discard-cell discard-cell--${zone} discard-flash`}>
+      <div
+        className="discard-flash-tile"
+        style={
+          {
+            "--flash-dx": `${dx}px`,
+            "--flash-dy": `${dy}px`,
+            "--flash-rot": `${FLASH_ROTATION[zone]}deg`,
+            animationDuration: `${FLASH_DURATION_MS}ms`,
+          } as CSSProperties
+        }
+      >
+        <Tile face={tileFace(tile)} w={FLASH_TILE_W} h={FLASH_TILE_H} />
+      </div>
     </div>
   );
 }
@@ -362,6 +489,32 @@ function App() {
   const { game, dispatch, newGame, nextHand, startGame, config, setConfig, started } = useGame();
   const [hoveredTile, setHoveredTile] = useState<TileId | null>(null);
   const [hoverIndex, setHoverIndex] = useState(-1);
+  const [rulesOpen, setRulesOpen] = useState(true);
+
+  const [flash, setFlash] = useState<{
+    seat: Seat;
+    tile: TileId;
+    key: number;
+    index: number;
+    dx: number;
+    dy: number;
+  } | null>(null);
+  const prevDiscardsRef = useRef(0);
+  useEffect(() => {
+    if (game.discards > prevDiscardsRef.current && game.lastDiscard) {
+      const { seat, tile } = game.lastDiscard;
+      const index = game.players[seat]!.discards.length - 1;
+      const { dx, dy } = flashOffset(SEAT_TO_SIDE[seat], index);
+      setFlash({ seat, tile, key: game.discards, index, dx, dy });
+    }
+    prevDiscardsRef.current = game.discards;
+  }, [game.discards, game.lastDiscard, game.players]);
+  useEffect(() => {
+    if (!flash) return;
+    const timer = setTimeout(() => setFlash(null), FLASH_DURATION_MS);
+    return () => clearTimeout(timer);
+  }, [flash]);
+  const flashLive = flash !== null && game.players[flash.seat]!.discards.length > flash.index;
 
   if (!started) {
     return (
@@ -477,12 +630,6 @@ function App() {
             HOTSEAT · 3 BOTS
           </div>
         </div>
-        <button type="button" className="btn-pixel" onClick={newGame}>
-          New game
-        </button>
-      </div>
-
-      <div className="corner corner--right">
         <div className="stat-pair">
           <div className="stat-box">
             <span className="stat-label">WALL</span>
@@ -501,6 +648,40 @@ function App() {
             </div>
           ))}
         </div>
+        <button type="button" className="btn-pixel" onClick={newGame}>
+          New game
+        </button>
+      </div>
+
+      <div className="corner corner--right">
+        <div className="rules-box">
+          <div className="rules-header">
+            <span className="rules-title">FAN VALUES</span>
+            <button
+              type="button"
+              className="rules-toggle"
+              onClick={() => setRulesOpen((open) => !open)}
+              aria-label={rulesOpen ? "Collapse fan values" : "Expand fan values"}
+            >
+              {rulesOpen ? "−" : "+"}
+            </button>
+          </div>
+          {rulesOpen && (
+            <>
+              <ul className="rules-list">
+                {FAN_GROUPS.map((group) => (
+                  <li className="rules-group" key={group.fan}>
+                    <span className="rules-fan">{group.fan} FAN</span>
+                    <span className="rules-names">{group.names.join(", ")}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="rules-divider" />
+              <div className="rules-title">LIMIT HANDS</div>
+              <p className="rules-limit-text">{LIMIT_HANDS.join(" · ")}</p>
+            </>
+          )}
+        </div>
       </div>
 
       <main className="board">
@@ -517,6 +698,7 @@ function App() {
                   zone="top"
                   tiles={game.players[2]!.discards}
                   lastInPlay={game.lastDiscard?.seat === 2}
+                  hideLastTile={flash?.seat === 2 ? flash.tile : null}
                   hoveredTile={hoveredTile}
                   setHoveredTile={setHoveredTile}
                 />
@@ -524,6 +706,7 @@ function App() {
                   zone="left"
                   tiles={game.players[3]!.discards}
                   lastInPlay={game.lastDiscard?.seat === 3}
+                  hideLastTile={flash?.seat === 3 ? flash.tile : null}
                   hoveredTile={hoveredTile}
                   setHoveredTile={setHoveredTile}
                 />
@@ -531,6 +714,7 @@ function App() {
                   zone="right"
                   tiles={game.players[1]!.discards}
                   lastInPlay={game.lastDiscard?.seat === 1}
+                  hideLastTile={flash?.seat === 1 ? flash.tile : null}
                   hoveredTile={hoveredTile}
                   setHoveredTile={setHoveredTile}
                 />
@@ -538,6 +722,7 @@ function App() {
                   zone="bottom"
                   tiles={game.players[0]!.discards}
                   lastInPlay={game.lastDiscard?.seat === 0}
+                  hideLastTile={flash?.seat === 0 ? flash.tile : null}
                   hoveredTile={hoveredTile}
                   setHoveredTile={setHoveredTile}
                 />
@@ -595,6 +780,15 @@ function App() {
                     </div>
                   )}
                 </div>
+                {flashLive && (
+                  <DiscardFlash
+                    key={flash!.key}
+                    zone={SEAT_TO_SIDE[flash!.seat]}
+                    tile={flash!.tile}
+                    dx={flash!.dx}
+                    dy={flash!.dy}
+                  />
+                )}
               </div>
             </div>
           </div>
@@ -607,6 +801,7 @@ function App() {
             <span className="hand-label-name">DONG (YOU)</span>
             <MeldGroup
               melds={human.melds}
+              flowers={human.flowers}
               rotation={0}
               tileSize={{ w: 30, h: 42 }}
               hoveredTile={hoveredTile}

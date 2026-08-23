@@ -6,8 +6,9 @@ import {
   canStartChi,
   isFlower,
   isSuited,
+  totalTileCount,
 } from "./tiles.js";
-import { isStandardWinningHand } from "./decomposition.js";
+import { decomposeStandardHand } from "./decomposition.js";
 import { scoreHongKongHand, HongKongScore } from "./hongkong-scoring.js";
 
 
@@ -107,10 +108,16 @@ export function winningCounts(player: PlayerState): Uint8Array {
   return counts;
 }
 
-export function canWin(player: PlayerState, extraTile?: TileId): boolean {
-  const counts = winningCounts(player);
+function hasConcealedWinShape(player: PlayerState, extraTile?: TileId): boolean {
+  const counts = Uint8Array.from(player.concealed);
   if (extraTile !== undefined) counts[extraTile]!++;
-  return isStandardWinningHand(counts);
+  const meldsNeeded = 4 - player.melds.length;
+  if (totalTileCount(counts) !== meldsNeeded * 3 + 2) return false;
+  return decomposeStandardHand(counts).length > 0;
+}
+
+export function canWin(player: PlayerState, extraTile?: TileId): boolean {
+  return hasConcealedWinShape(player, extraTile);
 }
 
 function winningFan(
@@ -120,9 +127,9 @@ function winningFan(
   extraTile?: TileId,
 ): number | "limit" | null {
   const player = state.players[seat]!;
+  if (!hasConcealedWinShape(player, extraTile)) return null;
   const counts = winningCounts(player);
   if (extraTile !== undefined) counts[extraTile]!++;
-  if (!isStandardWinningHand(counts)) return null;
   const result = scoreHongKongHand(counts, {
     seatWind: SEAT_WIND[seat]!,
     prevalentWind: state.prevalentWind,

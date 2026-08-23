@@ -20,8 +20,16 @@ const HONOR_SVG: Record<string, string> = {
   白: "Haku",
 };
 
-const FLOWER_CHARS = new Set(["春", "夏", "秋", "冬", "梅", "蘭", "菊", "竹"]);
-const FLOWER_COLOR = "#a8762f";
+const FLOWER_SVG: Record<string, string> = {
+  春: "Season1",
+  夏: "Season2",
+  秋: "Season3",
+  冬: "Season4",
+  梅: "Flower1",
+  蘭: "Flower2",
+  菊: "Flower3",
+  竹: "Flower4",
+};
 
 export function Tile({
   face,
@@ -91,8 +99,12 @@ export function Tile({
         cursor: onClick ? "pointer" : undefined,
       };
 
-  const isFlower = suit === "h" && FLOWER_CHARS.has(ch);
-  const svgName = !faceDown && !isFlower ? (suit === "h" ? HONOR_SVG[ch] : `${SUIT_SVG[suit]}${n}`) : null;
+  const isFlower = suit === "h" && FLOWER_SVG[ch] != null;
+  const svgName = faceDown
+    ? null
+    : suit === "h"
+      ? (isFlower ? FLOWER_SVG[ch] : HONOR_SVG[ch])
+      : `${SUIT_SVG[suit]}${n}`;
 
   return (
     <div
@@ -113,23 +125,10 @@ export function Tile({
             height: "88%",
             objectFit: "contain",
             mixBlendMode: "multiply",
-            filter: "sepia(.22) saturate(.86) contrast(1.04) brightness(.98)",
+            filter: isFlower ? undefined : "sepia(.22) saturate(.86) contrast(1.04) brightness(.98)",
             pointerEvents: "none",
           }}
         />
-      )}
-      {isFlower && (
-        <span
-          style={{
-            fontFamily: "'Noto Serif SC', serif",
-            fontWeight: 700,
-            fontSize: Math.round(h * 0.5),
-            lineHeight: 1,
-            color: FLOWER_COLOR,
-          }}
-        >
-          {ch}
-        </span>
       )}
     </div>
   );
