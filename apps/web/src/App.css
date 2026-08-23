@@ -70,7 +70,7 @@
 
 .brand-title {
   font-family: "Silkscreen", monospace;
-  font-size: 21px;
+  font-size: 22px;
   letter-spacing: 0.04em;
   color: #f4e0bb;
   text-shadow:
@@ -86,7 +86,7 @@
 
 .brand-sub {
   font-family: "Silkscreen", monospace;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.8;
   letter-spacing: 0.1em;
   color: #dcb173;
@@ -110,14 +110,14 @@
 
 .stat-label {
   font-family: "Silkscreen", monospace;
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.12em;
   color: #dcb173;
 }
 
 .stat-value {
   font-family: "Silkscreen", monospace;
-  font-size: 17px;
+  font-size: 18px;
   color: #f0cf90;
   font-variant-numeric: tabular-nums;
 }
@@ -133,21 +133,32 @@
 
 .score-row {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
 
+.score-id {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
 .score-name {
   font-family: "Silkscreen", monospace;
-  font-size: 12px;
+  font-size: 13px;
   letter-spacing: 0.1em;
   color: #dcb173;
 }
 
+.score-name--dealer {
+  color: #ff8a3d;
+  text-shadow: 0 0 6px rgba(255, 138, 61, 0.55);
+}
+
 .score-pts {
   font-family: "Silkscreen", monospace;
-  font-size: 16px;
+  font-size: 17px;
   color: #e8d3ad;
   font-variant-numeric: tabular-nums;
 }
@@ -182,7 +193,7 @@
 
 .rules-title {
   font-family: "Silkscreen", monospace;
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.12em;
   color: #dcb173;
 }
@@ -195,7 +206,7 @@
   align-items: center;
   justify-content: center;
   font-family: "Silkscreen", monospace;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1;
   color: #dcb173;
   background: transparent;
@@ -222,11 +233,12 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
+  cursor: pointer;
 }
 
 .rules-name {
   font-family: "Silkscreen", monospace;
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.02em;
   color: #c7a874;
   white-space: nowrap;
@@ -236,7 +248,7 @@
 
 .rules-fan {
   font-family: "Silkscreen", monospace;
-  font-size: 12px;
+  font-size: 13px;
   letter-spacing: 0.08em;
   color: #f0cf90;
   font-variant-numeric: tabular-nums;
@@ -280,7 +292,7 @@
   margin: 0;
   max-width: 210px;
   font-family: "Silkscreen", monospace;
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.6;
   letter-spacing: 0.02em;
   color: #e9d8b8;
@@ -290,7 +302,7 @@
 
 .btn-pixel {
   font-family: "Silkscreen", monospace;
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.14em;
   padding: 9px 12px;
   color: #e9d8b8;
@@ -318,7 +330,7 @@
 
 .btn-pixel--sm {
   padding: 5px 8px;
-  font-size: 9px;
+  font-size: 10px;
   box-shadow: 0 2px 0 #2a1b10;
 }
 
@@ -344,21 +356,40 @@
 .opp-label {
   position: absolute;
   display: flex;
+  flex-direction: column;
   align-items: center;
+  gap: 1px;
   font-family: "Silkscreen", monospace;
-  font-size: 12px;
+  font-size: 13px;
   letter-spacing: 0.18em;
   color: #9a7440;
   white-space: nowrap;
 }
 
-.opp-wind {
+.opp-name {
   color: #d9a862;
 }
 
-.opp-label--active .opp-wind {
+.opp-name--dealer {
+  color: #ff8a3d;
+  text-shadow: 0 0 6px rgba(255, 138, 61, 0.55);
+}
+
+.opp-label--active .opp-name {
   color: #f6c674;
   text-shadow: 0 0 8px rgba(246, 198, 116, 0.5);
+}
+
+.wind-badge {
+  font-family: "Silkscreen", monospace;
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  color: #8a6c42;
+}
+
+.wind-badge--dealer {
+  color: #ff8a3d;
+  text-shadow: 0 0 6px rgba(255, 138, 61, 0.55);
 }
 
 .opp-backs {
@@ -582,6 +613,37 @@
   position: relative;
 }
 
+.action-overlay {
+  grid-column: 2;
+  grid-row: 3;
+  position: relative;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.action-overlay-card {
+  pointer-events: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px;
+  border: 2px solid #6a4a2c;
+  background: rgba(10, 7, 4, 0.95);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+  box-sizing: border-box;
+}
+
+.chi-option {
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+}
+
 .discard-flash {
   position: relative;
   z-index: 5;
@@ -643,17 +705,10 @@
 
 .prompt-text {
   font-family: "Silkscreen", monospace;
-  font-size: 12px;
+  font-size: 13px;
   letter-spacing: 0.2em;
   color: #9fbfa6;
   text-align: center;
-}
-
-.prompt-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  justify-content: center;
 }
 
 /* --- Footer: human hand --- */
@@ -678,13 +733,24 @@
   min-height: 45px;
   white-space: nowrap;
   font-family: "Silkscreen", monospace;
-  font-size: 12px;
+  font-size: 13px;
   letter-spacing: 0.16em;
   color: #9a7440;
 }
 
+.hand-label-id {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
 .hand-label-name {
   color: #f0cf90;
+}
+
+.hand-label-name--dealer {
+  color: #ff8a3d;
+  text-shadow: 0 0 6px rgba(255, 138, 61, 0.55);
 }
 
 .hand-footer-inner {
@@ -711,7 +777,7 @@
 .hand-tile-wrap {
   display: flex;
   cursor: pointer;
-  transition: transform 0.12s steps(3, end);
+  transition: transform 0.08s ease-out;
 }
 
 .hand-tile-wrap--hover {
@@ -747,7 +813,7 @@
   display: flex;
   align-items: center;
   gap: 0.6rem;
-  font-size: 0.85rem;
+  font-size: 0.95rem;
   color: #e9d8b8;
 }
 
@@ -768,21 +834,35 @@
   padding: 0.25rem 0.5rem;
 }
 
-.setup-divider {
-  height: 1px;
-  margin: 0.2rem 0;
-  background: rgba(233, 197, 134, 0.16);
-}
-
 .corner-toggle {
   display: flex;
   align-items: center;
   gap: 0.5rem;
   font-family: "Silkscreen", monospace;
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.06em;
   color: #dcb173;
   cursor: pointer;
+}
+
+.corner-toggle input[type="checkbox"] {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  flex: none;
+  border: 2px solid #6a4a2c;
+  background: rgba(14, 9, 5, 0.92);
+  cursor: pointer;
+}
+
+.corner-toggle input[type="checkbox"]:hover {
+  border-color: #6b4526;
+}
+
+.corner-toggle input[type="checkbox"]:checked {
+  border-color: #e8a33d;
+  background-color: #e8a33d;
 }
 
 /* --- Win / draw overlay --- */
@@ -811,14 +891,14 @@
 
 .win-card h2 {
   margin: 0 0 1rem;
-  font-size: 1rem;
+  font-size: 1.1rem;
   letter-spacing: 0.06em;
   text-transform: capitalize;
   color: #f4e0bb;
 }
 
 .win-card p {
-  font-size: 0.9rem;
+  font-size: 1rem;
 }
 
 .win-hand {
@@ -832,7 +912,7 @@
 }
 
 .win-fan {
-  font-size: 0.9rem;
+  font-size: 1rem;
   color: #f0cf90;
   margin-bottom: 0.6rem;
 }
@@ -848,7 +928,7 @@
   justify-content: space-between;
   padding: 0.25rem 0;
   border-bottom: 1px solid rgba(233, 197, 134, 0.1);
-  font-size: 0.85rem;
+  font-size: 0.95rem;
 }
 
 .win-val {

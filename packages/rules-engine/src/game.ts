@@ -16,7 +16,11 @@ export type Seat = 0 | 1 | 2 | 3;
 
 export const SEATS: readonly Seat[] = [0, 1, 2, 3];
 
-export const SEAT_WIND: readonly WindName[] = ["dong", "nan", "xi", "bei"];
+export const WIND_ORDER: readonly WindName[] = ["dong", "nan", "xi", "bei"];
+
+export function seatWindOf(seat: Seat, dealer: Seat): WindName {
+  return WIND_ORDER[(seat - dealer + 4) % 4]!;
+}
 
 export const DEAD_WALL_SIZE = 14;
 
@@ -131,7 +135,7 @@ function winningFan(
   const counts = winningCounts(player);
   if (extraTile !== undefined) counts[extraTile]!++;
   const result = scoreHongKongHand(counts, {
-    seatWind: SEAT_WIND[seat]!,
+    seatWind: seatWindOf(seat, state.dealer),
     prevalentWind: state.prevalentWind,
     selfDrawn,
     fullyConcealed: player.melds.every((m) => !m.exposed),
@@ -610,7 +614,7 @@ export function scoreWinner(state: GameState): HongKongScore | null {
     counts[state.winningTile]!++;
   }
   return scoreHongKongHand(counts, {
-    seatWind: SEAT_WIND[state.winner]!,
+    seatWind: seatWindOf(state.winner, state.dealer),
     prevalentWind: state.prevalentWind,
     selfDrawn: state.winnerType === "zimo",
     fullyConcealed: player.melds.every((m) => !m.exposed),
@@ -689,10 +693,9 @@ export function nextHandConfig(state: GameState, seed?: number): GameConfig {
     ? state.scores.map((s, i) => s + settlement.deltas[i]!)
     : [...state.scores];
 
-  const windOrder: WindName[] = ["dong", "nan", "xi", "bei"];
   const prevalentWind =
     state.roundNumber % 4 === 0
-      ? windOrder[(windOrder.indexOf(state.prevalentWind) + 1) % 4]!
+      ? WIND_ORDER[(WIND_ORDER.indexOf(state.prevalentWind) + 1) % 4]!
       : state.prevalentWind;
 
   return {

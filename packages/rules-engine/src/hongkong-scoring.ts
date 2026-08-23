@@ -42,6 +42,45 @@ export interface HongKongScore {
   entries: FanEntry[];
 }
 
+const FAN = {
+  allOneSuit: { name: "All One Suit", fan: 7 },
+  mixedOneSuit: { name: "Mixed One Suit", fan: 3 },
+  winByKong: { name: "Win by Kong", fan: 2 },
+  selfPick: { name: "Self-Pick", fan: 1 },
+  robbingKong: { name: "Robbing the Kong", fan: 1 },
+  winByLastCatch: { name: "Win by Last Catch", fan: 1 },
+  fullyConcealed: { name: "Fully Concealed Hand", fan: 1 },
+  noFlowers: { name: "No Flowers", fan: 1 },
+  completeSeasons: { name: "Complete Seasons", fan: 2 },
+  completeFlowers: { name: "Complete Flowers", fan: 2 },
+  flower: { name: "Flower", fan: 1 },
+  allChow: { name: "All Chow", fan: 1 },
+  allPungs: { name: "All Pungs", fan: 3 },
+  mixedOrphans: { name: "Mixed Orphans", fan: 1 },
+  smallThreeDragons: { name: "Small Three Dragons", fan: 5 },
+  seatWind: { name: "Seat Wind", fan: 1 },
+  prevalentWind: { name: "Prevalent Wind", fan: 1 },
+} as const satisfies Record<string, { name: string; fan: number }>;
+
+export const FAN_VALUES: readonly { name: string; fan: number }[] = Object.values(FAN);
+
+const LIMIT = {
+  heavenlyHand: "Heavenly Hand",
+  earthlyHand: "Earthly Hand",
+  allKongs: "All Kongs",
+  allTerminals: "All Terminals",
+  allHonors: "All Honors",
+  nineGates: "Nine Gates",
+  kaanKaanHand: "Kaan Kaan Hand",
+  greatThreeDragons: "Great Three Dragons",
+  greatFourWinds: "Great Four Winds",
+  smallFourWinds: "Small Four Winds",
+  thirteenOrphans: "Thirteen Orphans",
+  winByDoubleKong: "Win by Double Kong",
+} as const satisfies Record<string, string>;
+
+export const LIMIT_HAND_NAMES: readonly string[] = Object.values(LIMIT);
+
 export function scoreHongKongHand(
   counts: ArrayLike<number>,
   context: ScoringContext,
@@ -49,30 +88,30 @@ export function scoreHongKongHand(
   if (totalTileCount(counts) !== STANDARD_HAND_SIZE) return null;
 
   if (context.heavenlyHand) {
-    return { fan: "limit", entries: [{ name: "Heavenly Hand", fan: "limit" }] };
+    return { fan: "limit", entries: [{ name: LIMIT.heavenlyHand, fan: "limit" }] };
   }
   if (context.earthlyHand) {
-    return { fan: "limit", entries: [{ name: "Earthly Hand", fan: "limit" }] };
+    return { fan: "limit", entries: [{ name: LIMIT.earthlyHand, fan: "limit" }] };
   }
   if (context.winByDoubleGang) {
-    return { fan: "limit", entries: [{ name: "Win by Double Kong", fan: "limit" }] };
+    return { fan: "limit", entries: [{ name: LIMIT.winByDoubleKong, fan: "limit" }] };
   }
 
   const special = scoreSpecialShape(counts);
   if (special) return special;
 
   if (context.gangCount === 4) {
-    return { fan: "limit", entries: [{ name: "All Kongs", fan: "limit" }] };
+    return { fan: "limit", entries: [{ name: LIMIT.allKongs, fan: "limit" }] };
   }
 
   if (isAllTerminals(counts)) {
-    return { fan: "limit", entries: [{ name: "All Terminals", fan: "limit" }] };
+    return { fan: "limit", entries: [{ name: LIMIT.allTerminals, fan: "limit" }] };
   }
   if (isNineGates(counts)) {
-    return { fan: "limit", entries: [{ name: "Nine Gates", fan: "limit" }] };
+    return { fan: "limit", entries: [{ name: LIMIT.nineGates, fan: "limit" }] };
   }
   if (isAllHonors(counts)) {
-    return { fan: "limit", entries: [{ name: "All Honors", fan: "limit" }] };
+    return { fan: "limit", entries: [{ name: LIMIT.allHonors, fan: "limit" }] };
   }
 
   const decompositions = decomposeStandardHand(counts);
@@ -86,7 +125,7 @@ export function scoreHongKongHand(
   }
 
   if (context.selfDrawn && context.fullyConcealed && (context.gangCount ?? 0) === 0 && isAllPengs(counts)) {
-    return { fan: "limit", entries: [{ name: "Kaan Kaan Hand", fan: "limit" }] };
+    return { fan: "limit", entries: [{ name: LIMIT.kaanKaanHand, fan: "limit" }] };
   }
 
   const handLevelEntries = scoreHandLevel(counts, context);
@@ -111,22 +150,22 @@ function scoreHandLevel(counts: ArrayLike<number>, context: ScoringContext): Fan
     else hasHonors = true;
   }
   if (suitsPresent.size === 1 && !hasHonors) {
-    entries.push({ name: "All One Suit", fan: 7 });
+    entries.push(FAN.allOneSuit);
   } else if (suitsPresent.size === 1 && hasHonors) {
-    entries.push({ name: "Mixed One Suit", fan: 3 });
+    entries.push(FAN.mixedOneSuit);
   }
 
   if (context.selfDrawn) {
-    if (context.winByGang) entries.push({ name: "Win by Kong", fan: 2 });
-    else entries.push({ name: "Self-Pick", fan: 1 });
+    if (context.winByGang) entries.push(FAN.winByKong);
+    else entries.push(FAN.selfPick);
   }
-  if (context.robbingGang) entries.push({ name: "Robbing the Kong", fan: 1 });
-  else if (context.winByLastCatch) entries.push({ name: "Win by Last Catch", fan: 1 });
-  if (context.fullyConcealed) entries.push({ name: "Fully Concealed Hand", fan: 1 });
+  if (context.robbingGang) entries.push(FAN.robbingKong);
+  else if (context.winByLastCatch) entries.push(FAN.winByLastCatch);
+  if (context.fullyConcealed) entries.push(FAN.fullyConcealed);
 
   entries.push(...scoreFlowers(context.flowers, context.seatWind));
   if (context.noFlowersBonus && (!context.flowers || context.flowers.length === 0)) {
-    entries.push({ name: "No Flowers", fan: 1 });
+    entries.push(FAN.noFlowers);
   }
 
   return entries;
@@ -142,17 +181,17 @@ function scoreFlowers(flowers: number[] | undefined, seatWind: WindName): FanEnt
   const blooms = [4, 5, 6, 7].map((i) => FLOWER_START + i);
   const hasAllSeasons = seasons.every(has);
   const hasAllFlowers = blooms.every(has);
-  if (hasAllSeasons) entries.push({ name: "Complete Seasons", fan: 2 });
-  if (hasAllFlowers) entries.push({ name: "Complete Flowers", fan: 2 });
+  if (hasAllSeasons) entries.push(FAN.completeSeasons);
+  if (hasAllFlowers) entries.push(FAN.completeFlowers);
   const seatIndex = SEAT_ORDER.indexOf(seatWind);
   for (let i = 0; i < seasons.length; i++) {
     if (has(seasons[i]!) && !hasAllSeasons && i === seatIndex) {
-      entries.push({ name: "Flower", fan: 1 });
+      entries.push(FAN.flower);
     }
   }
   for (let i = 0; i < blooms.length; i++) {
     if (has(blooms[i]!) && !hasAllFlowers && i === seatIndex) {
-      entries.push({ name: "Flower", fan: 1 });
+      entries.push(FAN.flower);
     }
   }
   return entries;
@@ -163,8 +202,8 @@ function scoreDragonWindLimit(melds: Meld[]): string | null {
   const dragonPengs = groups.filter((meld) => meld.type === "peng" && isDragon(meld.tile));
   const windPengs = groups.filter((meld) => meld.type === "peng" && isWind(meld.tile));
 
-  if (dragonPengs.length === 3) return "Great Three Dragons";
-  if (windPengs.length === 4) return "Great Four Winds";
+  if (dragonPengs.length === 3) return LIMIT.greatThreeDragons;
+  if (windPengs.length === 4) return LIMIT.greatFourWinds;
 
   const isSmallFourWinds =
     windPengs.length === 3 &&
@@ -174,7 +213,7 @@ function scoreDragonWindLimit(melds: Meld[]): string | null {
         isWind(meld.tile) &&
         !windPengs.some((peng) => peng.tile === meld.tile),
     );
-  if (isSmallFourWinds) return "Small Four Winds";
+  if (isSmallFourWinds) return LIMIT.smallFourWinds;
 
   return null;
 }
@@ -196,17 +235,17 @@ function scoreDecomposition(melds: Meld[], context: ScoringContext): FanEntry[] 
   const entries: FanEntry[] = [];
 
   if (groups.every((meld) => meld.type === "chi")) {
-    entries.push({ name: "All Chow", fan: 1 });
+    entries.push(FAN.allChow);
   }
   if (groups.every((meld) => meld.type === "peng")) {
-    entries.push({ name: "All Pungs", fan: 3 });
+    entries.push(FAN.allPungs);
   }
   if (melds.every((meld) => meld.type !== "chi" && isTerminalOrHonor(meld.tile))) {
-    entries.push({ name: "Mixed Orphans", fan: 1 });
+    entries.push(FAN.mixedOrphans);
   }
 
   if (isSmallThreeDragons) {
-    entries.push({ name: "Small Three Dragons", fan: 5 });
+    entries.push(FAN.smallThreeDragons);
   } else {
     for (const meld of dragonPengs) {
       entries.push({ name: `${DRAGON_LABEL[dragonOf(meld.tile)]} Dragon`, fan: 1 });
@@ -215,8 +254,8 @@ function scoreDecomposition(melds: Meld[], context: ScoringContext): FanEntry[] 
 
   for (const meld of windPengs) {
     const wind = windOf(meld.tile);
-    if (wind === context.seatWind) entries.push({ name: "Seat Wind", fan: 1 });
-    if (wind === context.prevalentWind) entries.push({ name: "Prevalent Wind", fan: 1 });
+    if (wind === context.seatWind) entries.push(FAN.seatWind);
+    if (wind === context.prevalentWind) entries.push(FAN.prevalentWind);
   }
 
   return entries;
@@ -295,7 +334,7 @@ function scoreSpecialShape(counts: ArrayLike<number>): HongKongScore | null {
     }
   }
   if (allTerminalOrHonor && terminalOrHonorTypes === 13 && duplicated) {
-    return { fan: "limit", entries: [{ name: "Thirteen Orphans", fan: "limit" }] };
+    return { fan: "limit", entries: [{ name: LIMIT.thirteenOrphans, fan: "limit" }] };
   }
 
   return null;

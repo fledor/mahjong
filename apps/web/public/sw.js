@@ -1,5 +1,7 @@
-const CACHE = "mahjong-v1";
+const CACHE = "mahjong-v2";
 const PRECACHE = ["/", "/index.html", "/manifest.webmanifest", "/favicon.svg"];
+
+const FONT_ORIGINS = ["https://fonts.googleapis.com", "https://fonts.gstatic.com"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -24,7 +26,7 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
 
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin) return;
+  if (url.origin !== self.location.origin && !FONT_ORIGINS.includes(url.origin)) return;
 
   if (request.mode === "navigate") {
     event.respondWith(

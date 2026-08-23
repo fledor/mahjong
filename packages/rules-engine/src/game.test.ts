@@ -569,3 +569,19 @@ describe("minimum fan", () => {
     expect(getLegalActions(withMin).some((a) => a.type === "zimo")).toBe(false);
   });
 });
+
+describe("seat wind", () => {
+  it("scores Seat Wind by dealer-relative wind, not fixed physical seat", () => {
+    const winning = parseHand("nan nan nan 1w 2w 3w 4t 5t 6t 7o 8o 9o 5w 5w");
+    const state = makeState([empty(), empty(), winning, empty()], {
+      phase: "discard",
+      current: 2,
+      dealer: 1,
+      allowSelfDrawWin: true,
+      discards: 4,
+    });
+    const won = applyAction(state, { type: "zimo" });
+    const score = scoreWinner(won);
+    expect(score!.entries.map((e) => e.name)).toContain("Seat Wind");
+  });
+});

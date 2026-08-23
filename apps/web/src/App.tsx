@@ -1,12 +1,16 @@
 import {
+  FAN_VALUES as ENGINE_FAN_VALUES,
   fullHandCounts,
   getLegalActions,
+  LIMIT_HAND_NAMES,
   parseTile,
   scoreWinner,
-  SEAT_WIND,
+  seatWindOf,
   settleScore,
   tileToString,
   tilesRemaining,
+  type Action,
+  type ClaimType,
   type GameState,
   type MeldedSet,
   type PlayerState,
@@ -14,14 +18,24 @@ import {
   type TileId,
   type WindName,
 } from "@mahjong/rules-engine";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { HUMAN_SEAT, useGame } from "./useGame";
 import { Tile } from "./Tile";
 import { TileLabelContext } from "./TileLabelContext";
 import { tileFace } from "./tileArt";
+import {
+  DISCARD_LOCAL_H,
+  DISCARD_LOCAL_W,
+  DISCARD_TILE_H,
+  DISCARD_TILE_W,
+  discardTilePosition,
+  flashOffset,
+  ROTATION,
+  type Side,
+} from "./boardMath";
+import { orderHand, tilesFromCounts } from "./handUtils";
+import { seatLabel } from "./seatLabel";
 import "./App.css";
-
-type Side = "top" | "left" | "right" | "bottom";
 
 const SIDES: Record<Side, { seat: Seat; dir: "up" | "left" | "right" }> = {
   top: { seat: 2, dir: "up" },
@@ -32,51 +46,25 @@ const SIDES: Record<Side, { seat: Seat; dir: "up" | "left" | "right" }> = {
 
 const SEAT_TO_SIDE: Record<Seat, Side> = { 0: "bottom", 1: "right", 2: "top", 3: "left" };
 
-const ROTATION: Record<Side, 0 | 90 | 180 | 270> = { bottom: 0, top: 180, left: 90, right: 270 };
-
 const FLASH_ROTATION: Record<Side, number> = { bottom: 0, top: 180, left: 90, right: -90 };
 
 const WIND_GLYPH: Record<WindName, string> = { dong: "東", nan: "南", xi: "西", bei: "北" };
 
+const WIND_PINYIN: Record<WindName, string> = { dong: "DONG", nan: "NAN", xi: "XI", bei: "BEI" };
+
+const WIND_ENGLISH: Record<WindName, string> = { dong: "EAST", nan: "SOUTH", xi: "WEST", bei: "NORTH" };
+
+const SEAT_NAME: Record<Seat, string> = { 0: "YOU", 1: "BOT 1", 2: "BOT 2", 3: "BOT 3" };
+
 const FAN_VALUES: { name: string; fan: number }[] = [
-  { name: "All One Suit", fan: 7 },
-  { name: "Small Three Dragons", fan: 5 },
-  { name: "All Pungs", fan: 3 },
-  { name: "Mixed One Suit", fan: 3 },
+  ...ENGINE_FAN_VALUES,
   { name: "Flower Hand", fan: 3 },
-  { name: "Complete Seasons", fan: 2 },
-  { name: "Complete Flowers", fan: 2 },
-  { name: "Win by Kong", fan: 2 },
-  { name: "Self-Pick", fan: 1 },
-  { name: "Robbing the Kong", fan: 1 },
-  { name: "Win by Last Catch", fan: 1 },
-  { name: "Fully Concealed Hand", fan: 1 },
-  { name: "No Flowers", fan: 1 },
-  { name: "Flower (matched)", fan: 1 },
-  { name: "All Chow", fan: 1 },
-  { name: "Mixed Orphans", fan: 1 },
   { name: "Dragon Peng", fan: 1 },
-  { name: "Seat Wind", fan: 1 },
-  { name: "Prevalent Wind", fan: 1 },
 ];
 
 const FAN_VALUES_SORTED = [...FAN_VALUES].sort((a, b) => a.fan - b.fan);
 
-const LIMIT_HANDS = [
-  "Heavenly Hand",
-  "Earthly Hand",
-  "All Kongs",
-  "All Terminals",
-  "All Honors",
-  "Nine Gates",
-  "Kaan Kaan Hand",
-  "Great Three Dragons",
-  "Great Four Winds",
-  "Small Four Winds",
-  "Thirteen Orphans",
-  "Win by Double Kong",
-  "Eight Immortals",
-];
+const LIMIT_HANDS = [...LIMIT_HAND_NAMES, "Eight Immortals"];
 
 const SEASON_TILE_IDS: TileId[] = [34, 35, 36, 37];
 const FLOWER_TILE_IDS: TileId[] = [38, 39, 40, 41];
@@ -151,7 +139,7 @@ const PATTERN_INFO: Record<string, PatternInfo> = {
     tiles: [],
     description: "You drew zero flower/season tiles this hand (a house-rule bonus).",
   },
-  "Flower (matched)": {
+  Flower: {
     tiles: [SEASON_TILE_IDS[0]!],
     description: "A flower or season tile matching your own seat wind — 1 fan each.",
   },
@@ -181,7 +169,7 @@ const PATTERN_INFO: Record<string, PatternInfo> = {
   },
   "Heavenly Hand": {
     tiles: [],
-    description: "The dealer's own opening 13 tiles already form a complete winning hand.",
+    description: "The dealer's hand is already complete after drawing their very first tile, before anyone has discarded.",
   },
   "Earthly Hand": {
     tiles: [],
@@ -249,71 +237,26 @@ const HAND_GAP = 5;
 const HAND_PAD_X = 18;
 const DRAWN_GAP = 10;
 
-const DISCARD_TILE_W = 30;
-const DISCARD_TILE_H = 41;
-
-const DISCARD_ROW_CAPACITY = [6, 7, 8];
-const DISCARD_LOCAL_W =
-  Math.max(...DISCARD_ROW_CAPACITY) * DISCARD_TILE_W + (Math.max(...DISCARD_ROW_CAPACITY) - 1) * 3;
-const DISCARD_LOCAL_H = DISCARD_TILE_H * DISCARD_ROW_CAPACITY.length + 3 * (DISCARD_ROW_CAPACITY.length - 1);
-
-function discardTilePosition(index: number): { x: number; y: number } {
-  let row = 0;
-  let col = index;
-  while (row < DISCARD_ROW_CAPACITY.length - 1 && col >= DISCARD_ROW_CAPACITY[row]!) {
-    col -= DISCARD_ROW_CAPACITY[row]!;
-    row++;
-  }
-  return { x: col * (DISCARD_TILE_W + 3), y: row * (DISCARD_TILE_H + 3) };
-}
-
 const FLASH_TILE_W = 72;
 const FLASH_TILE_H = 98;
 const FLASH_DURATION_MS = 700;
 
-function flashOffset(zone: Side, index: number): { dx: number; dy: number } {
-  const { x, y } = discardTilePosition(index);
-  const dxLocal = x + DISCARD_TILE_W / 2 - DISCARD_LOCAL_W / 2;
-  const dyLocal = y + DISCARD_TILE_H / 2 - DISCARD_LOCAL_H / 2;
-  switch (ROTATION[zone]) {
-    case 0:
-      return { dx: dxLocal, dy: dyLocal };
-    case 180:
-      return { dx: -dxLocal, dy: -dyLocal };
-    case 90:
-      return { dx: -dyLocal, dy: dxLocal };
-    case 270:
-      return { dx: dyLocal, dy: -dxLocal };
-  }
-}
 
-
-function seatLabel(seat: Seat): string {
-  const wind = SEAT_WIND[seat];
-  return wind.charAt(0).toUpperCase() + wind.slice(1);
+function WindBadge({ seat, dealer }: { seat: Seat; dealer: Seat }) {
+  const wind = seatWindOf(seat, dealer);
+  const showTileLabels = useContext(TileLabelContext);
+  return (
+    <span className={`wind-badge${seat === dealer ? " wind-badge--dealer" : ""}`}>
+      {WIND_GLYPH[wind]} {WIND_PINYIN[wind]}
+      {showTileLabels && ` (${WIND_ENGLISH[wind]})`}
+    </span>
+  );
 }
 
 function concealedCount(player: PlayerState): number {
   let n = 0;
   for (let i = 0; i < player.concealed.length; i++) n += player.concealed[i]!;
   return n;
-}
-
-function tilesFromCounts(counts: ArrayLike<number>): TileId[] {
-  const tiles: TileId[] = [];
-  for (let t = 0; t < counts.length; t++) {
-    for (let i = 0; i < counts[t]!; i++) tiles.push(t);
-  }
-  return tiles;
-}
-
-function orderHand(counts: ArrayLike<number>, drawnTile: TileId | null): { tiles: TileId[]; drawnIndex: number } {
-  const tiles = tilesFromCounts(counts);
-  const idx = drawnTile === null ? -1 : tiles.indexOf(drawnTile);
-  if (idx === -1) return { tiles, drawnIndex: -1 };
-  tiles.splice(idx, 1);
-  tiles.push(drawnTile!);
-  return { tiles, drawnIndex: tiles.length - 1 };
 }
 
 function Rotated({
@@ -411,6 +354,7 @@ function MeldGroup({
               h={tileSize.h}
               key={j}
               highlight={hoveredTile === tile}
+              dimmed={hoveredTile !== null && hoveredTile !== tile}
               onMouseEnter={() => setHoveredTile(tile)}
               onMouseLeave={() => setHoveredTile(null)}
             />
@@ -424,6 +368,7 @@ function MeldGroup({
             w={tileSize.w}
             h={tileSize.h}
             highlight={hoveredTile === tile}
+            dimmed={hoveredTile !== null && hoveredTile !== tile}
             onMouseEnter={() => setHoveredTile(tile)}
             onMouseLeave={() => setHoveredTile(null)}
           />
@@ -452,7 +397,8 @@ function OpponentPanel({
 
   const label = (
     <div className={`opp-label${isTurn ? " opp-label--active" : ""}`}>
-      <span className="opp-wind">{side === "top" ? "XI" : side === "left" ? "BEI" : "NAN"}</span>
+      <span className={`opp-name${seat === game.dealer ? " opp-name--dealer" : ""}`}>{SEAT_NAME[seat]}</span>
+      <WindBadge seat={seat} dealer={game.dealer} />
     </div>
   );
 
@@ -541,6 +487,8 @@ function DiscardZone({
           {tiles.map((tile, i) => {
             if (i === tiles.length - 1 && tile === hideLastTile) return null;
             const { x, y } = discardTilePosition(i);
+            const isLastDiscard = lastInPlay && i === tiles.length - 1;
+            const highlight = hoveredTile === null ? isLastDiscard : hoveredTile === tile;
             return (
               <Tile
                 face={tileFace(tile)}
@@ -548,7 +496,8 @@ function DiscardZone({
                 h={DISCARD_TILE_H}
                 key={i}
                 style={{ position: "absolute", left: x, top: y }}
-                highlight={(lastInPlay && i === tiles.length - 1) || hoveredTile === tile}
+                highlight={highlight}
+                dimmed={hoveredTile !== null && !highlight}
                 onMouseEnter={() => setHoveredTile(tile)}
                 onMouseLeave={() => setHoveredTile(null)}
               />
@@ -556,6 +505,80 @@ function DiscardZone({
           })}
         </div>
       </Rotated>
+    </div>
+  );
+}
+
+function ActionOverlay({
+  canZimo,
+  canFlowerWin,
+  gangActions,
+  myClaim,
+  claimType,
+  claimActions,
+  claimButtonLabel,
+  passAction,
+  dispatch,
+}: {
+  canZimo: boolean;
+  canFlowerWin: boolean;
+  gangActions: Action[];
+  myClaim: boolean;
+  claimType: ClaimType | undefined;
+  claimActions: Action[];
+  claimButtonLabel: string;
+  passAction: Action | undefined;
+  dispatch: (action: Action) => void;
+}) {
+  return (
+    <div className="action-overlay">
+      <div className="action-overlay-card">
+        {canZimo && (
+          <button type="button" className="btn-pixel btn-pixel--sm" onClick={() => dispatch({ type: "zimo" })}>
+            Zimo
+          </button>
+        )}
+        {canFlowerWin && (
+          <button
+            type="button"
+            className="btn-pixel btn-pixel--sm"
+            onClick={() => dispatch({ type: "flower-win" })}
+          >
+            Flower win
+          </button>
+        )}
+        {gangActions.map((action, i) =>
+          action.type === "gang" ? (
+            <button type="button" className="btn-pixel btn-pixel--sm" key={i} onClick={() => dispatch(action)}>
+              {action.added ? `Gang+ ${tileToString(action.tile)}` : `Gang ${tileToString(action.tile)}`}
+            </button>
+          ) : null,
+        )}
+        {myClaim && claimType === "chi"
+          ? claimActions.map((action, i) =>
+              action.type === "claim" ? (
+                <button type="button" className="btn-pixel chi-option" key={i} onClick={() => dispatch(action)}>
+                  {action.meld.map((tile, j) => (
+                    <Tile face={tileFace(tile)} w={22} h={30} key={j} />
+                  ))}
+                </button>
+              ) : null,
+            )
+          : myClaim && (
+              <button
+                type="button"
+                className="btn-pixel"
+                onClick={() => claimActions[0] && dispatch(claimActions[0])}
+              >
+                {claimButtonLabel}
+              </button>
+            )}
+        {myClaim && passAction && (
+          <button type="button" className="btn-pixel btn-pixel--ghost" onClick={() => dispatch(passAction)}>
+            Pass
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -628,7 +651,7 @@ function WinBanner({ game, onNext, onNewGame }: { game: GameState; onNext: () =>
     <div className="win-overlay">
       <div className="win-card">
         <h2>
-          {seatLabel(game.winner)} won by {game.winnerType === "hu" ? "hu" : "zimo"}
+          {seatLabel(game.winner, game.dealer)} won by {game.winnerType === "hu" ? "hu" : "zimo"}
         </h2>
         <div className="win-hand">
           {tilesFromCounts(counts).map((tile, i) => (
@@ -669,6 +692,8 @@ function App() {
   const [hoverIndex, setHoverIndex] = useState(-1);
   const [rulesOpen, setRulesOpen] = useState(true);
   const [hoveredPattern, setHoveredPattern] = useState<string | null>(null);
+  const [pinnedPattern, setPinnedPattern] = useState<string | null>(null);
+  const togglePattern = (name: string) => setPinnedPattern((p) => (p === name ? null : name));
   const [showTileLabels, setShowTileLabels] = useState(false);
 
   const [flash, setFlash] = useState<{
@@ -742,15 +767,6 @@ function App() {
               />
               <span>No-flowers bonus</span>
             </label>
-            <div className="setup-divider" />
-            <label className="setup-field setup-field--check">
-              <input
-                type="checkbox"
-                checked={showTileLabels}
-                onChange={(e) => setShowTileLabels(e.target.checked)}
-              />
-              <span>Tile labels (1-9, N/E/S/W, G/W/R)</span>
-            </label>
             <button type="button" className="btn-pixel" onClick={startGame}>
               Start game
             </button>
@@ -766,18 +782,13 @@ function App() {
   const { tiles: handTiles, drawnIndex } = orderHand(human.concealed, justDrawnTile);
 
   const myClaim = game.phase === "claim" && game.pendingClaim?.seat === HUMAN_SEAT;
-  const canZimo =
-    game.phase === "discard" && game.current === HUMAN_SEAT && getLegalActions(game).some((a) => a.type === "zimo");
-  const canFlowerWin =
-    game.phase === "discard" &&
-    game.current === HUMAN_SEAT &&
-    getLegalActions(game).some((a) => a.type === "flower-win");
-  const gangActions =
-    game.phase === "discard" && game.current === HUMAN_SEAT
-      ? getLegalActions(game).filter((a) => a.type === "gang")
-      : [];
-  const claimActions = myClaim ? getLegalActions(game).filter((a) => a.type === "claim") : [];
-  const passAction = myClaim ? getLegalActions(game).find((a) => a.type === "pass") : undefined;
+  const isMyDiscardTurn = game.phase === "discard" && game.current === HUMAN_SEAT;
+  const legalActions = isMyDiscardTurn || myClaim ? getLegalActions(game) : [];
+  const canZimo = isMyDiscardTurn && legalActions.some((a) => a.type === "zimo");
+  const canFlowerWin = isMyDiscardTurn && legalActions.some((a) => a.type === "flower-win");
+  const gangActions = isMyDiscardTurn ? legalActions.filter((a) => a.type === "gang") : [];
+  const claimActions = myClaim ? legalActions.filter((a) => a.type === "claim") : [];
+  const passAction = myClaim ? legalActions.find((a) => a.type === "pass") : undefined;
   const claimType = game.pendingClaim?.type;
   const claimButtonLabel =
     claimType === "hu"
@@ -794,11 +805,15 @@ function App() {
   if (game.phase === "won") status = "HAND OVER";
   else if (game.phase === "draw-game") status = "DRAW GAME";
   else if (myClaim) status = "CLAIM?";
-  else if (game.phase === "claim") status = `${seatLabel(game.pendingClaim!.seat).toUpperCase()} DECIDING…`;
+  else if (game.phase === "claim") status = `${seatLabel(game.pendingClaim!.seat, game.dealer).toUpperCase()} DECIDING…`;
   else if (game.phase === "discard" && game.current === HUMAN_SEAT) status = "DISCARD?";
-  else status = `${seatLabel(game.current).toUpperCase()}'S TURN`;
+  else status = `${seatLabel(game.current, game.dealer).toUpperCase()}'S TURN`;
 
-  const onDiscard = (tile: TileId) => dispatch({ type: "discard", tile });
+  const onDiscard = (tile: TileId) => {
+    dispatch({ type: "discard", tile });
+    setHoveredTile(null);
+    setHoverIndex(-1);
+  };
   const isMyTurn = game.current === HUMAN_SEAT && (game.phase === "discard" || game.phase === "draw");
 
   const handRowWidth = HAND_TILE_W * MAX_HAND_TILES + HAND_GAP * (MAX_HAND_TILES - 1) + HAND_PAD_X * 2 + DRAWN_GAP;
@@ -831,12 +846,20 @@ function App() {
           </div>
         </div>
         <div className="score-box">
-          {game.scores.map((pts, seat) => (
-            <div className="score-row" key={seat}>
-              <span className="score-name">{SEAT_WIND[seat].toUpperCase()}</span>
-              <span className={`score-pts${seat === HUMAN_SEAT ? " score-pts--mine" : ""}`}>{pts}</span>
-            </div>
-          ))}
+          {game.scores.map((pts, seatIndex) => {
+            const seat = seatIndex as Seat;
+            return (
+              <div className="score-row" key={seat}>
+                <span className="score-id">
+                  <span className={`score-name${seat === game.dealer ? " score-name--dealer" : ""}`}>
+                    {SEAT_NAME[seat]}
+                  </span>
+                  <WindBadge seat={seat} dealer={game.dealer} />
+                </span>
+                <span className={`score-pts${seat === HUMAN_SEAT ? " score-pts--mine" : ""}`}>{pts}</span>
+              </div>
+            );
+          })}
         </div>
         <button type="button" className="btn-pixel" onClick={newGame}>
           New game
@@ -867,10 +890,11 @@ function App() {
                     key={entry.name}
                     onMouseEnter={() => setHoveredPattern(entry.name)}
                     onMouseLeave={() => setHoveredPattern(null)}
+                    onClick={() => togglePattern(entry.name)}
                   >
                     <span className="rules-name">{entry.name}</span>
                     <span className="rules-fan">{entry.fan}</span>
-                    {hoveredPattern === entry.name && PATTERN_INFO[entry.name] && (
+                    {(hoveredPattern === entry.name || pinnedPattern === entry.name) && PATTERN_INFO[entry.name] && (
                       <PatternTooltip {...PATTERN_INFO[entry.name]!} />
                     )}
                   </li>
@@ -885,9 +909,12 @@ function App() {
                     key={name}
                     onMouseEnter={() => setHoveredPattern(name)}
                     onMouseLeave={() => setHoveredPattern(null)}
+                    onClick={() => togglePattern(name)}
                   >
                     <span className="rules-name rules-name--limit">{name}</span>
-                    {hoveredPattern === name && PATTERN_INFO[name] && <PatternTooltip {...PATTERN_INFO[name]!} />}
+                    {(hoveredPattern === name || pinnedPattern === name) && PATTERN_INFO[name] && (
+                      <PatternTooltip {...PATTERN_INFO[name]!} />
+                    )}
                   </li>
                 ))}
               </ul>
@@ -941,56 +968,6 @@ function App() {
                 <div className="prompt-box">
                   <span className="prompt-glyph">{WIND_GLYPH[game.prevalentWind]}</span>
                   <span className="prompt-text">{status}</span>
-                  {(canZimo || canFlowerWin || gangActions.length > 0 || myClaim) && (
-                    <div className="prompt-actions">
-                      {canZimo && (
-                        <button type="button" className="btn-pixel btn-pixel--sm" onClick={() => dispatch({ type: "zimo" })}>
-                          Zimo
-                        </button>
-                      )}
-                      {canFlowerWin && (
-                        <button
-                          type="button"
-                          className="btn-pixel btn-pixel--sm"
-                          onClick={() => dispatch({ type: "flower-win" })}
-                        >
-                          Flower win
-                        </button>
-                      )}
-                      {gangActions.map((action, i) =>
-                        action.type === "gang" ? (
-                          <button
-                            type="button"
-                            className="btn-pixel btn-pixel--sm"
-                            key={i}
-                            onClick={() => dispatch(action)}
-                          >
-                            {action.added ? `Gang+ ${tileToString(action.tile)}` : `Gang ${tileToString(action.tile)}`}
-                          </button>
-                        ) : null,
-                      )}
-                      {myClaim && (
-                        <>
-                          <button
-                            type="button"
-                            className="btn-pixel"
-                            onClick={() => claimActions[0] && dispatch(claimActions[0])}
-                          >
-                            {claimButtonLabel}
-                          </button>
-                          {passAction && (
-                            <button
-                              type="button"
-                              className="btn-pixel btn-pixel--ghost"
-                              onClick={() => dispatch(passAction)}
-                            >
-                              Pass
-                            </button>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  )}
                 </div>
                 {flashLive && (
                   <DiscardFlash
@@ -999,6 +976,19 @@ function App() {
                     tile={flash!.tile}
                     dx={flash!.dx}
                     dy={flash!.dy}
+                  />
+                )}
+                {(canZimo || canFlowerWin || gangActions.length > 0 || myClaim) && (
+                  <ActionOverlay
+                    canZimo={canZimo}
+                    canFlowerWin={canFlowerWin}
+                    gangActions={gangActions}
+                    myClaim={myClaim}
+                    claimType={claimType}
+                    claimActions={claimActions}
+                    claimButtonLabel={claimButtonLabel}
+                    passAction={passAction}
+                    dispatch={dispatch}
                   />
                 )}
               </div>
@@ -1010,7 +1000,12 @@ function App() {
       <footer className="hand-footer">
         <div className="hand-footer-inner">
           <div className="hand-label-float">
-            <span className="hand-label-name">DONG (YOU)</span>
+            <span className="hand-label-id">
+              <span className={`hand-label-name${HUMAN_SEAT === game.dealer ? " hand-label-name--dealer" : ""}`}>
+                YOU
+              </span>
+              <WindBadge seat={HUMAN_SEAT} dealer={game.dealer} />
+            </span>
             <MeldGroup
               melds={human.melds}
               flowers={human.flowers}
@@ -1045,6 +1040,7 @@ function App() {
                     w={HAND_TILE_W}
                     h={78}
                     highlight={isMyTurn || hoveredTile === tile}
+                    dimmed={hoveredTile !== null && !(isMyTurn || hoveredTile === tile)}
                   />
                 </div>
               );

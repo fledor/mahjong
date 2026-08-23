@@ -1,5 +1,6 @@
-import { useContext, type CSSProperties } from "react";
+import { useContext, useId, type CSSProperties } from "react";
 import { TileLabelContext } from "./TileLabelContext";
+import { cornerLabel } from "./tileLabel";
 
 
 export type TileSuit = "p" | "b" | "c" | "h";
@@ -33,14 +34,6 @@ const FLOWER_SVG: Record<string, string> = {
 };
 
 
-const WIND_LABEL: Record<string, string> = { 東: "E", 南: "S", 西: "W", 北: "N" };
-const DRAGON_LABEL: Record<string, string> = { 中: "R", 發: "G", 白: "W" };
-
-function cornerLabel(suit: TileSuit, num: number, ch: string): string | null {
-  if (suit !== "h") return String(num);
-  return WIND_LABEL[ch] ?? DRAGON_LABEL[ch] ?? null;
-}
-
 export function Tile({
   face,
   w = 56,
@@ -48,6 +41,7 @@ export function Tile({
   faceDown = false,
   dir = "up",
   highlight = false,
+  dimmed = false,
   onClick,
   onMouseEnter,
   onMouseLeave,
@@ -59,6 +53,7 @@ export function Tile({
   faceDown?: boolean;
   dir?: "up" | "left" | "right";
   highlight?: boolean;
+  dimmed?: boolean;
   onClick?: () => void;
   onMouseEnter?: () => void;
   onMouseLeave?: () => void;
@@ -70,6 +65,7 @@ export function Tile({
   const r = Math.max(2, Math.round(h * 0.06));
   const showLabel = useContext(TileLabelContext);
   const label = showLabel && !faceDown ? cornerLabel(suit, n, ch) : null;
+  const gradId = useId();
 
   let shadow: string;
   if (dir === "left") shadow = "3px 0 0 #4c2011, 6px 0 0 #341509, 8px 2px 10px rgba(0,0,0,.45)";
@@ -79,8 +75,12 @@ export function Tile({
   else if (h > 60) shadow = "0 3px 0 #c8a86f, 0 7px 0 #9a7c4a, 0 12px 18px rgba(0,0,0,.55)";
   else shadow = "0 2px 0 #c8a86f, 0 4px 0 #9a7c4a, 0 6px 8px rgba(0,0,0,.4)";
 
-  const ring = highlight ? ", 0 0 0 2px #e8a33d, 0 0 18px rgba(232,163,61,.6)" : "";
+  const ring = highlight ? ", 0 0 0 3px #e8a33d, 0 0 26px rgba(232,163,61,.75)" : "";
   const faceBg = highlight ? "linear-gradient(#fffaf0, #f4e5c6)" : "linear-gradient(#fdf6e6, #edddbe)";
+  const dimStyle: CSSProperties = dimmed ? { filter: "grayscale(.55) brightness(.82)", opacity: 0.72 } : {};
+  const dimTransition = dimmed
+    ? "box-shadow .1s steps(2, end), filter .22s ease .12s, opacity .22s ease .12s"
+    : "box-shadow .1s steps(2, end), filter .1s ease, opacity .1s ease";
 
   const boxStyle: CSSProperties = faceDown
     ? {
@@ -103,11 +103,12 @@ export function Tile({
         background: faceBg,
         border: "1px solid #cbb387",
         boxShadow: shadow + ring,
+        ...dimStyle,
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
         overflow: "hidden",
-        transition: "box-shadow .1s steps(2, end)",
+        transition: dimTransition,
         cursor: onClick ? "pointer" : undefined,
       };
 
@@ -142,25 +143,47 @@ export function Tile({
           }}
         />
       )}
-      {label && (
-        <span
-          style={{
-            position: "absolute",
-            top: 1,
-            right: 2,
-            fontFamily: "'Silkscreen', monospace",
-            fontWeight: 700,
-            fontSize: Math.max(10, Math.round(h * 0.26)),
-            lineHeight: 1,
-            color: "#7a4a1e",
-            WebkitTextStroke: "4px #f4e5c6",
-            paintOrder: "stroke fill",
-            pointerEvents: "none",
-          }}
-        >
-          {label}
-        </span>
-      )}
+      {label &&
+        (() => {
+          const fontSize = Math.max(14, Math.round(h * 0.34));
+          const gradStops = highlight ? (["#fffaf0", "#f4e5c6"] as const) : (["#fdf6e6", "#edddbe"] as const);
+          return (
+            <svg
+              width={w}
+              height={h}
+              style={{ position: "absolute", inset: 0, pointerEvents: "none" }}
+            >
+              <defs>
+                <linearGradient id={gradId} x1="0" y1="0" x2="0" y2={h} gradientUnits="userSpaceOnUse">
+                  <stop offset="0" stopColor={gradStops[0]} />
+                  <stop offset="1" stopColor={gradStops[1]} />
+                </linearGradient>
+              </defs>
+              <text
+                x={w - 3}
+                y={fontSize * 0.82}
+                textAnchor="end"
+                fontFamily="'Ma Shan Zheng', sans-serif"
+                fontSize={fontSize}
+                fill={`url(#${gradId})`}
+                stroke={`url(#${gradId})`}
+                strokeWidth={6}
+              >
+                {label}
+              </text>
+              <text
+                x={w - 3}
+                y={fontSize * 0.82}
+                textAnchor="end"
+                fontFamily="'Ma Shan Zheng', sans-serif"
+                fontSize={fontSize}
+                fill="#3a2415"
+              >
+                {label}
+              </text>
+            </svg>
+          );
+        })()}
     </div>
   );
 }

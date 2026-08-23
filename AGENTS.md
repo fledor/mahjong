@@ -37,6 +37,7 @@
 ```
 pnpm --filter @mahjong/rules-engine test
 pnpm --filter @mahjong/rules-engine build
+pnpm --filter @mahjong/web test
 pnpm --filter @mahjong/web build
 pnpm --filter @mahjong/web lint
 ```
