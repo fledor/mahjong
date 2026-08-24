@@ -28,6 +28,8 @@ export interface ScoringContext {
   earthlyHand?: boolean;
   flowers?: number[];
   noFlowersBonus?: boolean;
+  consecutiveDealerBonus?: boolean;
+  dealerStreak?: number;
 }
 
 export type FanValue = number | "limit";
@@ -166,6 +168,9 @@ function scoreHandLevel(counts: ArrayLike<number>, context: ScoringContext): Fan
   entries.push(...scoreFlowers(context.flowers, context.seatWind));
   if (context.noFlowersBonus && (!context.flowers || context.flowers.length === 0)) {
     entries.push(FAN.noFlowers);
+  }
+  if (context.consecutiveDealerBonus && (context.dealerStreak ?? 1) > 1) {
+    entries.push({ name: "Consecutive Dealer", fan: context.dealerStreak! - 1 });
   }
 
   return entries;

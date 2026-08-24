@@ -78,9 +78,14 @@ export interface GameState {
   flowerHand: boolean;
   eightImmortals: boolean;
   roundNumber: number;
+  dealerTermsThisRound: number;
+  roundsCompleted: number;
+  dealerStreak: number;
+  dealerKongedBeforeFirstDiscard: boolean;
   scores: number[];
   minFan: number;
   noFlowersBonus: boolean;
+  consecutiveDealerBonus: boolean;
 }
 
 export type Action =
@@ -211,10 +216,14 @@ export interface GameConfig {
   dealer?: Seat;
   prevalentWind?: WindName;
   roundNumber?: number;
+  dealerTermsThisRound?: number;
+  roundsCompleted?: number;
+  dealerStreak?: number;
   scores?: number[];
   minFan?: number;
   useFlowers?: boolean;
   noFlowersBonus?: boolean;
+  consecutiveDealerBonus?: boolean;
 }
 
 export function createGame(config: GameConfig = {}): GameState {
@@ -265,9 +274,14 @@ export function createGame(config: GameConfig = {}): GameState {
     flowerHand: false,
     eightImmortals: false,
     roundNumber: config.roundNumber ?? 1,
+    dealerTermsThisRound: config.dealerTermsThisRound ?? 1,
+    roundsCompleted: config.roundsCompleted ?? 0,
+    dealerStreak: config.dealerStreak ?? 1,
+    dealerKongedBeforeFirstDiscard: false,
     scores: config.scores ?? [0, 0, 0, 0],
     minFan: config.minFan ?? 0,
     noFlowersBonus: config.noFlowersBonus ?? false,
+    consecutiveDealerBonus: config.consecutiveDealerBonus ?? false,
   };
 }
 
@@ -418,7 +432,10 @@ function applyConcealedGang(state: GameState, tile: TileId): GameState {
   const p = players[state.current]!;
   p.concealed[tile]! -= 4;
   p.melds.push({ kind: "gang", tiles: [tile, tile, tile, tile], exposed: false });
-  return drawReplacement(state, players);
+  const dealerKongedBeforeFirstDiscard =
+    state.dealerKongedBeforeFirstDiscard ||
+    (state.current === state.dealer && state.discards === 0);
+  return drawReplacement({ ...state, dealerKongedBeforeFirstDiscard }, players);
 }
 
 function upgradePeng(player: PlayerState, tile: TileId): void {
@@ -589,7 +606,7 @@ function finishWin(
     flowerHand: flags.flowerHand ?? false,
     eightImmortals: flags.eightImmortals ?? false,
     heavenlyHand: type === "zimo" && state.discards === 0 && state.gangStreak === 0,
-    earthlyHand: type === "hu" && state.discards === 1,
+    earthlyHand: type === "hu" && state.discards === 1 && !state.dealerKongedBeforeFirstDiscard,
     winByLastCatch: state.wallExhausted,
     phase: "won",
     pendingClaim: null,
@@ -627,6 +644,8 @@ export function scoreWinner(state: GameState): HongKongScore | null {
     earthlyHand: state.earthlyHand,
     flowers: player.flowers,
     noFlowersBonus: state.noFlowersBonus,
+    consecutiveDealerBonus: state.consecutiveDealerBonus,
+    dealerStreak: state.dealerStreak,
   });
 }
 
@@ -682,9 +701,7 @@ export function settleScore(state: GameState, config: SettlementConfig = {}): Se
 
 export function nextHandConfig(state: GameState, seed?: number): GameConfig {
   let dealer = state.dealer;
-  if (state.phase === "won" && state.winner !== null) {
-    dealer = state.winner;
-  } else if (state.phase === "draw-game") {
+  if (state.phase === "won" && state.winner !== null && state.winner !== state.dealer) {
     dealer = nextSeat(state.dealer);
   }
 
@@ -693,19 +710,33 @@ export function nextHandConfig(state: GameState, seed?: number): GameConfig {
     ? state.scores.map((s, i) => s + settlement.deltas[i]!)
     : [...state.scores];
 
-  const prevalentWind =
-    state.roundNumber % 4 === 0
-      ? WIND_ORDER[(WIND_ORDER.indexOf(state.prevalentWind) + 1) % 4]!
-      : state.prevalentWind;
+  const dealerChanged = dealer !== state.dealer;
+  let dealerTermsThisRound = state.dealerTermsThisRound;
+  let prevalentWind = state.prevalentWind;
+  let roundsCompleted = state.roundsCompleted;
+  if (dealerChanged) {
+    if (dealerTermsThisRound >= 4) {
+      prevalentWind = WIND_ORDER[(WIND_ORDER.indexOf(state.prevalentWind) + 1) % 4]!;
+      roundsCompleted += 1;
+      dealerTermsThisRound = 1;
+    } else {
+      dealerTermsThisRound += 1;
+    }
+  }
+  const dealerStreak = dealerChanged ? 1 : state.dealerStreak + 1;
 
   return {
     seed,
     dealer,
     prevalentWind,
     roundNumber: state.roundNumber + 1,
+    dealerTermsThisRound,
+    roundsCompleted,
+    dealerStreak,
     scores,
     minFan: state.minFan,
     noFlowersBonus: state.noFlowersBonus,
+    consecutiveDealerBonus: state.consecutiveDealerBonus,
     useFlowers: state.wall.length > 136,
   };
 }

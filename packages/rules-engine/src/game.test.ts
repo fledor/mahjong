@@ -62,9 +62,14 @@ function makeState(
     flowerHand: false,
     eightImmortals: false,
     roundNumber: 1,
+    dealerTermsThisRound: 1,
+    roundsCompleted: 0,
+    dealerStreak: 1,
+    dealerKongedBeforeFirstDiscard: false,
     scores: [0, 0, 0, 0],
     minFan: 0,
     noFlowersBonus: false,
+    consecutiveDealerBonus: false,
     ...opts,
   };
 }
@@ -476,6 +481,110 @@ describe("gang", () => {
   });
 });
 
+describe("earthly hand", () => {
+  function emptyPlayer(): PlayerState {
+    return { concealed: empty(), melds: [], discards: [], flowers: [] };
+  }
+
+  it("disqualifies Earthly Hand if the dealer gang'd before their first discard", () => {
+    const dealer: PlayerState = {
+      concealed: parseHand("1w 1w 1w 1w 2w 3w 4w 5w 6w 7w 8w 9w 9w 9w"),
+      melds: [],
+      discards: [],
+      flowers: [],
+    };
+    const claimer: PlayerState = {
+      concealed: parseHand("9w 9w 1t 2t 3t 4t 5t 6t 7o 8o 9o dong dong"),
+      melds: [],
+      discards: [],
+      flowers: [],
+    };
+    const state = makeState([empty(), empty(), empty(), empty()], {
+      players: [dealer, claimer, emptyPlayer(), emptyPlayer()],
+      phase: "discard",
+      current: 0,
+      dealer: 0,
+      discards: 0,
+      allowSelfDrawWin: true,
+    });
+
+    const afterGang = applyAction(state, { type: "gang", tile: parseTile("1w"), added: false });
+    expect(afterGang.dealerKongedBeforeFirstDiscard).toBe(true);
+
+    const afterDiscard = applyAction(afterGang, { type: "discard", tile: parseTile("9w") });
+    expect(afterDiscard.discards).toBe(1);
+    expect(afterDiscard.pendingClaim).toEqual({ seat: 1, type: "hu" });
+
+    const won = applyAction(afterDiscard, { type: "claim", meld: [parseTile("9w"), parseTile("9w"), parseTile("9w")] });
+    expect(won.winner).toBe(1);
+    expect(won.earthlyHand).toBe(false);
+  });
+
+  it("still recognizes Earthly Hand with no kong beforehand", () => {
+    const dealer: PlayerState = {
+      concealed: parseHand("1w 2w 3w 4w 5w 6w 7w 8w 9w 9w 9w 2t 3t 4t"),
+      melds: [],
+      discards: [],
+      flowers: [],
+    };
+    const claimer: PlayerState = {
+      concealed: parseHand("9w 9w 1t 2t 3t 4t 5t 6t 7o 8o 9o dong dong"),
+      melds: [],
+      discards: [],
+      flowers: [],
+    };
+    const state = makeState([empty(), empty(), empty(), empty()], {
+      players: [dealer, claimer, emptyPlayer(), emptyPlayer()],
+      phase: "discard",
+      current: 0,
+      dealer: 0,
+      discards: 0,
+      allowSelfDrawWin: true,
+    });
+
+    const afterDiscard = applyAction(state, { type: "discard", tile: parseTile("9w") });
+    expect(afterDiscard.discards).toBe(1);
+    expect(afterDiscard.pendingClaim).toEqual({ seat: 1, type: "hu" });
+
+    const won = applyAction(afterDiscard, { type: "claim", meld: [parseTile("9w"), parseTile("9w"), parseTile("9w")] });
+    expect(won.winner).toBe(1);
+    expect(won.earthlyHand).toBe(true);
+  });
+});
+
+describe("consecutive dealer bonus", () => {
+  it("adds +1 fan per prior consecutive dealer retention when enabled", () => {
+    const winner = makePlayer(parseHand("1w 2w 3w 4t 5t 6t 7o 8o 9o 2w 3w 4w dong dong"));
+    const state = makeState([empty(), empty(), empty(), empty()], {
+      players: [winner, makePlayer(empty()), makePlayer(empty()), makePlayer(empty())],
+      phase: "won",
+      winner: 0,
+      winnerType: "zimo",
+      dealer: 0,
+      dealerStreak: 3,
+      consecutiveDealerBonus: true,
+    });
+    const score = scoreWinner(state)!;
+    const entry = score.entries.find((e) => e.name === "Consecutive Dealer");
+    expect(entry).toEqual({ name: "Consecutive Dealer", fan: 2 });
+  });
+
+  it("adds no bonus entry when the option is off", () => {
+    const winner = makePlayer(parseHand("1w 2w 3w 4t 5t 6t 7o 8o 9o 2w 3w 4w dong dong"));
+    const state = makeState([empty(), empty(), empty(), empty()], {
+      players: [winner, makePlayer(empty()), makePlayer(empty()), makePlayer(empty())],
+      phase: "won",
+      winner: 0,
+      winnerType: "zimo",
+      dealer: 0,
+      dealerStreak: 3,
+      consecutiveDealerBonus: false,
+    });
+    const score = scoreWinner(state)!;
+    expect(score.entries.find((e) => e.name === "Consecutive Dealer")).toBeUndefined();
+  });
+});
+
 describe("flowers", () => {
   it("reveals a flower on draw and replaces it from the dead wall", () => {
     // testWall() puts flowers at the head, so the first draw is a flower.
@@ -531,7 +640,7 @@ describe("settlement & next hand", () => {
     expect(s.deltas).toEqual([-8, 8, 0, 0]);
   });
 
-  it("makes the winner the next dealer and carries scores", () => {
+  it("passes the deal to the fixed next seat when a non-dealer wins, and carries scores", () => {
     const winner = makePlayer(parseHand("1w 2w 3w 4t 5t 6t 7o 8o 9o 2w 3w 4w dong dong"));
     const state = makeState([empty(), empty(), empty(), empty()], {
       players: [makePlayer(empty()), winner, makePlayer(empty()), makePlayer(empty())],
@@ -545,6 +654,94 @@ describe("settlement & next hand", () => {
     expect(next.dealer).toBe(1);
     expect(next.scores).toEqual([10 - 16, 20 + 32, 30 - 8, 40 - 8]);
     expect(next.roundNumber).toBe(2);
+  });
+
+  it("passes the deal to the fixed next seat, not to the winner, when they differ", () => {
+    // Dealer is seat 0; seat 2 wins (not the seat that would be next in turn
+    // order). The deal must still go to seat 1 (nextSeat(0)), not to seat 2.
+    const winner = makePlayer(parseHand("1w 2w 3w 4t 5t 6t 7o 8o 9o 2w 3w 4w dong dong"));
+    const state = makeState([empty(), empty(), empty(), empty()], {
+      players: [makePlayer(empty()), makePlayer(empty()), winner, makePlayer(empty())],
+      phase: "won",
+      winner: 2,
+      winnerType: "zimo",
+      dealer: 0,
+    });
+    const next = nextHandConfig(state, 5);
+    expect(next.dealer).toBe(1);
+  });
+
+  it("keeps the same dealer when the dealer wins", () => {
+    const winner = makePlayer(parseHand("1w 2w 3w 4t 5t 6t 7o 8o 9o 2w 3w 4w dong dong"));
+    const state = makeState([empty(), empty(), empty(), empty()], {
+      players: [winner, makePlayer(empty()), makePlayer(empty()), makePlayer(empty())],
+      phase: "won",
+      winner: 0,
+      winnerType: "zimo",
+      dealer: 0,
+      dealerStreak: 1,
+    });
+    const next = nextHandConfig(state, 5);
+    expect(next.dealer).toBe(0);
+    expect(next.dealerStreak).toBe(2);
+  });
+
+  it("keeps the same dealer on a draw game", () => {
+    const state = makeState([empty(), empty(), empty(), empty()], {
+      phase: "draw-game",
+      dealer: 2,
+      dealerStreak: 3,
+    });
+    const next = nextHandConfig(state, 5);
+    expect(next.dealer).toBe(2);
+    expect(next.dealerStreak).toBe(4);
+  });
+
+  it("advances the prevalent wind only after 4 distinct dealer terms", () => {
+    let state = makeState([empty(), empty(), empty(), empty()], {
+      phase: "won",
+      winner: 1,
+      winnerType: "zimo",
+      players: [
+        makePlayer(empty()),
+        makePlayer(parseHand("1w 2w 3w 4t 5t 6t 7o 8o 9o 2w 3w 4w dong dong")),
+        makePlayer(empty()),
+        makePlayer(empty()),
+      ],
+      dealer: 0,
+      prevalentWind: "dong",
+      dealerTermsThisRound: 1,
+      roundsCompleted: 0,
+    });
+    // Term 1 -> 2 (dealer 0 -> 1): still round 1, wind unchanged.
+    let next = nextHandConfig(state);
+    expect(next.dealer).toBe(1);
+    expect(next.dealerTermsThisRound).toBe(2);
+    expect(next.prevalentWind).toBe("dong");
+    expect(next.roundsCompleted).toBe(0);
+
+    // Fast-forward to term 4 of the round (dealer 3, term 4) and have them lose
+    // the deal — this is the transition that should close out the round.
+    state = makeState([empty(), empty(), empty(), empty()], {
+      phase: "won",
+      winner: 0,
+      winnerType: "zimo",
+      players: [
+        makePlayer(parseHand("1w 2w 3w 4t 5t 6t 7o 8o 9o 2w 3w 4w dong dong")),
+        makePlayer(empty()),
+        makePlayer(empty()),
+        makePlayer(empty()),
+      ],
+      dealer: 3,
+      prevalentWind: "dong",
+      dealerTermsThisRound: 4,
+      roundsCompleted: 0,
+    });
+    next = nextHandConfig(state);
+    expect(next.dealer).toBe(0);
+    expect(next.dealerTermsThisRound).toBe(1);
+    expect(next.prevalentWind).toBe("nan");
+    expect(next.roundsCompleted).toBe(1);
   });
 });
 

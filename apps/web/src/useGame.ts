@@ -16,6 +16,8 @@ export interface MatchConfig {
   minFan: number;
   useFlowers: boolean;
   noFlowersBonus: boolean;
+  gameLengthRounds: number;
+  consecutiveDealerBonus: boolean;
 }
 
 const AUTO_DELAY_MS = 600;
@@ -75,12 +77,19 @@ function autoAction(game: GameState): Action {
 
 export function useGame() {
   const [config, setConfig] = useState<MatchConfig>({
-    minFan: 0,
+    minFan: 3,
     useFlowers: true,
     noFlowersBonus: false,
+    gameLengthRounds: 4,
+    consecutiveDealerBonus: false,
   });
   const [game, setGame] = useState<GameState>(() => createGame(config));
   const [started, setStarted] = useState(false);
+
+  const gameOver =
+    config.gameLengthRounds > 0 &&
+    (game.phase === "won" || game.phase === "draw-game") &&
+    game.roundsCompleted >= config.gameLengthRounds;
 
   const dispatch = useCallback((action: Action) => {
     setGame((g) => applyAction(g, action));
@@ -103,5 +112,5 @@ export function useGame() {
 
   const nextHand = useCallback(() => setGame((g) => createGame(nextHandConfig(g))), []);
 
-  return { game, dispatch, startGame, newGame, nextHand, config, setConfig, started };
+  return { game, dispatch, startGame, newGame, nextHand, config, setConfig, started, gameOver };
 }

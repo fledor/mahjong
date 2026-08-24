@@ -1,7 +1,73 @@
-const CACHE = "mahjong-v2";
-const PRECACHE = ["/", "/index.html", "/manifest.webmanifest", "/favicon.svg"];
+const CACHE = "mahjong-v3";
 
-const FONT_ORIGINS = ["https://fonts.googleapis.com", "https://fonts.gstatic.com"];
+const TILE_FACES = [
+  "Back.svg",
+  "Chun.svg",
+  "Flower1.svg",
+  "Flower2.svg",
+  "Flower3.svg",
+  "Flower4.svg",
+  "Haku.svg",
+  "Hatsu.svg",
+  "Man1.svg",
+  "Man2.svg",
+  "Man3.svg",
+  "Man4.svg",
+  "Man5.svg",
+  "Man6.svg",
+  "Man7.svg",
+  "Man8.svg",
+  "Man9.svg",
+  "Nan.svg",
+  "Pei.svg",
+  "Pin1.svg",
+  "Pin2.svg",
+  "Pin3.svg",
+  "Pin4.svg",
+  "Pin5.svg",
+  "Pin6.svg",
+  "Pin7.svg",
+  "Pin8.svg",
+  "Pin9.svg",
+  "Season1.svg",
+  "Season2.svg",
+  "Season3.svg",
+  "Season4.svg",
+  "Shaa.svg",
+  "Sou1.svg",
+  "Sou2.svg",
+  "Sou3.svg",
+  "Sou4.svg",
+  "Sou5.svg",
+  "Sou6.svg",
+  "Sou7.svg",
+  "Sou8.svg",
+  "Sou9.svg",
+  "Ton.svg",
+];
+
+const FONT_FILES = [
+  "silkscreen-400.woff2",
+  "silkscreen-700.woff2",
+  "notoserifsc.woff2",
+  "mashanzheng-400.woff2",
+];
+
+const BUILD_ASSETS = [];
+
+const PRECACHE = [
+  "/",
+  "/index.html",
+  "/manifest.webmanifest",
+  "/favicon.svg",
+  "/icon-192.png",
+  "/icon-512.png",
+  "/apple-touch-icon.png",
+  "/fonts/fonts.css",
+  ...TILE_FACES.map((f) => `/tiles/${f}`),
+  ...FONT_FILES.map((f) => `/fonts/${f}`),
+  ...BUILD_ASSETS,
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -26,7 +92,7 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
 
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin && !FONT_ORIGINS.includes(url.origin)) return;
+  if (url.origin !== self.location.origin) return;
 
   if (request.mode === "navigate") {
     event.respondWith(
@@ -36,13 +102,13 @@ self.addEventListener("fetch", (event) => {
           caches.open(CACHE).then((cache) => cache.put("/index.html", copy));
           return response;
         })
-        .catch(() => caches.match("/index.html")),
+        .catch(() => caches.match("/index.html", { ignoreVary: true })),
     );
     return;
   }
 
   event.respondWith(
-    caches.match(request).then(
+    caches.match(request, { ignoreVary: true }).then(
       (cached) =>
         cached ||
         fetch(request).then((response) => {

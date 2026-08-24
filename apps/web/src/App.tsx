@@ -18,7 +18,15 @@ import {
   type TileId,
   type WindName,
 } from "@mahjong/rules-engine";
-import { useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { HUMAN_SEAT, useGame } from "./useGame";
 import { Tile } from "./Tile";
 import { TileLabelContext } from "./TileLabelContext";
@@ -55,6 +63,23 @@ const WIND_PINYIN: Record<WindName, string> = { dong: "DONG", nan: "NAN", xi: "X
 const WIND_ENGLISH: Record<WindName, string> = { dong: "EAST", nan: "SOUTH", xi: "WEST", bei: "NORTH" };
 
 const SEAT_NAME: Record<Seat, string> = { 0: "YOU", 1: "BOT 1", 2: "BOT 2", 3: "BOT 3" };
+
+const SHELL_VERTICAL_PADDING = 10 + 16;
+
+function useTableScale(tableRef: RefObject<HTMLDivElement | null>, started: boolean): void {
+  useEffect(() => {
+    const update = () => {
+      const table = tableRef.current;
+      if (!table) return;
+      const available = (window.visualViewport?.height ?? window.innerHeight) - SHELL_VERTICAL_PADDING;
+      const scale = Math.min(1, available / table.offsetHeight);
+      document.documentElement.style.setProperty("--table-scale", String(scale));
+    };
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, [tableRef, started]);
+}
 
 const FAN_VALUES: { name: string; fan: number }[] = [
   ...ENGINE_FAN_VALUES,
@@ -623,18 +648,46 @@ function PatternTooltip({ tiles, fillerTiles = [], description }: PatternInfo) {
   );
 }
 
-function WinBanner({ game, onNext, onNewGame }: { game: GameState; onNext: () => void; onNewGame: () => void }) {
+function WinBanner({
+  game,
+  onNext,
+  onNewGame,
+  gameOver,
+}: {
+  game: GameState;
+  onNext: () => void;
+  onNewGame: () => void;
+  gameOver: boolean;
+}) {
   const settlement = settleScore(game);
+  const finalStandings = gameOver && (
+    <div className="win-score">
+      <div className="win-fan">Final results</div>
+      <ul>
+        {[...game.scores]
+          .map((pts, seatIndex) => ({ seat: seatIndex as Seat, pts }))
+          .sort((a, b) => b.pts - a.pts)
+          .map(({ seat, pts }) => (
+            <li key={seat}>
+              {SEAT_NAME[seat]} <span className="win-val">{pts}</span>
+            </li>
+          ))}
+      </ul>
+    </div>
+  );
   if (game.phase === "draw-game") {
     return (
       <div className="win-overlay">
         <div className="win-card">
-          <h2>Draw game</h2>
-          <p>The wall is exhausted with no winner.</p>
+          <h2>{gameOver ? "Game over" : "Draw game"}</h2>
+          {!gameOver && <p>The wall is exhausted with no winner.</p>}
+          {finalStandings}
           <div className="win-actions">
-            <button type="button" className="btn-pixel" onClick={onNext}>
-              Next hand
-            </button>
+            {!gameOver && (
+              <button type="button" className="btn-pixel" onClick={onNext}>
+                Next hand
+              </button>
+            )}
             <button type="button" className="btn-pixel btn-pixel--ghost" onClick={onNewGame}>
               New game
             </button>
@@ -673,10 +726,13 @@ function WinBanner({ game, onNext, onNewGame }: { game: GameState; onNext: () =>
             </ul>
           </div>
         )}
+        {finalStandings}
         <div className="win-actions">
-          <button type="button" className="btn-pixel" onClick={onNext}>
-            Next hand
-          </button>
+          {!gameOver && (
+            <button type="button" className="btn-pixel" onClick={onNext}>
+              Next hand
+            </button>
+          )}
           <button type="button" className="btn-pixel btn-pixel--ghost" onClick={onNewGame}>
             New game
           </button>
@@ -687,10 +743,13 @@ function WinBanner({ game, onNext, onNewGame }: { game: GameState; onNext: () =>
 }
 
 function App() {
-  const { game, dispatch, newGame, nextHand, startGame, config, setConfig, started } = useGame();
+  const { game, dispatch, newGame, nextHand, startGame, config, setConfig, started, gameOver } = useGame();
+  const tableRef = useRef<HTMLDivElement>(null);
+  useTableScale(tableRef, started);
   const [hoveredTile, setHoveredTile] = useState<TileId | null>(null);
   const [hoverIndex, setHoverIndex] = useState(-1);
   const [rulesOpen, setRulesOpen] = useState(true);
+  const [turnOrderOpen, setTurnOrderOpen] = useState(false);
   const [hoveredPattern, setHoveredPattern] = useState<string | null>(null);
   const [pinnedPattern, setPinnedPattern] = useState<string | null>(null);
   const togglePattern = (name: string) => setPinnedPattern((p) => (p === name ? null : name));
@@ -766,6 +825,27 @@ function App() {
                 onChange={(e) => setConfig({ ...config, noFlowersBonus: e.target.checked })}
               />
               <span>No-flowers bonus</span>
+            </label>
+            <label className="setup-field">
+              <span>Game length</span>
+              <select
+                className="setup-select"
+                value={config.gameLengthRounds}
+                onChange={(e) => setConfig({ ...config, gameLengthRounds: Number(e.target.value) })}
+              >
+                <option value={1}>1 round</option>
+                <option value={2}>2 rounds</option>
+                <option value={4}>4 rounds (full game)</option>
+                <option value={0}>Endless</option>
+              </select>
+            </label>
+            <label className="setup-field setup-field--check">
+              <input
+                type="checkbox"
+                checked={config.consecutiveDealerBonus}
+                onChange={(e) => setConfig({ ...config, consecutiveDealerBonus: e.target.checked })}
+              />
+              <span>Consecutive dealer bonus (連莊)</span>
             </label>
             <button type="button" className="btn-pixel" onClick={startGame}>
               Start game
@@ -868,6 +948,37 @@ function App() {
           <input type="checkbox" checked={showTileLabels} onChange={(e) => setShowTileLabels(e.target.checked)} />
           <span>Tile labels</span>
         </label>
+        <div className="rules-box">
+          <button
+            type="button"
+            className="rules-header"
+            onClick={() => setTurnOrderOpen((open) => !open)}
+            aria-label={turnOrderOpen ? "Collapse turn order" : "Expand turn order"}
+          >
+            <span className="rules-title">TURN ORDER</span>
+            <span className="rules-toggle">{turnOrderOpen ? "−" : "+"}</span>
+          </button>
+          {turnOrderOpen && (
+            <ul className="rules-list rules-list--text">
+              <li className="rules-row rules-row--text">
+                Dealer is always East (dong); the other 3 seats follow in turn order.
+              </li>
+              <li className="rules-row rules-row--text">
+                Dealer's own win or a draw keeps the deal. Any other seat winning
+                passes the deal to the fixed next seat — not to the winner.
+              </li>
+              <li className="rules-row rules-row--text">
+                One round = all 4 seats have dealt once. The prevalent wind
+                advances after each round; a full game is 4 rounds (16 dealer
+                terms).
+              </li>
+              <li className="rules-row rules-row--text">
+                With "Consecutive dealer bonus" on, each hand a dealer keeps the
+                deal beyond the first adds +1 fan to whoever wins that hand.
+              </li>
+            </ul>
+          )}
+        </div>
       </div>
 
       <div className="corner corner--right">
@@ -923,6 +1034,7 @@ function App() {
         </div>
       </div>
 
+      <div className="table-scale" ref={tableRef}>
       <main className="board">
         <OpponentPanel side="top" game={game} hoveredTile={hoveredTile} setHoveredTile={setHoveredTile} />
         <OpponentPanel side="left" game={game} hoveredTile={hoveredTile} setHoveredTile={setHoveredTile} />
@@ -1048,8 +1160,9 @@ function App() {
           </div>
         </div>
       </footer>
+      </div>
 
-      <WinBanner game={game} onNext={nextHand} onNewGame={newGame} />
+      <WinBanner game={game} onNext={nextHand} onNewGame={newGame} gameOver={gameOver} />
     </div>
     </TileLabelContext.Provider>
   );

@@ -79,7 +79,7 @@ export function Tile({
   const faceBg = highlight ? "linear-gradient(#fffaf0, #f4e5c6)" : "linear-gradient(#fdf6e6, #edddbe)";
   const dimStyle: CSSProperties = dimmed ? { filter: "grayscale(.55) brightness(.82)", opacity: 0.72 } : {};
   const dimTransition = dimmed
-    ? "box-shadow .1s steps(2, end), filter .22s ease .12s, opacity .22s ease .12s"
+    ? "box-shadow .1s steps(2, end), filter .5s ease .12s, opacity .5s ease .12s"
     : "box-shadow .1s steps(2, end), filter .1s ease, opacity .1s ease";
 
   const boxStyle: CSSProperties = faceDown

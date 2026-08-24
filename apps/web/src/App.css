@@ -8,12 +8,17 @@
   background: radial-gradient(120% 90% at 50% 38%, #3a2617 0%, #241810 45%, #150e09 100%);
   font-family: "Noto Serif SC", Georgia, serif;
   color: #e9d8b8;
-  overflow-y: auto;
-  overflow-x: hidden;
   box-sizing: border-box;
   padding: 10px 34px 16px;
   user-select: none;
   -webkit-user-select: none;
+}
+
+.table-scale {
+  display: flex;
+  flex-direction: column;
+  transform: scale(var(--table-scale, 1));
+  transform-origin: top center;
 }
 
 .crt-overlay {
@@ -263,6 +268,21 @@
 
 .rules-name--limit {
   color: #8a6c42;
+}
+
+.rules-list--text {
+  gap: 8px;
+}
+
+.rules-row--text {
+  display: block;
+  cursor: default;
+  font-family: "Silkscreen", monospace;
+  font-size: 11px;
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+  color: #c7a874;
+  white-space: normal;
 }
 
 .pattern-tooltip {
