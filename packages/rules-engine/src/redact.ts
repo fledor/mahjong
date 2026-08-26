@@ -1,0 +1,29 @@
+import { TILE_TYPE_COUNT, TileId } from "./tiles.js";
+import { GameState, PlayerState, Seat } from "./game.js";
+
+export function redactGameStateFor(state: GameState, viewer: Seat): GameState {
+  return {
+    ...state,
+    wall: state.wall.map(() => 0 as TileId),
+    players: state.players.map((player, seat) =>
+      seat === viewer ? player : redactedPlayer(player),
+    ),
+    lastDraw: state.current === viewer ? state.lastDraw : null,
+    pendingClaim:
+      state.pendingClaim && state.pendingClaim.seat !== viewer
+        ? { seat: state.pendingClaim.seat, type: "peng" }
+        : state.pendingClaim,
+  };
+}
+
+function redactedPlayer(player: PlayerState): PlayerState {
+  return { ...player, concealed: redactedConcealed(player.concealed) };
+}
+
+function redactedConcealed(concealed: Uint8Array): Uint8Array {
+  let total = 0;
+  for (let i = 0; i < concealed.length; i++) total += concealed[i]!;
+  const fake = new Uint8Array(TILE_TYPE_COUNT);
+  if (total > 0) fake[0] = total;
+  return fake;
+}

@@ -1,0 +1,138 @@
+import { WebSocket, WebSocketServer } from "ws";
+import { jsonReplacer, type ClientMessage, type ServerMessage } from "@mahjong/protocol";
+import type { Seat } from "@mahjong/rules-engine";
+import {
+  Room,
+  broadcast,
+  createRoom,
+  getRoom,
+  joinRoom,
+  startRoomGame,
+  verifySeatToken,
+} from "./rooms.js";
+import {
+  advanceToNextHand,
+  applyValidatedAction,
+  broadcastState,
+  isLegalFor,
+  scheduleNext,
+} from "./game-loop.js";
+
+const PORT = Number(process.env.PORT ?? 8080);
+
+interface Connection {
+  ws: WebSocket;
+  room: Room | null;
+  seat: Seat | null;
+}
+
+function send(ws: WebSocket, message: ServerMessage): void {
+  if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message, jsonReplacer));
+}
+
+function broadcastLobby(room: Room): void {
+  broadcast(
+    room,
+    (): ServerMessage => ({
+      type: "lobby",
+      code: room.code,
+      seats: room.seats.map((s) => (s ? { name: s.name, connected: s.ws !== null } : null)),
+    }),
+  );
+}
+
+function handleMessage(conn: Connection, message: ClientMessage): void {
+  switch (message.type) {
+    case "createRoom": {
+      const room = createRoom(message.name, conn.ws);
+      conn.room = room;
+      conn.seat = 0;
+      send(conn.ws, { type: "roomCreated", code: room.code, seat: 0, token: room.seats[0]!.token });
+      broadcastLobby(room);
+      return;
+    }
+
+    case "joinRoom": {
+      const room = getRoom(message.code);
+      if (!room) return send(conn.ws, { type: "error", message: "room not found" });
+      if (room.game) return send(conn.ws, { type: "error", message: "game already started" });
+      const result = joinRoom(room, message.name, conn.ws);
+      if (!result) return send(conn.ws, { type: "error", message: "room is full" });
+      conn.room = room;
+      conn.seat = result.seat;
+      send(conn.ws, { type: "joined", code: room.code, seat: result.seat, token: result.token });
+      broadcastLobby(room);
+      return;
+    }
+
+    case "reconnect": {
+      const room = getRoom(message.code);
+      if (!room || !verifySeatToken(room, message.seat, message.token)) {
+        return send(conn.ws, { type: "error", message: "invalid room or token" });
+      }
+      room.seats[message.seat]!.ws = conn.ws;
+      conn.room = room;
+      conn.seat = message.seat;
+      send(conn.ws, { type: "reconnected", seat: message.seat });
+      broadcastLobby(room);
+      if (room.game) {
+        broadcastState(room);
+        scheduleNext(room);
+      }
+      return;
+    }
+
+    case "startGame": {
+      if (!conn.room || conn.seat !== 0) {
+        return send(conn.ws, { type: "error", message: "only the host can start the game" });
+      }
+      if (conn.room.game) return;
+      startRoomGame(conn.room, message.config);
+      broadcastState(conn.room);
+      scheduleNext(conn.room);
+      return;
+    }
+
+    case "action": {
+      if (!conn.room || conn.seat === null) return;
+      if (!isLegalFor(conn.room, conn.seat, message.action)) {
+        return send(conn.ws, { type: "error", message: "illegal action" });
+      }
+      applyValidatedAction(conn.room, message.action);
+      return;
+    }
+
+    case "nextHand": {
+      if (!conn.room) return;
+      advanceToNextHand(conn.room);
+      return;
+    }
+  }
+}
+
+const wss = new WebSocketServer({ port: PORT });
+
+wss.on("connection", (ws) => {
+  const conn: Connection = { ws, room: null, seat: null };
+
+  ws.on("message", (raw) => {
+    let message: ClientMessage;
+    try {
+      message = JSON.parse(raw.toString());
+    } catch {
+      send(ws, { type: "error", message: "malformed message" });
+      return;
+    }
+    handleMessage(conn, message);
+  });
+
+  ws.on("close", () => {
+    if (!conn.room || conn.seat === null) return;
+    const seatState = conn.room.seats[conn.seat];
+    if (seatState) seatState.ws = null;
+    broadcastLobby(conn.room);
+    scheduleNext(conn.room);
+  });
+});
+
+console.log(`mahjong server listening on :${PORT}`);

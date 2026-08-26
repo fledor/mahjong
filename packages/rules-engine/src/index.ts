@@ -4,3 +4,4 @@ export * from "./hongkong-scoring.js";
 export * from "./shanten.js";
 export * from "./game.js";
 export * from "./bot.js";
+export * from "./redact.js";

@@ -854,6 +854,12 @@
   padding: 0.25rem 0.5rem;
 }
 
+.setup-error {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #e85d5d;
+}
+
 .corner-toggle {
   display: flex;
   align-items: center;

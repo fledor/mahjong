@@ -28,6 +28,7 @@ import {
   type RefObject,
 } from "react";
 import { HUMAN_SEAT, useGame } from "./useGame";
+import { useMultiplayerGame } from "./useMultiplayerGame";
 import { Tile } from "./Tile";
 import { TileLabelContext } from "./TileLabelContext";
 import { tileFace } from "./tileArt";
@@ -45,14 +46,15 @@ import { orderHand, tilesFromCounts } from "./handUtils";
 import { seatLabel } from "./seatLabel";
 import "./App.css";
 
-const SIDES: Record<Side, { seat: Seat; dir: "up" | "left" | "right" }> = {
-  top: { seat: 2, dir: "up" },
-  left: { seat: 3, dir: "left" },
-  right: { seat: 1, dir: "right" },
-  bottom: { seat: 0, dir: "up" },
-};
+const SIDE_BY_OFFSET: readonly Side[] = ["bottom", "right", "top", "left"];
 
-const SEAT_TO_SIDE: Record<Seat, Side> = { 0: "bottom", 1: "right", 2: "top", 3: "left" };
+function seatForSide(side: Side, mySeat: Seat): Seat {
+  return (((SIDE_BY_OFFSET.indexOf(side) + mySeat) % 4) as Seat);
+}
+
+function sideForSeat(seat: Seat, mySeat: Seat): Side {
+  return SIDE_BY_OFFSET[(seat - mySeat + 4) % 4]!;
+}
 
 const FLASH_ROTATION: Record<Side, number> = { bottom: 0, top: 180, left: 90, right: -90 };
 
@@ -62,7 +64,10 @@ const WIND_PINYIN: Record<WindName, string> = { dong: "DONG", nan: "NAN", xi: "X
 
 const WIND_ENGLISH: Record<WindName, string> = { dong: "EAST", nan: "SOUTH", xi: "WEST", bei: "NORTH" };
 
-const SEAT_NAME: Record<Seat, string> = { 0: "YOU", 1: "BOT 1", 2: "BOT 2", 3: "BOT 3" };
+function seatDisplayName(seat: Seat, mySeat: Seat): string {
+  if (seat === mySeat) return "YOU";
+  return `BOT ${(seat - mySeat + 4) % 4}`;
+}
 
 const SHELL_VERTICAL_PADDING = 10 + 16;
 
@@ -406,15 +411,17 @@ function MeldGroup({
 function OpponentPanel({
   side,
   game,
+  mySeat,
   hoveredTile,
   setHoveredTile,
 }: {
   side: Side;
   game: GameState;
+  mySeat: Seat;
   hoveredTile: TileId | null;
   setHoveredTile: (t: TileId | null) => void;
 }) {
-  const { seat } = SIDES[side];
+  const seat = seatForSide(side, mySeat);
   const player = game.players[seat]!;
   const isTurn = (game.phase === "draw" || game.phase === "discard") && game.current === seat;
   const vertical = side === "left" || side === "right";
@@ -422,7 +429,7 @@ function OpponentPanel({
 
   const label = (
     <div className={`opp-label${isTurn ? " opp-label--active" : ""}`}>
-      <span className={`opp-name${seat === game.dealer ? " opp-name--dealer" : ""}`}>{SEAT_NAME[seat]}</span>
+      <span className={`opp-name${seat === game.dealer ? " opp-name--dealer" : ""}`}>{seatDisplayName(seat, mySeat)}</span>
       <WindBadge seat={seat} dealer={game.dealer} />
     </div>
   );
@@ -648,13 +655,179 @@ function PatternTooltip({ tiles, fillerTiles = [], description }: PatternInfo) {
   );
 }
 
+function OnlineLobby({
+  online,
+  onBack,
+}: {
+  online: ReturnType<typeof useMultiplayerGame>;
+  onBack: () => void;
+}) {
+  const [name, setName] = useState("");
+  const [joinCode, setJoinCode] = useState("");
+  const { roomCode, mySeat, lobbySeats, error, config, setConfig } = online;
+
+  if (roomCode === null) {
+    return (
+      <div className="app-shell">
+        <div className="crt-overlay" />
+        <div className="vignette-overlay" />
+        <div className="setup-shell">
+          <div className="brand-box">
+            <div className="brand-title">MAHJONG</div>
+            <div className="brand-rule" />
+            <div className="brand-sub">PLAY ONLINE</div>
+          </div>
+          <div className="setup-card">
+            <label className="setup-field">
+              <span>Your name</span>
+              <input
+                className="setup-select"
+                value={name}
+                maxLength={16}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </label>
+            <button
+              type="button"
+              className="btn-pixel"
+              disabled={!name.trim()}
+              onClick={() => online.createRoom(name.trim())}
+            >
+              Create room
+            </button>
+            <label className="setup-field">
+              <span>Room code</span>
+              <input
+                className="setup-select"
+                value={joinCode}
+                maxLength={5}
+                onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+              />
+            </label>
+            <button
+              type="button"
+              className="btn-pixel"
+              disabled={!name.trim() || !joinCode.trim()}
+              onClick={() => online.joinRoom(joinCode.trim(), name.trim())}
+            >
+              Join room
+            </button>
+            {online.hasStoredSession && (
+              <button type="button" className="btn-pixel btn-pixel--ghost" onClick={online.reconnect}>
+                Reconnect to previous game
+              </button>
+            )}
+            {error && <p className="setup-error">{error}</p>}
+            <button type="button" className="btn-pixel btn-pixel--ghost" onClick={onBack}>
+              Back
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const isHost = mySeat === 0;
+  return (
+    <div className="app-shell">
+      <div className="crt-overlay" />
+      <div className="vignette-overlay" />
+      <div className="setup-shell">
+        <div className="brand-box">
+          <div className="brand-title">MAHJONG</div>
+          <div className="brand-rule" />
+          <div className="brand-sub">ROOM {roomCode}</div>
+        </div>
+        <div className="setup-card">
+          <ul className="rules-list">
+            {lobbySeats.map((seat, i) => (
+              <li className="rules-row" key={i}>
+                <span className="rules-name">
+                  {i === mySeat ? "YOU" : (seat?.name ?? "— empty (bot) —")}
+                </span>
+                <span className="rules-fan">{seat && !seat.connected ? "disconnected" : ""}</span>
+              </li>
+            ))}
+          </ul>
+          {isHost ? (
+            <>
+              <label className="setup-field">
+                <span>Minimum fan</span>
+                <select
+                  className="setup-select"
+                  value={config.minFan}
+                  onChange={(e) => setConfig({ ...config, minFan: Number(e.target.value) })}
+                >
+                  {[0, 1, 2, 3].map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="setup-field setup-field--check">
+                <input
+                  type="checkbox"
+                  checked={config.useFlowers}
+                  onChange={(e) => setConfig({ ...config, useFlowers: e.target.checked })}
+                />
+                <span>Flowers</span>
+              </label>
+              <label className="setup-field setup-field--check">
+                <input
+                  type="checkbox"
+                  checked={config.noFlowersBonus}
+                  onChange={(e) => setConfig({ ...config, noFlowersBonus: e.target.checked })}
+                />
+                <span>No-flowers bonus</span>
+              </label>
+              <label className="setup-field">
+                <span>Game length</span>
+                <select
+                  className="setup-select"
+                  value={config.gameLengthRounds}
+                  onChange={(e) => setConfig({ ...config, gameLengthRounds: Number(e.target.value) })}
+                >
+                  <option value={1}>1 round</option>
+                  <option value={2}>2 rounds</option>
+                  <option value={4}>4 rounds (full game)</option>
+                  <option value={0}>Endless</option>
+                </select>
+              </label>
+              <label className="setup-field setup-field--check">
+                <input
+                  type="checkbox"
+                  checked={config.consecutiveDealerBonus}
+                  onChange={(e) => setConfig({ ...config, consecutiveDealerBonus: e.target.checked })}
+                />
+                <span>Consecutive dealer bonus (連莊)</span>
+              </label>
+              <button type="button" className="btn-pixel" onClick={online.startGame}>
+                Start game
+              </button>
+            </>
+          ) : (
+            <p>Waiting for the host to start the game…</p>
+          )}
+          {error && <p className="setup-error">{error}</p>}
+          <button type="button" className="btn-pixel btn-pixel--ghost" onClick={online.newGame}>
+            Leave room
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function WinBanner({
   game,
+  mySeat,
   onNext,
   onNewGame,
   gameOver,
 }: {
   game: GameState;
+  mySeat: Seat;
   onNext: () => void;
   onNewGame: () => void;
   gameOver: boolean;
@@ -669,7 +842,7 @@ function WinBanner({
           .sort((a, b) => b.pts - a.pts)
           .map(({ seat, pts }) => (
             <li key={seat}>
-              {SEAT_NAME[seat]} <span className="win-val">{pts}</span>
+              {seatDisplayName(seat, mySeat)} <span className="win-val">{pts}</span>
             </li>
           ))}
       </ul>
@@ -743,7 +916,12 @@ function WinBanner({
 }
 
 function App() {
-  const { game, dispatch, newGame, nextHand, startGame, config, setConfig, started, gameOver } = useGame();
+  const [mode, setMode] = useState<"solo" | "online" | null>(null);
+  const solo = useGame();
+  const online = useMultiplayerGame();
+  const active = mode === "online" ? online : solo;
+  const { game, dispatch, newGame, nextHand, startGame, config, setConfig, started, gameOver } = active;
+  const mySeat: Seat = mode === "online" ? (online.mySeat ?? HUMAN_SEAT) : HUMAN_SEAT;
   const tableRef = useRef<HTMLDivElement>(null);
   useTableScale(tableRef, started);
   const [hoveredTile, setHoveredTile] = useState<TileId | null>(null);
@@ -768,17 +946,45 @@ function App() {
     if (game.discards > prevDiscardsRef.current && game.lastDiscard) {
       const { seat, tile } = game.lastDiscard;
       const index = game.players[seat]!.discards.length - 1;
-      const { dx, dy } = flashOffset(SEAT_TO_SIDE[seat], index);
+      const { dx, dy } = flashOffset(sideForSeat(seat, mySeat), index);
       setFlash({ seat, tile, key: game.discards, index, dx, dy });
     }
     prevDiscardsRef.current = game.discards;
-  }, [game.discards, game.lastDiscard, game.players]);
+  }, [game.discards, game.lastDiscard, game.players, mySeat]);
   useEffect(() => {
     if (!flash) return;
     const timer = setTimeout(() => setFlash(null), FLASH_DURATION_MS);
     return () => clearTimeout(timer);
   }, [flash]);
   const flashLive = flash !== null && game.players[flash.seat]!.discards.length > flash.index;
+
+  if (mode === null) {
+    return (
+      <div className="app-shell">
+        <div className="crt-overlay" />
+        <div className="vignette-overlay" />
+        <div className="setup-shell">
+          <div className="brand-box">
+            <div className="brand-title">MAHJONG</div>
+            <div className="brand-rule" />
+            <div className="brand-sub">HONG KONG</div>
+          </div>
+          <div className="setup-card">
+            <button type="button" className="btn-pixel" onClick={() => setMode("solo")}>
+              Play solo
+            </button>
+            <button type="button" className="btn-pixel btn-pixel--ghost" onClick={() => setMode("online")}>
+              Play online
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (mode === "online" && !started) {
+    return <OnlineLobby online={online} onBack={() => setMode(null)} />;
+  }
 
   if (!started) {
     return (
@@ -856,13 +1062,13 @@ function App() {
     );
   }
 
-  const human = game.players[HUMAN_SEAT]!;
+  const human = game.players[mySeat]!;
   const justDrawnTile =
-    game.phase === "discard" && game.current === HUMAN_SEAT && game.allowSelfDrawWin ? game.lastDraw : null;
+    game.phase === "discard" && game.current === mySeat && game.allowSelfDrawWin ? game.lastDraw : null;
   const { tiles: handTiles, drawnIndex } = orderHand(human.concealed, justDrawnTile);
 
-  const myClaim = game.phase === "claim" && game.pendingClaim?.seat === HUMAN_SEAT;
-  const isMyDiscardTurn = game.phase === "discard" && game.current === HUMAN_SEAT;
+  const myClaim = game.phase === "claim" && game.pendingClaim?.seat === mySeat;
+  const isMyDiscardTurn = game.phase === "discard" && game.current === mySeat;
   const legalActions = isMyDiscardTurn || myClaim ? getLegalActions(game) : [];
   const canZimo = isMyDiscardTurn && legalActions.some((a) => a.type === "zimo");
   const canFlowerWin = isMyDiscardTurn && legalActions.some((a) => a.type === "flower-win");
@@ -886,7 +1092,7 @@ function App() {
   else if (game.phase === "draw-game") status = "DRAW GAME";
   else if (myClaim) status = "CLAIM?";
   else if (game.phase === "claim") status = `${seatLabel(game.pendingClaim!.seat, game.dealer).toUpperCase()} DECIDING…`;
-  else if (game.phase === "discard" && game.current === HUMAN_SEAT) status = "DISCARD?";
+  else if (game.phase === "discard" && game.current === mySeat) status = "DISCARD?";
   else status = `${seatLabel(game.current, game.dealer).toUpperCase()}'S TURN`;
 
   const onDiscard = (tile: TileId) => {
@@ -894,7 +1100,7 @@ function App() {
     setHoveredTile(null);
     setHoverIndex(-1);
   };
-  const isMyTurn = game.current === HUMAN_SEAT && (game.phase === "discard" || game.phase === "draw");
+  const isMyTurn = game.current === mySeat && (game.phase === "discard" || game.phase === "draw");
 
   const handRowWidth = HAND_TILE_W * MAX_HAND_TILES + HAND_GAP * (MAX_HAND_TILES - 1) + HAND_PAD_X * 2 + DRAWN_GAP;
 
@@ -932,11 +1138,11 @@ function App() {
               <div className="score-row" key={seat}>
                 <span className="score-id">
                   <span className={`score-name${seat === game.dealer ? " score-name--dealer" : ""}`}>
-                    {SEAT_NAME[seat]}
+                    {seatDisplayName(seat, mySeat)}
                   </span>
                   <WindBadge seat={seat} dealer={game.dealer} />
                 </span>
-                <span className={`score-pts${seat === HUMAN_SEAT ? " score-pts--mine" : ""}`}>{pts}</span>
+                <span className={`score-pts${seat === mySeat ? " score-pts--mine" : ""}`}>{pts}</span>
               </div>
             );
           })}
@@ -1036,9 +1242,9 @@ function App() {
 
       <div className="table-scale" ref={tableRef}>
       <main className="board">
-        <OpponentPanel side="top" game={game} hoveredTile={hoveredTile} setHoveredTile={setHoveredTile} />
-        <OpponentPanel side="left" game={game} hoveredTile={hoveredTile} setHoveredTile={setHoveredTile} />
-        <OpponentPanel side="right" game={game} hoveredTile={hoveredTile} setHoveredTile={setHoveredTile} />
+        <OpponentPanel side="top" game={game} mySeat={mySeat} hoveredTile={hoveredTile} setHoveredTile={setHoveredTile} />
+        <OpponentPanel side="left" game={game} mySeat={mySeat} hoveredTile={hoveredTile} setHoveredTile={setHoveredTile} />
+        <OpponentPanel side="right" game={game} mySeat={mySeat} hoveredTile={hoveredTile} setHoveredTile={setHoveredTile} />
 
         <div className="felt">
           <div className="felt-inner">
@@ -1047,33 +1253,33 @@ function App() {
               <div className="felt-grid">
                 <DiscardZone
                   zone="top"
-                  tiles={game.players[2]!.discards}
-                  lastInPlay={game.lastDiscard?.seat === 2}
-                  hideLastTile={flash?.seat === 2 ? flash.tile : null}
+                  tiles={game.players[seatForSide("top", mySeat)]!.discards}
+                  lastInPlay={game.lastDiscard?.seat === seatForSide("top", mySeat)}
+                  hideLastTile={flash?.seat === seatForSide("top", mySeat) ? flash.tile : null}
                   hoveredTile={hoveredTile}
                   setHoveredTile={setHoveredTile}
                 />
                 <DiscardZone
                   zone="left"
-                  tiles={game.players[3]!.discards}
-                  lastInPlay={game.lastDiscard?.seat === 3}
-                  hideLastTile={flash?.seat === 3 ? flash.tile : null}
+                  tiles={game.players[seatForSide("left", mySeat)]!.discards}
+                  lastInPlay={game.lastDiscard?.seat === seatForSide("left", mySeat)}
+                  hideLastTile={flash?.seat === seatForSide("left", mySeat) ? flash.tile : null}
                   hoveredTile={hoveredTile}
                   setHoveredTile={setHoveredTile}
                 />
                 <DiscardZone
                   zone="right"
-                  tiles={game.players[1]!.discards}
-                  lastInPlay={game.lastDiscard?.seat === 1}
-                  hideLastTile={flash?.seat === 1 ? flash.tile : null}
+                  tiles={game.players[seatForSide("right", mySeat)]!.discards}
+                  lastInPlay={game.lastDiscard?.seat === seatForSide("right", mySeat)}
+                  hideLastTile={flash?.seat === seatForSide("right", mySeat) ? flash.tile : null}
                   hoveredTile={hoveredTile}
                   setHoveredTile={setHoveredTile}
                 />
                 <DiscardZone
                   zone="bottom"
-                  tiles={game.players[0]!.discards}
-                  lastInPlay={game.lastDiscard?.seat === 0}
-                  hideLastTile={flash?.seat === 0 ? flash.tile : null}
+                  tiles={game.players[mySeat]!.discards}
+                  lastInPlay={game.lastDiscard?.seat === mySeat}
+                  hideLastTile={flash?.seat === mySeat ? flash.tile : null}
                   hoveredTile={hoveredTile}
                   setHoveredTile={setHoveredTile}
                 />
@@ -1084,7 +1290,7 @@ function App() {
                 {flashLive && (
                   <DiscardFlash
                     key={flash!.key}
-                    zone={SEAT_TO_SIDE[flash!.seat]}
+                    zone={sideForSeat(flash!.seat, mySeat)}
                     tile={flash!.tile}
                     dx={flash!.dx}
                     dy={flash!.dy}
@@ -1113,10 +1319,10 @@ function App() {
         <div className="hand-footer-inner">
           <div className="hand-label-float">
             <span className="hand-label-id">
-              <span className={`hand-label-name${HUMAN_SEAT === game.dealer ? " hand-label-name--dealer" : ""}`}>
+              <span className={`hand-label-name${mySeat === game.dealer ? " hand-label-name--dealer" : ""}`}>
                 YOU
               </span>
-              <WindBadge seat={HUMAN_SEAT} dealer={game.dealer} />
+              <WindBadge seat={mySeat} dealer={game.dealer} />
             </span>
             <MeldGroup
               melds={human.melds}
@@ -1144,7 +1350,7 @@ function App() {
                     setHoveredTile(null);
                   }}
                   onClick={
-                    game.phase === "discard" && game.current === HUMAN_SEAT ? () => onDiscard(tile) : undefined
+                    game.phase === "discard" && game.current === mySeat ? () => onDiscard(tile) : undefined
                   }
                 >
                   <Tile
@@ -1162,7 +1368,7 @@ function App() {
       </footer>
       </div>
 
-      <WinBanner game={game} onNext={nextHand} onNewGame={newGame} gameOver={gameOver} />
+      <WinBanner game={game} mySeat={mySeat} onNext={nextHand} onNewGame={newGame} gameOver={gameOver} />
     </div>
     </TileLabelContext.Provider>
   );
