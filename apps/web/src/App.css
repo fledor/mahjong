@@ -95,13 +95,39 @@
 }
 
 .brand-box {
+  width: 240px;
+  min-height: 91px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   padding: 11px 13px 12px;
   border: 2px solid #6a4a2c;
   background: rgba(14, 9, 5, 0.92);
   box-shadow: inset 0 0 0 1px rgba(233, 197, 134, 0.06);
 }
 
+.status-box {
+  width: 240px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 13px;
+  border: 2px solid #6a4a2c;
+  background: rgba(14, 9, 5, 0.92);
+  box-shadow: inset 0 0 0 1px rgba(233, 197, 134, 0.06);
+}
+
 .brand-title {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
   font-family: "Silkscreen", monospace;
   font-size: 22px;
   letter-spacing: 0.04em;
@@ -109,6 +135,13 @@
   text-shadow:
     0 2px 0 #6b3f1c,
     0 0 18px rgba(244, 180, 90, 0.28);
+}
+
+.brand-title:hover {
+  color: #fff0d2;
+  text-shadow:
+    0 2px 0 #6b3f1c,
+    0 0 22px rgba(244, 180, 90, 0.45);
 }
 
 .brand-rule {
@@ -133,12 +166,21 @@
   color: #f4e0bb;
 }
 
-.brand-sub--copy {
+.brand-title--hero {
+  font-size: 34px;
+  text-align: center;
+}
+
+.brand-sub--copy,
+.status-lines {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 2px;
   width: 100%;
+}
+
+.brand-sub--copy {
   background: none;
   border: none;
   padding: 0;
@@ -374,6 +416,15 @@
   margin-top: 10px;
 }
 
+.pattern-tooltip--below-center {
+  right: auto;
+  left: 50%;
+  top: 100%;
+  transform: translateX(-50%);
+  margin-right: 0;
+  margin-top: 10px;
+}
+
 .pattern-tooltip-tiles {
   display: flex;
   flex-wrap: nowrap;
@@ -389,6 +440,7 @@
   line-height: 1.6;
   letter-spacing: 0.02em;
   color: #e9d8b8;
+  white-space: pre-line;
 }
 
 /* --- Buttons (shared pixel style) --- */
@@ -935,7 +987,7 @@
   box-shadow: 0 0 11px 3px rgba(255, 200, 120, 0.35);
   pointer-events: none;
   z-index: 50;
-  animation: crt-sweep-line-move 550ms linear forwards;
+  animation: crt-sweep-line-move 300ms linear forwards;
 }
 
 @keyframes crt-sweep-line-move {
@@ -953,7 +1005,7 @@
 }
 
 .table-scale--sweeping {
-  animation: table-scale-reveal 550ms linear forwards;
+  animation: table-scale-reveal 300ms linear forwards;
 }
 
 @keyframes table-scale-reveal {
@@ -983,13 +1035,24 @@
 }
 
 .setup-card--wide {
-  min-width: min(480px, 92vw);
+  width: min(460px, 92vw);
 }
 
 .ruleset-picker {
   flex-direction: row;
   align-items: stretch;
   padding: 0.9rem 0.6rem;
+  width: min(460px, 92vw);
+}
+
+.setup-card--modes {
+  width: min(460px, 92vw);
+}
+
+.ruleset-card-wrap {
+  position: relative;
+  flex: 1;
+  display: flex;
 }
 
 .ruleset-card {
@@ -999,7 +1062,7 @@
   align-items: center;
   justify-content: center;
   gap: 0.3rem;
-  padding: 0.3rem 0.4rem;
+  padding: 0.5rem 0.4rem;
   border: none;
   background: none;
   color: #dcb173;
@@ -1013,7 +1076,8 @@
 
 .ruleset-card--selected {
   color: #f4e0bb;
-  background: rgba(232, 163, 61, 0.12);
+  background: rgba(232, 163, 61, 0.22);
+  box-shadow: inset 0 0 0 1px rgba(232, 163, 61, 0.4);
 }
 
 .ruleset-card:disabled {
@@ -1027,15 +1091,8 @@
   text-transform: uppercase;
 }
 
-.ruleset-card-descriptor {
-  font-size: 9px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  opacity: 0.75;
-}
-
 .setup-card--settings {
-  min-width: min(460px, 92vw);
+  width: min(460px, 92vw);
 }
 
 .setup-name-section {
@@ -1336,6 +1393,50 @@
 
 .win-card p {
   font-size: 1rem;
+}
+
+.about-button {
+  position: absolute;
+  right: 20px;
+  top: 18px;
+  z-index: 3;
+  padding: 6px 10px;
+  font-family: "Silkscreen", monospace;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #8a6a3e;
+  background: transparent;
+  border: 1px solid rgba(233, 197, 134, 0.22);
+  cursor: pointer;
+}
+
+.about-button:hover {
+  color: #f4e0bb;
+  border-color: #6b4526;
+}
+
+.about-card {
+  max-width: 480px;
+}
+
+.about-card p {
+  font-size: 0.85rem;
+  line-height: 1.6;
+  margin: 0 0 0.9rem;
+}
+
+.about-credit {
+  color: #c9b088;
+  font-size: 0.75rem !important;
+}
+
+.about-credit a {
+  color: #dcb173;
+}
+
+.about-credit a:hover {
+  color: #f4e0bb;
 }
 
 .win-hand {

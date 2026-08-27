@@ -16,6 +16,7 @@ export interface Room {
   config: MatchConfig | null;
   pendingDeadline: { seat: Seat; timer: NodeJS.Timeout; armedAt: number; firesAt: number; isHumanBank: boolean } | null;
   timeBankMs: number[];
+  hasDiscardedThisHand: boolean;
 }
 
 const rooms = new Map<string, Room>();
@@ -49,6 +50,7 @@ export function createRoom(hostName: string, hostWs: WebSocket): Room {
     config: null,
     pendingDeadline: null,
     timeBankMs: [0, 0, 0, 0],
+    hasDiscardedThisHand: false,
   };
   rooms.set(code, room);
   return room;
@@ -80,6 +82,7 @@ export function startRoomGame(room: Room, config: MatchConfig): void {
     consecutiveDealerBonus: config.consecutiveDealerBonus,
   });
   room.timeBankMs = SEATS.map(() => config.timeBankSeconds * 1000);
+  room.hasDiscardedThisHand = false;
 }
 
 export function isBotSeat(room: Room, seat: Seat): boolean {

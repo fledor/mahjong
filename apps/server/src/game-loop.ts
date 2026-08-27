@@ -86,6 +86,7 @@ export function scheduleNext(room: Room): void {
   } else if (needsAutoAction(game, (s) => isBotSeat(room, s))) {
     arm(BOT_DELAY_MS, false);
   } else if (room.config?.timersEnabled === false) {
+  } else if (game.phase === "discard" && !room.hasDiscardedThisHand) {
   } else {
     arm(Math.max(0, room.timeBankMs[seat] ?? 0), true);
   }
@@ -99,6 +100,7 @@ function runAutoTurn(room: Room): void {
 export function applyValidatedAction(room: Room, action: Action): void {
   if (!room.game) return;
   room.game = applyAction(room.game, action);
+  if (action.type === "discard") room.hasDiscardedThisHand = true;
   scheduleNext(room);
   broadcastState(room);
 }
@@ -134,6 +136,7 @@ export function advanceToNextHand(room: Room): void {
   if (!room.game || matchIsOver(room)) return;
   room.game = createGame(nextHandConfig(room.game));
   if (room.config) room.timeBankMs = SEATS.map(() => room.config!.timeBankSeconds * 1000);
+  room.hasDiscardedThisHand = false;
   scheduleNext(room);
   broadcastState(room);
 }

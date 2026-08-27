@@ -666,9 +666,11 @@ function PatternTooltip({
   fillerTiles = [],
   description,
   placement = "left",
-}: PatternInfo & { placement?: "left" | "below" }) {
+}: PatternInfo & { placement?: "left" | "below" | "below-center" }) {
+  const placementClass =
+    placement === "below" ? " pattern-tooltip--below" : placement === "below-center" ? " pattern-tooltip--below-center" : "";
   return (
-    <div className={`pattern-tooltip${placement === "below" ? " pattern-tooltip--below" : ""}`}>
+    <div className={`pattern-tooltip${placementClass}`}>
       {tiles.length > 0 && (
         <div className="pattern-tooltip-tiles">
           {tiles.map((tile, i) => (
@@ -774,7 +776,7 @@ function randomPosInSlot(slot: AmbientSlot): { left: number; top: number } {
   };
 }
 
-const AMBIENT_FORCED_DESPAWN_MS = 250;
+const AMBIENT_FORCED_DESPAWN_MS = 150;
 
 function AmbientTile({
   slot,
@@ -1137,7 +1139,7 @@ function WinBanner({
     <div className="win-overlay">
       <div className="win-card">
         <h2>
-          {seatLabel(game.winner, game.dealer)} won by {game.winnerType === "hu" ? "hu" : "zimo"}
+          {seatDisplayName(game.winner, mySeat, lobbySeats)} won by {game.winnerType === "hu" ? "hu" : "zimo"}
         </h2>
         <div className="win-hand">
           {tilesFromCounts(counts).map((tile, i) => (
@@ -1175,12 +1177,12 @@ function WinBanner({
   );
 }
 
-const GAME_LENGTH_OPTIONS: { value: number; label: string }[] = [
-  { value: 1, label: "1 round" },
-  { value: 2, label: "2 rounds" },
-  { value: 4, label: "4 rounds (full game)" },
-  { value: 8, label: "8 rounds" },
-  { value: 0, label: "Endless" },
+const GAME_LENGTH_OPTIONS: { value: number; label: string; shortLabel: string }[] = [
+  { value: 1, label: "1 round", shortLabel: "1" },
+  { value: 2, label: "2 rounds", shortLabel: "2" },
+  { value: 4, label: "4 rounds (full game)", shortLabel: "4" },
+  { value: 8, label: "8 rounds", shortLabel: "8" },
+  { value: 0, label: "Endless", shortLabel: "Endless" },
 ];
 
 function gameLengthIndex(value: number): number {
@@ -1194,8 +1196,7 @@ const GAME_LENGTH_DEFAULT_INDEX = gameLengthIndex(4);
 
 const SLIDER_THUMB_WIDTH = 14;
 
-const SLIDER_VALUE_WIDTH_NARROW = "34px";
-const SLIDER_VALUE_WIDTH_WIDE = "195px";
+const SLIDER_VALUE_WIDTH = "34px";
 
 function SliderTicks({ count, defaultIndex }: { count: number; defaultIndex: number }) {
   return (
@@ -1330,7 +1331,7 @@ function MatchConfigFields({
                 />
                 <SliderTicks count={MIN_FAN_MAX + 1} defaultIndex={MIN_FAN_DEFAULT} />
               </span>
-              <span className="setup-slider-value" style={{ minWidth: SLIDER_VALUE_WIDTH_NARROW }}>
+              <span className="setup-slider-value" style={{ minWidth: SLIDER_VALUE_WIDTH }}>
                 {config.minFan}
               </span>
             </span>
@@ -1357,8 +1358,8 @@ function MatchConfigFields({
                 />
                 <SliderTicks count={GAME_LENGTH_OPTIONS.length} defaultIndex={GAME_LENGTH_DEFAULT_INDEX} />
               </span>
-              <span className="setup-slider-value" style={{ minWidth: SLIDER_VALUE_WIDTH_WIDE }}>
-                {GAME_LENGTH_OPTIONS[gameLengthIndex(config.gameLengthRounds)]!.label}
+              <span className="setup-slider-value" style={{ minWidth: SLIDER_VALUE_WIDTH }}>
+                {GAME_LENGTH_OPTIONS[gameLengthIndex(config.gameLengthRounds)]!.shortLabel}
               </span>
             </span>
             {tip("gameLength")}
@@ -1388,7 +1389,7 @@ function MatchConfigFields({
                       defaultIndex={(TIME_BANK_DEFAULT - TIME_BANK_MIN) / TIME_BANK_STEP}
                     />
                   </span>
-                  <span className="setup-slider-value" style={{ minWidth: SLIDER_VALUE_WIDTH_NARROW }}>
+                  <span className="setup-slider-value" style={{ minWidth: SLIDER_VALUE_WIDTH }}>
                     {config.timeBankSeconds}s
                   </span>
                 </span>
@@ -1414,7 +1415,7 @@ function MatchConfigFields({
                     />
                     <SliderTicks count={TIME_BANK_INCREMENT_MAX + 1} defaultIndex={TIME_BANK_INCREMENT_DEFAULT} />
                   </span>
-                  <span className="setup-slider-value" style={{ minWidth: SLIDER_VALUE_WIDTH_NARROW }}>
+                  <span className="setup-slider-value" style={{ minWidth: SLIDER_VALUE_WIDTH }}>
                     {config.timeBankIncrementSeconds}s
                   </span>
                 </span>
@@ -1495,8 +1496,8 @@ function MatchConfigFields({
   );
 }
 
-const START_TILE_DESPAWN_MS = 800;
-const START_SWEEP_MS = 550;
+const START_TILE_DESPAWN_MS = 680;
+const START_SWEEP_MS = 300;
 const START_WAIT_TIMEOUT_MS = 8000;
 
 function delay(ms: number): Promise<void> {
@@ -1517,17 +1518,68 @@ interface RulesetInfo {
   id: RulesetId;
   name: string;
   descriptor: string;
+  blurb: string;
   disabled?: boolean;
 }
 const RULESETS: RulesetInfo[] = [
-  { id: "hk", name: "Hong Kong", descriptor: "Classic & Fast" },
-  { id: "wenzhou", name: "Wenzhou", descriptor: "Simple & Unique", disabled: true },
-  { id: "mcr", name: "MCR", descriptor: "Official & Complex", disabled: true },
+  {
+    id: "hk",
+    name: "Hong Kong",
+    descriptor: "Classic & Fast",
+    blurb: "The traditional Hong Kong ruleset. Fast hands, easy to win. Most widely played.",
+  },
+  {
+    id: "wenzhou",
+    name: "Wenzhou",
+    descriptor: "Simple & Unique",
+    blurb: "Plays with a joker tile and 17-tile hands instead of 14. Coming soon.",
+    disabled: true,
+  },
+  {
+    id: "mcr",
+    name: "MCR",
+    descriptor: "Official & Complex",
+    blurb: "The competitive international ruleset. 81 scoring patterns. Coming soon.",
+    disabled: true,
+  },
 ];
+
+function AboutOverlay({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="win-overlay" onClick={onClose}>
+      <div className="win-card about-card" onClick={(e) => e.stopPropagation()}>
+        <h2>About</h2>
+        <p>Play Hong Kong mahjong solo or online with friends. Wenzhou and MCR coming soon.</p>
+        <p className="about-credit">
+          Tile art: suits, winds, and dragons from{" "}
+          <a href="https://github.com/fluffystuff/riichi-mahjong-tiles" target="_blank" rel="noreferrer">
+            FluffyStuff/riichi-mahjong-tiles
+          </a>{" "}
+          (public domain, CC0). Flowers and seasons from{" "}
+          <a href="https://demching.itch.io/mahjong" target="_blank" rel="noreferrer">
+            Cangjie6 (Dewclouds)
+          </a>
+          , CC BY-SA 4.0.
+        </p>
+        <p className="about-credit">
+          Built by{" "}
+          <a href="https://fledor.com" target="_blank" rel="noreferrer">
+            Fedor
+          </a>
+        </p>
+        <button type="button" className="btn-pixel btn-pixel--ghost" onClick={onClose}>
+          Close
+        </button>
+      </div>
+    </div>
+  );
+}
 
 function App() {
   const [mode, setMode] = useState<"solo" | "online" | null>(null);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const [ruleset, setRuleset] = useState<RulesetId>("hk");
+  const [hoveredRuleset, setHoveredRuleset] = useState<RulesetId | null>(null);
   const rulesetName = RULESETS.find((r) => r.id === ruleset)!.name.toUpperCase();
   const menuContentRef = useRef<HTMLDivElement>(null);
   const [inviteRoomCode, setInviteRoomCode] = useState<string | null>(null);
@@ -1551,6 +1603,12 @@ function App() {
           solo.newGame();
           setMode(null);
         };
+  const goHome = () => {
+    if (mode === "online") online.newGame();
+    else if (mode === "solo") solo.newGame();
+    setMode(null);
+    setAboutOpen(false);
+  };
   const [startPhase, setStartPhase] = useState<"idle" | "despawning" | "sweeping">("idle");
   const startedRef = useRef(started);
   useEffect(() => {
@@ -1624,39 +1682,90 @@ function App() {
         <div className="crt-overlay" />
         <div className="vignette-overlay" />
         <AmbientTileLayer forceDespawn={startPhase === "despawning"} avoidRef={menuContentRef} />
+        {mode === null && (
+          <button type="button" className="about-button" onClick={() => setAboutOpen(true)}>
+            About
+          </button>
+        )}
+        {aboutOpen && <AboutOverlay onClose={() => setAboutOpen(false)} />}
         <div className={`setup-shell${menuHidden ? " setup-shell--hidden" : ""}`}>
           <div className="setup-shell-content" ref={menuContentRef}>
           <div className="brand-box">
-            <div className="brand-title">MAHJONG</div>
-            <div className="brand-rule" />
-            {mode !== null && <div className="brand-ruleset">{rulesetName}</div>}
-            {mode === "solo" && <div className="brand-sub">VS 3 BOTS</div>}
-            {mode === "online" && online.roomCode === null && (
-              <div className="brand-sub">{inviteRoomCode ? `JOINING ROOM ${inviteRoomCode}` : "PLAY ONLINE"}</div>
-            )}
-            {mode === "online" && online.roomCode !== null && (
-              <RoomCodeDisplay roomCode={online.roomCode} autoCopy={online.mySeat === 0} />
+            <button
+              type="button"
+              className={`brand-title${mode === null ? " brand-title--hero" : ""}`}
+              onClick={goHome}
+            >
+              MAHJONG
+            </button>
+            {mode !== null && (
+              <>
+                <div className="brand-rule" />
+                <div className="brand-ruleset">{rulesetName}</div>
+              </>
             )}
           </div>
+          {mode === "solo" && (
+            <div className="status-box">
+              <div className="brand-sub status-lines">
+                <span>SOLO</span>
+                <span className="brand-sub-copy-hint">vs 3 bots</span>
+              </div>
+            </div>
+          )}
+          {mode === "online" && online.roomCode === null && (
+            <div className="status-box">
+              <div className="brand-sub status-lines">
+                {inviteRoomCode ? (
+                  <>
+                    <span>ROOM {inviteRoomCode}</span>
+                    <span className="brand-sub-copy-hint">joining…</span>
+                  </>
+                ) : (
+                  <>
+                    <span>ONLINE</span>
+                    <span className="brand-sub-copy-hint">create or join</span>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+          {mode === "online" && online.roomCode !== null && (
+            <div className="status-box">
+              <RoomCodeDisplay roomCode={online.roomCode} autoCopy={online.mySeat === 0} />
+            </div>
+          )}
           {mode === null && (
             <>
               <div className="setup-card ruleset-picker">
                 {RULESETS.map((r, i) => (
                   <Fragment key={r.id}>
                     {i > 0 && <div className="setup-column-divider" />}
-                    <button
-                      type="button"
-                      className={`ruleset-card${ruleset === r.id ? " ruleset-card--selected" : ""}`}
-                      disabled={r.disabled}
-                      onClick={() => setRuleset(r.id)}
+                    <div
+                      className="ruleset-card-wrap"
+                      onMouseEnter={() => setHoveredRuleset(r.id)}
+                      onMouseLeave={() => setHoveredRuleset(null)}
                     >
-                      <span className="ruleset-card-name">{r.name}</span>
-                      <span className="ruleset-card-descriptor">{r.descriptor}</span>
-                    </button>
+                      <button
+                        type="button"
+                        className={`ruleset-card${ruleset === r.id ? " ruleset-card--selected" : ""}`}
+                        disabled={r.disabled}
+                        onClick={() => setRuleset(r.id)}
+                      >
+                        <span className="ruleset-card-name">{r.name}</span>
+                      </button>
+                      {hoveredRuleset === r.id && (
+                        <PatternTooltip
+                          tiles={[]}
+                          description={`${r.descriptor}\n${r.blurb}`}
+                          placement="below-center"
+                        />
+                      )}
+                    </div>
                   </Fragment>
                 ))}
               </div>
-              <div className="setup-card">
+              <div className="setup-card setup-card--modes">
                 <button type="button" className="btn-pixel" onClick={() => setMode("solo")}>
                   Play solo
                 </button>
@@ -1745,9 +1854,11 @@ function App() {
 
       <div className={`corner corner--left${cornerVisibility}`}>
         <div className="brand-box">
-          <div className="brand-title">MAHJONG</div>
+          <button type="button" className="brand-title" onClick={goHome}>MAHJONG</button>
           <div className="brand-rule" />
           <div className="brand-ruleset">{rulesetName}</div>
+        </div>
+        <div className="status-box">
           {mode === "online" ? (
             <>
               <div className="brand-sub">
@@ -1759,7 +1870,10 @@ function App() {
               )}
             </>
           ) : (
-            <div className="brand-sub">VS 3 BOTS</div>
+            <div className="brand-sub status-lines">
+              <span>SOLO</span>
+              <span className="brand-sub-copy-hint">vs 3 bots</span>
+            </div>
           )}
         </div>
         <div className="stat-pair">
@@ -1789,8 +1903,8 @@ function App() {
           })}
         </div>
         <label className="corner-toggle">
-          <input type="checkbox" checked={showTileLabels} onChange={(e) => setShowTileLabels(e.target.checked)} />
           <span>Tile labels</span>
+          <input type="checkbox" checked={showTileLabels} onChange={(e) => setShowTileLabels(e.target.checked)} />
         </label>
         <button type="button" className="btn-pixel btn-pixel--danger" onClick={leaveGame}>
           Leave game
