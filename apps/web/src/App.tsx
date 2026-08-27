@@ -20,6 +20,7 @@ import {
 } from "@mahjong/rules-engine";
 import type { LobbySeat, MatchConfig } from "@mahjong/protocol";
 import {
+  Fragment,
   useCallback,
   useContext,
   useEffect,
@@ -775,7 +776,15 @@ function randomPosInSlot(slot: AmbientSlot): { left: number; top: number } {
 
 const AMBIENT_FORCED_DESPAWN_MS = 250;
 
-function AmbientTile({ slot, forceDespawn }: { slot: AmbientSlot; forceDespawn: boolean }) {
+function AmbientTile({
+  slot,
+  forceDespawn,
+  checkOverlap,
+}: {
+  slot: AmbientSlot;
+  forceDespawn: boolean;
+  checkOverlap: (pos: { left: number; top: number }) => boolean;
+}) {
   const [phase, setPhase] = useState<"in" | "hold" | "out" | "gap">("gap");
   const [tile, setTile] = useState<TileId>(randomAmbientTile);
   const [pos, setPos] = useState(() => randomPosInSlot(slot));
@@ -783,6 +792,8 @@ function AmbientTile({ slot, forceDespawn }: { slot: AmbientSlot; forceDespawn: 
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const checkOverlapRef = useRef(checkOverlap);
+  checkOverlapRef.current = checkOverlap;
 
   useEffect(() => {
     let cancelled = false;
@@ -794,9 +805,22 @@ function AmbientTile({ slot, forceDespawn }: { slot: AmbientSlot; forceDespawn: 
       );
     };
 
+    function pickPos(): { left: number; top: number } | null {
+      for (let i = 0; i < 15; i++) {
+        const candidate = randomPosInSlot(slot);
+        if (!checkOverlapRef.current(candidate)) return candidate;
+      }
+      return null;
+    }
+
     function startCycle() {
+      const nextPos = pickPos();
+      if (!nextPos) {
+        after(500, startCycle);
+        return;
+      }
       setTile(randomAmbientTile());
-      setPos(randomPosInSlot(slot));
+      setPos(nextPos);
       const assembleMs = randomPhaseMs(AMBIENT_ASSEMBLE_RANGE);
       setDelays(randomCellDelays(assembleMs));
       setPhase("in");
@@ -872,11 +896,32 @@ function AmbientTile({ slot, forceDespawn }: { slot: AmbientSlot; forceDespawn: 
   );
 }
 
-function AmbientTileLayer({ forceDespawn = false }: { forceDespawn?: boolean }) {
+function AmbientTileLayer({
+  forceDespawn = false,
+  avoidRef,
+}: {
+  forceDespawn?: boolean;
+  avoidRef?: RefObject<HTMLElement | null>;
+}) {
+  const layerRef = useRef<HTMLDivElement>(null);
+  const checkOverlap = (pos: { left: number; top: number }): boolean => {
+    const layerEl = layerRef.current;
+    const avoidEl = avoidRef?.current;
+    if (!layerEl || !avoidEl) return false;
+    const layerRect = layerEl.getBoundingClientRect();
+    const avoidRect = avoidEl.getBoundingClientRect();
+    if (layerRect.width === 0 || layerRect.height === 0) return false;
+    const tileLeft = layerRect.left + (pos.left / 100) * layerRect.width - AMBIENT_COVER_MARGIN;
+    const tileTop = layerRect.top + (pos.top / 100) * layerRect.height - AMBIENT_COVER_MARGIN;
+    const tileRight = tileLeft + AMBIENT_COVER_W;
+    const tileBottom = tileTop + AMBIENT_COVER_H;
+    return tileLeft < avoidRect.right && tileRight > avoidRect.left && tileTop < avoidRect.bottom && tileBottom > avoidRect.top;
+  };
+
   return (
-    <div className="ambient-layer">
+    <div className="ambient-layer" ref={layerRef}>
       {AMBIENT_SLOTS.map((slot, i) => (
-        <AmbientTile key={i} slot={slot} forceDespawn={forceDespawn} />
+        <AmbientTile key={i} slot={slot} forceDespawn={forceDespawn} checkOverlap={checkOverlap} />
       ))}
     </div>
   );
@@ -1475,8 +1520,8 @@ interface RulesetInfo {
   disabled?: boolean;
 }
 const RULESETS: RulesetInfo[] = [
-  { id: "hk", name: "Hong Kong", descriptor: "Fast & Simple" },
-  { id: "wenzhou", name: "Wenzhou", descriptor: "Regional & Unique", disabled: true },
+  { id: "hk", name: "Hong Kong", descriptor: "Classic & Fast" },
+  { id: "wenzhou", name: "Wenzhou", descriptor: "Simple & Unique", disabled: true },
   { id: "mcr", name: "MCR", descriptor: "Official & Complex", disabled: true },
 ];
 
@@ -1484,6 +1529,7 @@ function App() {
   const [mode, setMode] = useState<"solo" | "online" | null>(null);
   const [ruleset, setRuleset] = useState<RulesetId>("hk");
   const rulesetName = RULESETS.find((r) => r.id === ruleset)!.name.toUpperCase();
+  const menuContentRef = useRef<HTMLDivElement>(null);
   const [inviteRoomCode, setInviteRoomCode] = useState<string | null>(null);
   useEffect(() => {
     const room = new URLSearchParams(window.location.search).get("room");
@@ -1577,12 +1623,13 @@ function App() {
       <div className="app-shell">
         <div className="crt-overlay" />
         <div className="vignette-overlay" />
-        <AmbientTileLayer forceDespawn={startPhase === "despawning"} />
+        <AmbientTileLayer forceDespawn={startPhase === "despawning"} avoidRef={menuContentRef} />
         <div className={`setup-shell${menuHidden ? " setup-shell--hidden" : ""}`}>
+          <div className="setup-shell-content" ref={menuContentRef}>
           <div className="brand-box">
             <div className="brand-title">MAHJONG</div>
             <div className="brand-rule" />
-            <div className="brand-ruleset">{rulesetName}</div>
+            {mode !== null && <div className="brand-ruleset">{rulesetName}</div>}
             {mode === "solo" && <div className="brand-sub">VS 3 BOTS</div>}
             {mode === "online" && online.roomCode === null && (
               <div className="brand-sub">{inviteRoomCode ? `JOINING ROOM ${inviteRoomCode}` : "PLAY ONLINE"}</div>
@@ -1593,18 +1640,20 @@ function App() {
           </div>
           {mode === null && (
             <>
-              <div className="ruleset-cards">
-                {RULESETS.map((r) => (
-                  <button
-                    key={r.id}
-                    type="button"
-                    className={`ruleset-card${ruleset === r.id ? " ruleset-card--selected" : ""}`}
-                    disabled={r.disabled}
-                    onClick={() => setRuleset(r.id)}
-                  >
-                    <span className="ruleset-card-name">{r.name}</span>
-                    <span className="ruleset-card-descriptor">{r.descriptor}</span>
-                  </button>
+              <div className="setup-card ruleset-picker">
+                {RULESETS.map((r, i) => (
+                  <Fragment key={r.id}>
+                    {i > 0 && <div className="setup-column-divider" />}
+                    <button
+                      type="button"
+                      className={`ruleset-card${ruleset === r.id ? " ruleset-card--selected" : ""}`}
+                      disabled={r.disabled}
+                      onClick={() => setRuleset(r.id)}
+                    >
+                      <span className="ruleset-card-name">{r.name}</span>
+                      <span className="ruleset-card-descriptor">{r.descriptor}</span>
+                    </button>
+                  </Fragment>
                 ))}
               </div>
               <div className="setup-card">
@@ -1636,6 +1685,7 @@ function App() {
               </button>
             </div>
           )}
+          </div>
         </div>
       </div>
     );

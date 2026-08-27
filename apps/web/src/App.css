@@ -912,6 +912,12 @@
   align-items: center;
   justify-content: flex-start;
   padding-top: 130px;
+}
+
+.setup-shell-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   gap: 18px;
 }
 
@@ -964,55 +970,6 @@
   pointer-events: none;
 }
 
-.ruleset-cards {
-  display: flex;
-  gap: 0.7rem;
-}
-
-.ruleset-card {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.3rem;
-  padding: 0.7rem 0.5rem;
-  border: 2px solid #6a4a2c;
-  background: rgba(14, 9, 5, 0.92);
-  color: #dcb173;
-  font-family: "Silkscreen", monospace;
-  cursor: pointer;
-}
-
-.ruleset-card:hover:not(:disabled) {
-  border-color: #6b4526;
-  color: #f4e0bb;
-}
-
-.ruleset-card--selected {
-  border-color: #e8a33d;
-  color: #f4e0bb;
-  box-shadow: inset 0 0 0 1px rgba(232, 163, 61, 0.35);
-}
-
-.ruleset-card:disabled {
-  color: #7a6448;
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
-.ruleset-card-name {
-  font-size: 12px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.ruleset-card-descriptor {
-  font-size: 9px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  opacity: 0.75;
-}
-
 .setup-card {
   display: flex;
   flex-direction: column;
@@ -1027,6 +984,54 @@
 
 .setup-card--wide {
   min-width: min(480px, 92vw);
+}
+
+.ruleset-picker {
+  flex-direction: row;
+  align-items: stretch;
+  padding: 0.9rem 0.6rem;
+}
+
+.ruleset-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  padding: 0.3rem 0.4rem;
+  border: none;
+  background: none;
+  color: #dcb173;
+  font-family: "Silkscreen", monospace;
+  cursor: pointer;
+}
+
+.ruleset-card:hover:not(:disabled) {
+  color: #f4e0bb;
+}
+
+.ruleset-card--selected {
+  color: #f4e0bb;
+  background: rgba(232, 163, 61, 0.12);
+}
+
+.ruleset-card:disabled {
+  color: #7a6448;
+  cursor: not-allowed;
+}
+
+.ruleset-card-name {
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.ruleset-card-descriptor {
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.75;
 }
 
 .setup-card--settings {
