@@ -982,6 +982,7 @@ const GAME_LENGTH_OPTIONS: { value: number; label: string }[] = [
   { value: 1, label: "1 round" },
   { value: 2, label: "2 rounds" },
   { value: 4, label: "4 rounds (full game)" },
+  { value: 8, label: "8 rounds" },
   { value: 0, label: "Endless" },
 ];
 
@@ -1044,7 +1045,7 @@ const SETTING_INFO: Record<string, PatternInfo> = {
   timeBank: {
     tiles: [],
     description:
-      "Each seat's total decision time for the whole match, like a chess clock — not a per-turn limit. It only ever goes down, aside from the increment below.",
+      "Each seat's total decision time for the round, like a chess clock — not a per-turn limit. Resets to full at the start of every round.",
   },
   timeBankIncrement: {
     tiles: [],
@@ -1057,7 +1058,7 @@ const TIME_BANK_MAX = 60;
 const TIME_BANK_STEP = 5;
 const TIME_BANK_DEFAULT = 20;
 const TIME_BANK_INCREMENT_MAX = 10;
-const TIME_BANK_INCREMENT_DEFAULT = 2;
+const TIME_BANK_INCREMENT_DEFAULT = 3;
 
 function summarizeConfig(config: MatchConfig, isOnline?: boolean): string {
   const parts: string[] = [];

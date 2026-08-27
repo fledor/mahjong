@@ -17,7 +17,7 @@ const DEFAULT_CONFIG: MatchConfig = {
   gameLengthRounds: 4,
   consecutiveDealerBonus: false,
   timeBankSeconds: 20,
-  timeBankIncrementSeconds: 2,
+  timeBankIncrementSeconds: 3,
 };
 
 interface StoredSession {

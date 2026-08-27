@@ -1,6 +1,7 @@
 import {
   Action,
   GameState,
+  SEATS,
   Seat,
   applyAction,
   autoAction,
@@ -90,7 +91,6 @@ export function scheduleNext(room: Room): void {
 }
 
 function runAutoTurn(room: Room): void {
-  room.pendingDeadline = null;
   if (!room.game) return;
   applyValidatedAction(room, autoAction(room.game));
 }
@@ -131,7 +131,12 @@ function actionsEqual(a: Action, b: Action): boolean {
 
 export function advanceToNextHand(room: Room): void {
   if (!room.game || matchIsOver(room)) return;
-  room.game = createGame(nextHandConfig(room.game));
+  const roundsCompletedBefore = room.game.roundsCompleted;
+  const config = nextHandConfig(room.game);
+  room.game = createGame(config);
+  if (config.roundsCompleted !== roundsCompletedBefore && room.config) {
+    room.timeBankMs = SEATS.map(() => room.config!.timeBankSeconds * 1000);
+  }
   scheduleNext(room);
   broadcastState(room);
 }

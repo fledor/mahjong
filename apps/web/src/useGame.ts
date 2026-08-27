@@ -26,7 +26,7 @@ export function useGame() {
     gameLengthRounds: 4,
     consecutiveDealerBonus: false,
     timeBankSeconds: 20,
-    timeBankIncrementSeconds: 2,
+    timeBankIncrementSeconds: 3,
   });
   const [game, setGame] = useState<GameState>(() => createGame(config));
   const [started, setStarted] = useState(false);
