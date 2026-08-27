@@ -1575,9 +1575,29 @@ function AboutOverlay({ onClose }: { onClose: () => void }) {
   );
 }
 
+function ConfirmLeaveOverlay({ onConfirm, onCancel }: { onConfirm: () => void; onCancel: () => void }) {
+  return (
+    <div className="win-overlay" onClick={onCancel}>
+      <div className="win-card" onClick={(e) => e.stopPropagation()}>
+        <h2>Leave game?</h2>
+        <p>Your current game will be lost.</p>
+        <div className="win-actions">
+          <button type="button" className="btn-pixel btn-pixel--danger" onClick={onConfirm}>
+            Leave
+          </button>
+          <button type="button" className="btn-pixel btn-pixel--ghost" onClick={onCancel}>
+            Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function App() {
   const [mode, setMode] = useState<"solo" | "online" | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
   const [ruleset, setRuleset] = useState<RulesetId>("hk");
   const [hoveredRuleset, setHoveredRuleset] = useState<RulesetId | null>(null);
   const rulesetName = RULESETS.find((r) => r.id === ruleset)!.name.toUpperCase();
@@ -1854,7 +1874,7 @@ function App() {
 
       <div className={`corner corner--left${cornerVisibility}`}>
         <div className="brand-box">
-          <button type="button" className="brand-title" onClick={goHome}>MAHJONG</button>
+          <button type="button" className="brand-title" onClick={() => setConfirmLeaveOpen(true)}>MAHJONG</button>
           <div className="brand-rule" />
           <div className="brand-ruleset">{rulesetName}</div>
         </div>
@@ -1902,10 +1922,6 @@ function App() {
             );
           })}
         </div>
-        <label className="corner-toggle">
-          <span>Tile labels</span>
-          <input type="checkbox" checked={showTileLabels} onChange={(e) => setShowTileLabels(e.target.checked)} />
-        </label>
         <button type="button" className="btn-pixel btn-pixel--danger" onClick={leaveGame}>
           Leave game
         </button>
@@ -1995,6 +2011,10 @@ function App() {
             </ul>
           )}
         </div>
+        <label className="corner-toggle">
+          <span>Tile labels</span>
+          <input type="checkbox" checked={showTileLabels} onChange={(e) => setShowTileLabels(e.target.checked)} />
+        </label>
       </div>
 
       <div className={`table-scale${startPhase === "sweeping" ? " table-scale--sweeping" : ""}`} ref={tableRef}>
@@ -2134,6 +2154,15 @@ function App() {
         onNewGame={leaveGame}
         gameOver={gameOver}
       />
+      {confirmLeaveOpen && (
+        <ConfirmLeaveOverlay
+          onConfirm={() => {
+            setConfirmLeaveOpen(false);
+            goHome();
+          }}
+          onCancel={() => setConfirmLeaveOpen(false)}
+        />
+      )}
     </div>
     </TileLabelContext.Provider>
   );
