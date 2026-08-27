@@ -749,12 +749,21 @@ interface AmbientSlot {
   topMax: number;
 }
 
-const AMBIENT_SLOTS: AmbientSlot[] = [
-  { leftMin: 3, leftMax: 20, topMin: 8, topMax: 34 },
-  { leftMin: 80, leftMax: 95, topMin: 8, topMax: 34 },
-  { leftMin: 2, leftMax: 16, topMin: 58, topMax: 88 },
-  { leftMin: 84, leftMax: 96, topMin: 58, topMax: 88 },
-];
+const AMBIENT_SLOT_COLS = 3;
+const AMBIENT_SLOT_ROWS = 3;
+const AMBIENT_SLOT_MARGIN = 3;
+const AMBIENT_SLOTS: AmbientSlot[] = Array.from({ length: AMBIENT_SLOT_COLS * AMBIENT_SLOT_ROWS }, (_, i) => {
+  const col = i % AMBIENT_SLOT_COLS;
+  const row = Math.floor(i / AMBIENT_SLOT_COLS);
+  const colW = 100 / AMBIENT_SLOT_COLS;
+  const rowH = 100 / AMBIENT_SLOT_ROWS;
+  return {
+    leftMin: col * colW + AMBIENT_SLOT_MARGIN,
+    leftMax: (col + 1) * colW - AMBIENT_SLOT_MARGIN,
+    topMin: row * rowH + AMBIENT_SLOT_MARGIN,
+    topMax: (row + 1) * rowH - AMBIENT_SLOT_MARGIN,
+  };
+});
 
 function randomPosInSlot(slot: AmbientSlot): { left: number; top: number } {
   return {
