@@ -1042,10 +1042,14 @@ const SETTING_INFO: Record<string, PatternInfo> = {
     tiles: t("dong", "dong", "dong"),
     description: "House rule (連莊): +1 fan per hand the dealer has already retained the deal in a row.",
   },
+  timersEnabled: {
+    tiles: [],
+    description: "Turns the time bank on or off. Off means no decision deadline at all — take as long as you want.",
+  },
   timeBank: {
     tiles: [],
     description:
-      "Each seat's total decision time for the round, like a chess clock — not a per-turn limit. Resets to full at the start of every round.",
+      "Each seat's total decision time for the hand, like a chess clock — not a per-turn limit. Resets to full at the start of every hand.",
   },
   timeBankIncrement: {
     tiles: [],
@@ -1069,9 +1073,13 @@ function summarizeConfig(config: MatchConfig, isOnline?: boolean): string {
   if (lengthIndex !== GAME_LENGTH_DEFAULT_INDEX) parts.push(GAME_LENGTH_OPTIONS[lengthIndex]!.label.toLowerCase());
   if (config.consecutiveDealerBonus) parts.push("連莊 bonus");
   if (isOnline) {
-    if (config.timeBankSeconds !== TIME_BANK_DEFAULT) parts.push(`${config.timeBankSeconds}s bank`);
-    if (config.timeBankIncrementSeconds !== TIME_BANK_INCREMENT_DEFAULT) {
-      parts.push(`+${config.timeBankIncrementSeconds}s/turn`);
+    if (!config.timersEnabled) {
+      parts.push("no timer");
+    } else {
+      if (config.timeBankSeconds !== TIME_BANK_DEFAULT) parts.push(`${config.timeBankSeconds}s bank`);
+      if (config.timeBankIncrementSeconds !== TIME_BANK_INCREMENT_DEFAULT) {
+        parts.push(`+${config.timeBankIncrementSeconds}s/turn`);
+      }
     }
   }
   return parts.length > 0 ? parts.join(" · ") : "default settings";
@@ -1175,6 +1183,7 @@ function MatchConfigFields({
                       max={TIME_BANK_MAX}
                       step={TIME_BANK_STEP}
                       value={config.timeBankSeconds}
+                      disabled={!config.timersEnabled}
                       onChange={(e) => setConfig({ ...config, timeBankSeconds: Number(e.target.value) })}
                     />
                     <SliderTicks
@@ -1203,6 +1212,7 @@ function MatchConfigFields({
                       max={TIME_BANK_INCREMENT_MAX}
                       step={1}
                       value={config.timeBankIncrementSeconds}
+                      disabled={!config.timersEnabled}
                       onChange={(e) => setConfig({ ...config, timeBankIncrementSeconds: Number(e.target.value) })}
                     />
                     <SliderTicks count={TIME_BANK_INCREMENT_MAX + 1} defaultIndex={TIME_BANK_INCREMENT_DEFAULT} />
@@ -1218,6 +1228,21 @@ function MatchConfigFields({
         </div>
         <div className="setup-column-divider" />
         <div className="setup-config-col">
+          {isOnline && (
+            <label
+              className="setup-field setup-field--check"
+              onMouseEnter={() => setHovered("timersEnabled")}
+              onMouseLeave={() => setHovered(null)}
+            >
+              <input
+                type="checkbox"
+                checked={config.timersEnabled}
+                onChange={(e) => setConfig({ ...config, timersEnabled: e.target.checked })}
+              />
+              <span>Turn timer</span>
+              {tip("timersEnabled")}
+            </label>
+          )}
           <label
             className="setup-field setup-field--check"
             onMouseEnter={() => setHovered("flowers")}

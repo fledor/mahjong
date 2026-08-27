@@ -4,6 +4,7 @@ export interface MatchConfig {
   noFlowersBonus: boolean;
   gameLengthRounds: number;
   consecutiveDealerBonus: boolean;
+  timersEnabled: boolean;
   timeBankSeconds: number;
   timeBankIncrementSeconds: number;
 }

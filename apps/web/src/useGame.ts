@@ -25,6 +25,7 @@ export function useGame() {
     noFlowersBonus: false,
     gameLengthRounds: 4,
     consecutiveDealerBonus: false,
+    timersEnabled: true,
     timeBankSeconds: 20,
     timeBankIncrementSeconds: 3,
   });

@@ -85,6 +85,7 @@ export function scheduleNext(room: Room): void {
     arm(DRAW_DELAY_MS, false);
   } else if (needsAutoAction(game, (s) => isBotSeat(room, s))) {
     arm(BOT_DELAY_MS, false);
+  } else if (room.config?.timersEnabled === false) {
   } else {
     arm(Math.max(0, room.timeBankMs[seat] ?? 0), true);
   }
@@ -131,12 +132,8 @@ function actionsEqual(a: Action, b: Action): boolean {
 
 export function advanceToNextHand(room: Room): void {
   if (!room.game || matchIsOver(room)) return;
-  const roundsCompletedBefore = room.game.roundsCompleted;
-  const config = nextHandConfig(room.game);
-  room.game = createGame(config);
-  if (config.roundsCompleted !== roundsCompletedBefore && room.config) {
-    room.timeBankMs = SEATS.map(() => room.config!.timeBankSeconds * 1000);
-  }
+  room.game = createGame(nextHandConfig(room.game));
+  if (room.config) room.timeBankMs = SEATS.map(() => room.config!.timeBankSeconds * 1000);
   scheduleNext(room);
   broadcastState(room);
 }

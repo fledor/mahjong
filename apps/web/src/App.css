@@ -1152,6 +1152,16 @@
   cursor: not-allowed;
 }
 
+.setup-field--slider:has(input:disabled) {
+  color: #7a6448;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.setup-field--slider:has(input:disabled) .setup-slider {
+  opacity: 0.4;
+}
+
 /* --- Win / draw overlay --- */
 
 .win-overlay {
