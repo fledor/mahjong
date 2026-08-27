@@ -18,7 +18,7 @@ import {
   type TileId,
   type WindName,
 } from "@mahjong/rules-engine";
-import type { MatchConfig } from "@mahjong/protocol";
+import type { LobbySeat, MatchConfig } from "@mahjong/protocol";
 import {
   useContext,
   useEffect,
@@ -65,8 +65,10 @@ const WIND_PINYIN: Record<WindName, string> = { dong: "DONG", nan: "NAN", xi: "X
 
 const WIND_ENGLISH: Record<WindName, string> = { dong: "EAST", nan: "SOUTH", xi: "WEST", bei: "NORTH" };
 
-function seatDisplayName(seat: Seat, mySeat: Seat): string {
+function seatDisplayName(seat: Seat, mySeat: Seat, lobbySeats?: (LobbySeat | null)[]): string {
   if (seat === mySeat) return "YOU";
+  const real = lobbySeats?.[seat]?.name;
+  if (real) return real.toUpperCase();
   return `BOT ${(seat - mySeat + 4) % 4}`;
 }
 
@@ -413,12 +415,14 @@ function OpponentPanel({
   side,
   game,
   mySeat,
+  lobbySeats,
   hoveredTile,
   setHoveredTile,
 }: {
   side: Side;
   game: GameState;
   mySeat: Seat;
+  lobbySeats?: (LobbySeat | null)[];
   hoveredTile: TileId | null;
   setHoveredTile: (t: TileId | null) => void;
 }) {
@@ -430,7 +434,7 @@ function OpponentPanel({
 
   const label = (
     <div className={`opp-label${isTurn ? " opp-label--active" : ""}`}>
-      <span className={`opp-name${seat === game.dealer ? " opp-name--dealer" : ""}`}>{seatDisplayName(seat, mySeat)}</span>
+      <span className={`opp-name${seat === game.dealer ? " opp-name--dealer" : ""}`}>{seatDisplayName(seat, mySeat, lobbySeats)}</span>
       <WindBadge seat={seat} dealer={game.dealer} />
     </div>
   );
@@ -638,9 +642,14 @@ function DiscardFlash({ zone, tile, dx, dy }: { zone: Side; tile: TileId; dx: nu
 
 const PATTERN_FILLER_STYLE: CSSProperties = { filter: "grayscale(1) brightness(0.6)", opacity: 0.7 };
 
-function PatternTooltip({ tiles, fillerTiles = [], description }: PatternInfo) {
+function PatternTooltip({
+  tiles,
+  fillerTiles = [],
+  description,
+  placement = "left",
+}: PatternInfo & { placement?: "left" | "below" }) {
   return (
-    <div className="pattern-tooltip">
+    <div className={`pattern-tooltip${placement === "below" ? " pattern-tooltip--below" : ""}`}>
       {tiles.length > 0 && (
         <div className="pattern-tooltip-tiles">
           {tiles.map((tile, i) => (
@@ -711,9 +720,9 @@ function OnlineLobby({
           <div className="brand-box">
             <div className="brand-title">MAHJONG</div>
             <div className="brand-rule" />
-            <div className="brand-sub">PLAY ONLINE</div>
+            <div className="brand-sub">{initialJoinCode ? `JOINING ROOM ${initialJoinCode}` : "PLAY ONLINE"}</div>
           </div>
-          <div className="setup-card setup-card--wide">
+          <div className={`setup-card${initialJoinCode ? "" : " setup-card--wide"}`}>
             <label className="setup-field">
               <span>Your name</span>
               <input
@@ -723,46 +732,70 @@ function OnlineLobby({
                 onChange={(e) => setName(e.target.value)}
               />
             </label>
-            <div className="setup-columns">
-              <div className="setup-column">
-                <div className="rules-title">Create room</div>
-                <div className="setup-column-body">
-                  <button
-                    type="button"
-                    className="btn-pixel"
-                    disabled={!name.trim()}
-                    onClick={() => online.createRoom(name.trim())}
-                  >
-                    Create
-                  </button>
+            {initialJoinCode ? (
+              <>
+                <label className="setup-field">
+                  <span>Room code</span>
+                  <input
+                    className="setup-select"
+                    value={joinCode}
+                    maxLength={5}
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    onChange={(e) => setJoinCode(e.target.value.replace(/\D/g, ""))}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="btn-pixel"
+                  disabled={!name.trim() || !joinCode.trim()}
+                  onClick={() => online.joinRoom(joinCode.trim(), name.trim())}
+                >
+                  Join
+                </button>
+              </>
+            ) : (
+              <div className="setup-columns">
+                <div className="setup-column">
+                  <div className="rules-title">Create room</div>
+                  <div className="setup-column-body">
+                    <button
+                      type="button"
+                      className="btn-pixel"
+                      disabled={!name.trim()}
+                      onClick={() => online.createRoom(name.trim())}
+                    >
+                      Create
+                    </button>
+                  </div>
+                </div>
+                <div className="setup-column-divider" />
+                <div className="setup-column">
+                  <div className="rules-title">Join room</div>
+                  <div className="setup-column-body">
+                    <label className="setup-field">
+                      <span>Room code</span>
+                      <input
+                        className="setup-select"
+                        value={joinCode}
+                        maxLength={5}
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        onChange={(e) => setJoinCode(e.target.value.replace(/\D/g, ""))}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="btn-pixel"
+                      disabled={!name.trim() || !joinCode.trim()}
+                      onClick={() => online.joinRoom(joinCode.trim(), name.trim())}
+                    >
+                      Join
+                    </button>
+                  </div>
                 </div>
               </div>
-              <div className="setup-column-divider" />
-              <div className="setup-column">
-                <div className="rules-title">Join room</div>
-                <div className="setup-column-body">
-                  <label className="setup-field">
-                    <span>Room code</span>
-                    <input
-                      className="setup-select"
-                      value={joinCode}
-                      maxLength={5}
-                      inputMode="numeric"
-                      pattern="[0-9]*"
-                      onChange={(e) => setJoinCode(e.target.value.replace(/\D/g, ""))}
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    className="btn-pixel"
-                    disabled={!name.trim() || !joinCode.trim()}
-                    onClick={() => online.joinRoom(joinCode.trim(), name.trim())}
-                  >
-                    Join
-                  </button>
-                </div>
-              </div>
-            </div>
+            )}
             {error && <p className="setup-error">{error}</p>}
             <button type="button" className="btn-pixel btn-pixel--ghost" onClick={onBack}>
               Back
@@ -818,12 +851,14 @@ function OnlineLobby({
 function WinBanner({
   game,
   mySeat,
+  lobbySeats,
   onNext,
   onNewGame,
   gameOver,
 }: {
   game: GameState;
   mySeat: Seat;
+  lobbySeats?: (LobbySeat | null)[];
   onNext: () => void;
   onNewGame: () => void;
   gameOver: boolean;
@@ -838,7 +873,7 @@ function WinBanner({
           .sort((a, b) => b.pts - a.pts)
           .map(({ seat, pts }) => (
             <li key={seat}>
-              {seatDisplayName(seat, mySeat)} <span className="win-val">{pts}</span>
+              {seatDisplayName(seat, mySeat, lobbySeats)} <span className="win-val">{pts}</span>
             </li>
           ))}
       </ul>
@@ -853,7 +888,7 @@ function WinBanner({
           <div className="win-hands">
             {([0, 1, 2, 3] as Seat[]).map((seat) => (
               <div className="win-hands-row" key={seat}>
-                <span className="win-hands-name">{seatDisplayName(seat, mySeat)}</span>
+                <span className="win-hands-name">{seatDisplayName(seat, mySeat, lobbySeats)}</span>
                 <div className="win-hand">
                   {tilesFromCounts(fullHandCounts(game.players[seat]!)).map((tile, i) => (
                     <Tile face={tileFace(tile)} w={24} h={34} key={i} />
@@ -935,6 +970,38 @@ function gameLengthIndex(value: number): number {
   return i === -1 ? 0 : i;
 }
 
+const MIN_FAN_MAX = 5;
+const MIN_FAN_DEFAULT = 3;
+const GAME_LENGTH_DEFAULT_INDEX = gameLengthIndex(4);
+
+const SETTING_INFO: Record<string, PatternInfo> = {
+  minFan: {
+    tiles: [],
+    description:
+      "The minimum fan a hand must be worth to declare a win. 3 is the standard Hong Kong old-style threshold.",
+  },
+  flowers: {
+    tiles: [SEASON_TILE_IDS[0]!, FLOWER_TILE_IDS[0]!],
+    description:
+      "Includes the 8 flower/season tiles (春夏秋冬 梅蘭菊竹) in the wall. A flower matching your own seat wind scores 2 fan; any other flower scores 1.",
+  },
+  noFlowersBonus: {
+    tiles: [],
+    description:
+      "House rule: a bonus fan for winning having drawn zero flower/season tiles the whole hand. Only meaningful with Flowers enabled — with them off, every hand already has zero.",
+  },
+  gameLength: {
+    tiles: [],
+    description:
+      "How many full wind rounds make up the match — 4 dealer terms per round, so 4 rounds (16 terms) is a traditional full game. Endless keeps dealing hands with no final standings screen.",
+  },
+  consecutiveDealerBonus: {
+    tiles: t("dong", "dong", "dong"),
+    description:
+      "House rule (連莊): the dealer gains +1 fan per hand they've already retained the deal in a row. Off by default — Hong Kong old style has no one fixed value for this.",
+  },
+};
+
 function MatchConfigFields({
   config,
   setConfig,
@@ -942,65 +1009,110 @@ function MatchConfigFields({
   config: MatchConfig;
   setConfig: (config: MatchConfig) => void;
 }) {
+  const [hovered, setHovered] = useState<string | null>(null);
+  const tip = (key: string) =>
+    hovered === key && SETTING_INFO[key] ? <PatternTooltip {...SETTING_INFO[key]} placement="below" /> : null;
+
   return (
     <>
-      <label className="setup-field setup-field--slider">
+      <label
+        className="setup-field setup-field--slider"
+        onMouseEnter={() => setHovered("minFan")}
+        onMouseLeave={() => setHovered(null)}
+      >
         <span>Minimum fan</span>
         <span className="setup-slider-row">
-          <input
-            type="range"
-            className="setup-slider"
-            min={0}
-            max={3}
-            step={1}
-            value={config.minFan}
-            onChange={(e) => setConfig({ ...config, minFan: Number(e.target.value) })}
-          />
+          <span className="setup-slider-track">
+            <input
+              type="range"
+              className="setup-slider"
+              min={0}
+              max={MIN_FAN_MAX}
+              step={1}
+              value={config.minFan}
+              onChange={(e) => setConfig({ ...config, minFan: Number(e.target.value) })}
+            />
+            <span className="setup-slider-tick" style={{ left: `${(MIN_FAN_DEFAULT / MIN_FAN_MAX) * 100}%` }} />
+          </span>
           <span className="setup-slider-value">{config.minFan}</span>
         </span>
+        {tip("minFan")}
       </label>
-      <label className="setup-field setup-field--check">
+      <label
+        className="setup-field setup-field--check"
+        onMouseEnter={() => setHovered("flowers")}
+        onMouseLeave={() => setHovered(null)}
+      >
         <input
           type="checkbox"
           checked={config.useFlowers}
-          onChange={(e) => setConfig({ ...config, useFlowers: e.target.checked })}
+          onChange={(e) =>
+            setConfig({
+              ...config,
+              useFlowers: e.target.checked,
+              noFlowersBonus: e.target.checked ? config.noFlowersBonus : false,
+            })
+          }
         />
         <span>Flowers</span>
+        {tip("flowers")}
       </label>
-      <label className="setup-field setup-field--check">
+      <label
+        className="setup-field setup-field--check"
+        onMouseEnter={() => setHovered("noFlowersBonus")}
+        onMouseLeave={() => setHovered(null)}
+      >
         <input
           type="checkbox"
           checked={config.noFlowersBonus}
+          disabled={!config.useFlowers}
           onChange={(e) => setConfig({ ...config, noFlowersBonus: e.target.checked })}
         />
         <span>No-flowers bonus</span>
+        {tip("noFlowersBonus")}
       </label>
-      <label className="setup-field setup-field--slider">
+      <label
+        className="setup-field setup-field--slider"
+        onMouseEnter={() => setHovered("gameLength")}
+        onMouseLeave={() => setHovered(null)}
+      >
         <span>Game length</span>
         <span className="setup-slider-row">
-          <input
-            type="range"
-            className="setup-slider"
-            min={0}
-            max={GAME_LENGTH_OPTIONS.length - 1}
-            step={1}
-            value={gameLengthIndex(config.gameLengthRounds)}
-            onChange={(e) =>
-              setConfig({ ...config, gameLengthRounds: GAME_LENGTH_OPTIONS[Number(e.target.value)]!.value })
-            }
-          />
+          <span className="setup-slider-track">
+            <input
+              type="range"
+              className="setup-slider"
+              min={0}
+              max={GAME_LENGTH_OPTIONS.length - 1}
+              step={1}
+              value={gameLengthIndex(config.gameLengthRounds)}
+              onChange={(e) =>
+                setConfig({ ...config, gameLengthRounds: GAME_LENGTH_OPTIONS[Number(e.target.value)]!.value })
+              }
+            />
+            <span
+              className="setup-slider-tick"
+              style={{ left: `${(GAME_LENGTH_DEFAULT_INDEX / (GAME_LENGTH_OPTIONS.length - 1)) * 100}%` }}
+            />
+          </span>
           <span className="setup-slider-value">
             {GAME_LENGTH_OPTIONS[gameLengthIndex(config.gameLengthRounds)]!.label}
           </span>
         </span>
+        {tip("gameLength")}
       </label>
-      <label className="setup-field setup-field--check">
+      <label
+        className="setup-field setup-field--check"
+        onMouseEnter={() => setHovered("consecutiveDealerBonus")}
+        onMouseLeave={() => setHovered(null)}
+      >
         <input
           type="checkbox"
           checked={config.consecutiveDealerBonus}
           onChange={(e) => setConfig({ ...config, consecutiveDealerBonus: e.target.checked })}
         />
         <span>Consecutive dealer bonus (連莊)</span>
+        {tip("consecutiveDealerBonus")}
       </label>
     </>
   );
@@ -1025,6 +1137,7 @@ function App() {
   const mySeat: Seat = mode === "online" ? (online.mySeat ?? HUMAN_SEAT) : HUMAN_SEAT;
   const onlineRealCount = online.lobbySeats.filter((s) => s !== null).length;
   const onlineBotCount = 4 - onlineRealCount;
+  const onlineLobbySeats = mode === "online" ? online.lobbySeats : undefined;
   const tableRef = useRef<HTMLDivElement>(null);
   useTableScale(tableRef, started);
   const [hoveredTile, setHoveredTile] = useState<TileId | null>(null);
@@ -1209,7 +1322,7 @@ function App() {
               <div className="score-row" key={seat}>
                 <span className="score-id">
                   <span className={`score-name${seat === game.dealer ? " score-name--dealer" : ""}`}>
-                    {seatDisplayName(seat, mySeat)}
+                    {seatDisplayName(seat, mySeat, onlineLobbySeats)}
                   </span>
                   <WindBadge seat={seat} dealer={game.dealer} />
                 </span>
@@ -1315,9 +1428,9 @@ function App() {
 
       <div className="table-scale" ref={tableRef}>
       <main className="board">
-        <OpponentPanel side="top" game={game} mySeat={mySeat} hoveredTile={hoveredTile} setHoveredTile={setHoveredTile} />
-        <OpponentPanel side="left" game={game} mySeat={mySeat} hoveredTile={hoveredTile} setHoveredTile={setHoveredTile} />
-        <OpponentPanel side="right" game={game} mySeat={mySeat} hoveredTile={hoveredTile} setHoveredTile={setHoveredTile} />
+        <OpponentPanel side="top" game={game} mySeat={mySeat} lobbySeats={onlineLobbySeats} hoveredTile={hoveredTile} setHoveredTile={setHoveredTile} />
+        <OpponentPanel side="left" game={game} mySeat={mySeat} lobbySeats={onlineLobbySeats} hoveredTile={hoveredTile} setHoveredTile={setHoveredTile} />
+        <OpponentPanel side="right" game={game} mySeat={mySeat} lobbySeats={onlineLobbySeats} hoveredTile={hoveredTile} setHoveredTile={setHoveredTile} />
 
         <div className="felt">
           <div className="felt-inner">
@@ -1441,7 +1554,14 @@ function App() {
       </footer>
       </div>
 
-      <WinBanner game={game} mySeat={mySeat} onNext={nextHand} onNewGame={newGame} gameOver={gameOver} />
+      <WinBanner
+        game={game}
+        mySeat={mySeat}
+        lobbySeats={onlineLobbySeats}
+        onNext={nextHand}
+        onNewGame={newGame}
+        gameOver={gameOver}
+      />
     </div>
     </TileLabelContext.Provider>
   );

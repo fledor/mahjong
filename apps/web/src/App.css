@@ -329,6 +329,15 @@
   pointer-events: none;
 }
 
+.pattern-tooltip--below {
+  right: auto;
+  left: 0;
+  top: 100%;
+  transform: none;
+  margin-right: 0;
+  margin-top: 10px;
+}
+
 .pattern-tooltip-tiles {
   display: flex;
   flex-wrap: nowrap;
@@ -898,6 +907,7 @@
 }
 
 .setup-field {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 0.6rem;
@@ -925,9 +935,27 @@
   gap: 0.7rem;
 }
 
-.setup-slider {
+.setup-slider-track {
+  position: relative;
   flex: 1;
   min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+.setup-slider-tick {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  transform: translate(-50%, -50%);
+  width: 2px;
+  height: 10px;
+  background: #dcb173;
+  pointer-events: none;
+}
+
+.setup-slider {
+  width: 100%;
   -webkit-appearance: none;
   appearance: none;
   height: 4px;
@@ -990,7 +1018,8 @@
   cursor: pointer;
 }
 
-.corner-toggle input[type="checkbox"] {
+.corner-toggle input[type="checkbox"],
+.setup-field--check input[type="checkbox"] {
   appearance: none;
   width: 14px;
   height: 14px;
@@ -1001,13 +1030,33 @@
   cursor: pointer;
 }
 
-.corner-toggle input[type="checkbox"]:hover {
+.corner-toggle input[type="checkbox"]:hover,
+.setup-field--check input[type="checkbox"]:hover {
   border-color: #6b4526;
 }
 
-.corner-toggle input[type="checkbox"]:checked {
+.corner-toggle input[type="checkbox"]:checked,
+.setup-field--check input[type="checkbox"]:checked {
   border-color: #e8a33d;
   background-color: #e8a33d;
+}
+
+.corner-toggle input[type="checkbox"]:disabled,
+.setup-field--check input[type="checkbox"]:disabled {
+  border-color: #4a3520;
+  background: rgba(14, 9, 5, 0.6);
+  cursor: not-allowed;
+}
+
+.corner-toggle input[type="checkbox"]:disabled:checked,
+.setup-field--check input[type="checkbox"]:disabled:checked {
+  border-color: #8a6a3e;
+  background-color: #8a6a3e;
+}
+
+.setup-field--check:has(input:disabled) {
+  color: #7a6448;
+  cursor: not-allowed;
 }
 
 /* --- Win / draw overlay --- */
