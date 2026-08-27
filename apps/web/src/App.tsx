@@ -655,6 +655,32 @@ function PatternTooltip({ tiles, fillerTiles = [], description }: PatternInfo) {
   );
 }
 
+function RoomCodeDisplay({ roomCode, autoCopy }: { roomCode: string; autoCopy: boolean }) {
+  const [copied, setCopied] = useState(false);
+  const autoCopyRanFor = useRef<string | null>(null);
+
+  const copy = () => {
+    navigator.clipboard?.writeText(roomCode).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    });
+  };
+
+  useEffect(() => {
+    if (autoCopy && autoCopyRanFor.current !== roomCode) {
+      autoCopyRanFor.current = roomCode;
+      copy();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoCopy, roomCode]);
+
+  return (
+    <button type="button" className="brand-sub brand-sub--copy" onClick={copy}>
+      ROOM {roomCode} <span className="brand-sub-copy-hint">{copied ? "copied!" : "copy"}</span>
+    </button>
+  );
+}
+
 function OnlineLobby({
   online,
   onBack,
@@ -664,7 +690,12 @@ function OnlineLobby({
 }) {
   const [name, setName] = useState("");
   const [joinCode, setJoinCode] = useState("");
-  const { roomCode, mySeat, lobbySeats, error, config, setConfig } = online;
+  const { roomCode, mySeat, lobbySeats, error, config, setConfig, hasStoredSession, reconnect } = online;
+
+  useEffect(() => {
+    if (hasStoredSession) reconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   if (roomCode === null) {
     return (
@@ -677,7 +708,7 @@ function OnlineLobby({
             <div className="brand-rule" />
             <div className="brand-sub">PLAY ONLINE</div>
           </div>
-          <div className="setup-card">
+          <div className="setup-card setup-card--wide">
             <label className="setup-field">
               <span>Your name</span>
               <input
@@ -687,36 +718,40 @@ function OnlineLobby({
                 onChange={(e) => setName(e.target.value)}
               />
             </label>
-            <button
-              type="button"
-              className="btn-pixel"
-              disabled={!name.trim()}
-              onClick={() => online.createRoom(name.trim())}
-            >
-              Create room
-            </button>
-            <label className="setup-field">
-              <span>Room code</span>
-              <input
-                className="setup-select"
-                value={joinCode}
-                maxLength={5}
-                onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-              />
-            </label>
-            <button
-              type="button"
-              className="btn-pixel"
-              disabled={!name.trim() || !joinCode.trim()}
-              onClick={() => online.joinRoom(joinCode.trim(), name.trim())}
-            >
-              Join room
-            </button>
-            {online.hasStoredSession && (
-              <button type="button" className="btn-pixel btn-pixel--ghost" onClick={online.reconnect}>
-                Reconnect to previous game
-              </button>
-            )}
+            <div className="setup-columns">
+              <div className="setup-column">
+                <button
+                  type="button"
+                  className="btn-pixel"
+                  disabled={!name.trim()}
+                  onClick={() => online.createRoom(name.trim())}
+                >
+                  Create room
+                </button>
+              </div>
+              <div className="setup-column-divider" />
+              <div className="setup-column">
+                <label className="setup-field">
+                  <span>Room code</span>
+                  <input
+                    className="setup-select"
+                    value={joinCode}
+                    maxLength={5}
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    onChange={(e) => setJoinCode(e.target.value.replace(/\D/g, ""))}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="btn-pixel"
+                  disabled={!name.trim() || !joinCode.trim()}
+                  onClick={() => online.joinRoom(joinCode.trim(), name.trim())}
+                >
+                  Join room
+                </button>
+              </div>
+            </div>
             {error && <p className="setup-error">{error}</p>}
             <button type="button" className="btn-pixel btn-pixel--ghost" onClick={onBack}>
               Back
@@ -736,7 +771,7 @@ function OnlineLobby({
         <div className="brand-box">
           <div className="brand-title">MAHJONG</div>
           <div className="brand-rule" />
-          <div className="brand-sub">ROOM {roomCode}</div>
+          <RoomCodeDisplay roomCode={roomCode} autoCopy={isHost} />
         </div>
         <div className="setup-card">
           <ul className="rules-list">
@@ -854,6 +889,18 @@ function WinBanner({
         <div className="win-card">
           <h2>{gameOver ? "Game over" : "Draw game"}</h2>
           {!gameOver && <p>The wall is exhausted with no winner.</p>}
+          <div className="win-hands">
+            {([0, 1, 2, 3] as Seat[]).map((seat) => (
+              <div className="win-hands-row" key={seat}>
+                <span className="win-hands-name">{seatDisplayName(seat, mySeat)}</span>
+                <div className="win-hand">
+                  {tilesFromCounts(fullHandCounts(game.players[seat]!)).map((tile, i) => (
+                    <Tile face={tileFace(tile)} w={24} h={34} key={i} />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
           {finalStandings}
           <div className="win-actions">
             {!gameOver && (
@@ -926,7 +973,7 @@ function App() {
   useTableScale(tableRef, started);
   const [hoveredTile, setHoveredTile] = useState<TileId | null>(null);
   const [hoverIndex, setHoverIndex] = useState(-1);
-  const [rulesOpen, setRulesOpen] = useState(true);
+  const [rulesOpen, setRulesOpen] = useState(false);
   const [turnOrderOpen, setTurnOrderOpen] = useState(false);
   const [hoveredPattern, setHoveredPattern] = useState<string | null>(null);
   const [pinnedPattern, setPinnedPattern] = useState<string | null>(null);
@@ -1201,7 +1248,9 @@ function App() {
           {rulesOpen && (
             <>
               <ul className="rules-list">
-                {FAN_VALUES_SORTED.map((entry) => (
+                {FAN_VALUES_SORTED.filter(
+                  (entry) => entry.name !== "No Flowers" || game.noFlowersBonus,
+                ).map((entry) => (
                   <li
                     className="rules-row"
                     key={entry.name}

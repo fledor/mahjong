@@ -2,11 +2,12 @@ import { TILE_TYPE_COUNT, TileId } from "./tiles.js";
 import { GameState, PlayerState, Seat } from "./game.js";
 
 export function redactGameStateFor(state: GameState, viewer: Seat): GameState {
+  const revealAll = state.phase === "draw-game";
   return {
     ...state,
     wall: state.wall.map(() => 0 as TileId),
     players: state.players.map((player, seat) =>
-      seat === viewer ? player : redactedPlayer(player),
+      seat === viewer || revealAll ? player : redactedPlayer(player),
     ),
     lastDraw: state.current === viewer ? state.lastDraw : null,
     pendingClaim:

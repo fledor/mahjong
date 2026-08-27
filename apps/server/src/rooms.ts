@@ -19,7 +19,7 @@ export interface Room {
 
 const rooms = new Map<string, Room>();
 
-const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+const CODE_ALPHABET = "0123456789";
 const CODE_LENGTH = 5;
 
 function generateRoomCode(): string {

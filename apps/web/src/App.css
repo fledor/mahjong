@@ -97,6 +97,29 @@
   color: #dcb173;
 }
 
+.brand-sub--copy {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.brand-sub-copy-hint {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: #8a6a3e;
+  text-transform: uppercase;
+}
+
+.brand-sub--copy:hover .brand-sub-copy-hint {
+  color: #f4e0bb;
+}
+
 .stat-pair {
   display: flex;
   gap: 6px;
@@ -829,6 +852,40 @@
   font-family: "Silkscreen", monospace;
 }
 
+.setup-card--wide {
+  min-width: min(480px, 92vw);
+}
+
+.setup-columns {
+  display: flex;
+  align-items: stretch;
+  gap: 1.2rem;
+}
+
+.setup-column {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 1rem;
+}
+
+.setup-column-divider {
+  width: 1px;
+  background: rgba(233, 197, 134, 0.16);
+}
+
+.setup-column .setup-field span:first-child {
+  flex: none;
+  white-space: nowrap;
+}
+
+.setup-column .setup-select {
+  flex: 1;
+  min-width: 0;
+}
+
 .setup-field {
   display: flex;
   align-items: center;
@@ -931,6 +988,24 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
+}
+
+.win-hands {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin-top: 0.4rem;
+}
+
+.win-hands-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.win-hands-name {
+  font-size: 0.85rem;
+  color: #c9a96e;
 }
 
 .win-score {

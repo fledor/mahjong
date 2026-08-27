@@ -28,7 +28,7 @@ const SESSION_KEY = "mahjong-mp-session";
 
 function loadStoredSession(): StoredSession | null {
   try {
-    const raw = localStorage.getItem(SESSION_KEY);
+    const raw = sessionStorage.getItem(SESSION_KEY);
     return raw ? (JSON.parse(raw) as StoredSession) : null;
   } catch {
     return null;
@@ -47,19 +47,33 @@ export function useMultiplayerGame() {
 
   const wsRef = useRef<WebSocket | null>(null);
   const sessionRef = useRef<StoredSession | null>(null);
+  const reconnectingRef = useRef(false);
+
+  const resetToFreshMenu = useCallback(() => {
+    wsRef.current?.close();
+    wsRef.current = null;
+    sessionRef.current = null;
+    sessionStorage.removeItem(SESSION_KEY);
+    setStarted(false);
+    setRoomCode(null);
+    setMySeat(null);
+    setLobbySeats([null, null, null, null]);
+    setError(null);
+    setGame(createGame({}));
+  }, []);
 
   const handleMessage = useCallback((message: ServerMessage) => {
     switch (message.type) {
       case "roomCreated":
         sessionRef.current = { code: message.code, seat: message.seat, token: message.token };
-        localStorage.setItem(SESSION_KEY, JSON.stringify(sessionRef.current));
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify(sessionRef.current));
         setRoomCode(message.code);
         setMySeat(message.seat);
         setError(null);
         return;
       case "joined":
         sessionRef.current = { code: message.code, seat: message.seat, token: message.token };
-        localStorage.setItem(SESSION_KEY, JSON.stringify(sessionRef.current));
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify(sessionRef.current));
         setRoomCode(message.code);
         setMySeat(message.seat);
         setError(null);
@@ -69,6 +83,15 @@ export function useMultiplayerGame() {
         setError(null);
         return;
       case "lobby":
+        if (reconnectingRef.current) {
+          reconnectingRef.current = false;
+          const mySeatNow = sessionRef.current?.seat;
+          const hasOtherRealSeat = message.seats.some((s, i) => i !== mySeatNow && s !== null);
+          if (!hasOtherRealSeat) {
+            resetToFreshMenu();
+            return;
+          }
+        }
         setRoomCode(message.code);
         setLobbySeats(message.seats);
         return;
@@ -78,10 +101,15 @@ export function useMultiplayerGame() {
         setStarted(true);
         return;
       case "error":
+        if (reconnectingRef.current) {
+          reconnectingRef.current = false;
+          resetToFreshMenu();
+          return;
+        }
         setError(message.message);
         return;
     }
-  }, []);
+  }, [resetToFreshMenu]);
 
   const connect = useCallback(
     (onOpen: (send: (m: ClientMessage) => void) => void) => {
@@ -89,13 +117,20 @@ export function useMultiplayerGame() {
       const send = (m: ClientMessage) => ws.send(JSON.stringify(m));
       ws.onopen = () => onOpen(send);
       ws.onmessage = (event) => handleMessage(JSON.parse(event.data as string) as ServerMessage);
-      ws.onerror = () => setError("Couldn't reach the game server. Check your connection and try again.");
+      ws.onerror = () => {
+        if (reconnectingRef.current) {
+          reconnectingRef.current = false;
+          resetToFreshMenu();
+          return;
+        }
+        setError("Couldn't reach the game server. Check your connection and try again.");
+      };
       ws.onclose = () => {
         if (wsRef.current === ws) wsRef.current = null;
       };
       wsRef.current = ws;
     },
-    [handleMessage],
+    [handleMessage, resetToFreshMenu],
   );
 
   const send = useCallback((message: ClientMessage) => {
@@ -116,6 +151,7 @@ export function useMultiplayerGame() {
     const session = sessionRef.current ?? loadStoredSession();
     if (!session) return;
     sessionRef.current = session;
+    reconnectingRef.current = true;
     connect((s) => s({ type: "reconnect", code: session.code, seat: session.seat, token: session.token }));
   }, [connect]);
 
@@ -125,18 +161,7 @@ export function useMultiplayerGame() {
 
   const nextHand = useCallback(() => send({ type: "nextHand" }), [send]);
 
-  const newGame = useCallback(() => {
-    wsRef.current?.close();
-    wsRef.current = null;
-    sessionRef.current = null;
-    localStorage.removeItem(SESSION_KEY);
-    setStarted(false);
-    setRoomCode(null);
-    setMySeat(null);
-    setLobbySeats([null, null, null, null]);
-    setError(null);
-    setGame(createGame({}));
-  }, []);
+  const newGame = resetToFreshMenu;
 
   return {
     game,

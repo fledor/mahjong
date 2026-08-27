@@ -113,6 +113,15 @@ describe("redactGameStateFor", () => {
     }
   });
 
+  it("reveals every seat's real concealed tiles once the hand ends in a draw", () => {
+    const bot1 = parseHand("2w 3w 4w 5t 6t 7t 8o 9o 9o dong dong nan nan");
+    const bot2 = parseHand("5w 6w 7w 2t 3t 4t 1o 2o 3o xi xi bei bei");
+    const state = makeState([empty(), bot1, bot2, empty()], { phase: "draw-game" });
+    const redacted = redactGameStateFor(state, 0);
+    expect(redacted.players[1]!.concealed).toEqual(bot1);
+    expect(redacted.players[2]!.concealed).toEqual(bot2);
+  });
+
   it("leaves discards, melds, and flowers untouched for every seat", () => {
     const w1 = parseTile("1w");
     const player: PlayerState = {
