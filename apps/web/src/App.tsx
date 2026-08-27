@@ -174,7 +174,8 @@ const PATTERN_INFO: Record<string, PatternInfo> = {
   },
   Flower: {
     tiles: [SEASON_TILE_IDS[0]!],
-    description: "A flower or season tile matching your own seat wind — 1 fan each.",
+    description:
+      "A flower or season tile matching your own seat wind — 1 fan each. A non-matching one scores nothing on its own (collecting all 4 seasons or all 4 flowers is its own separate +2 fan bonus, regardless of seat).",
   },
   "All Chow": {
     tiles: t("1w", "2w", "3w", "4t", "5t", "6t", "1o", "2o", "3o", "7o", "8o", "9o"),
@@ -830,7 +831,7 @@ function OnlineLobby({
           </ul>
           {isHost ? (
             <>
-              <MatchConfigFields config={config} setConfig={setConfig} />
+              <MatchConfigFields config={config} setConfig={setConfig} isOnline />
               <button type="button" className="btn-pixel" onClick={online.startGame}>
                 Start game
               </button>
@@ -852,6 +853,7 @@ function WinBanner({
   game,
   mySeat,
   lobbySeats,
+  isOnline,
   onNext,
   onNewGame,
   gameOver,
@@ -859,10 +861,12 @@ function WinBanner({
   game: GameState;
   mySeat: Seat;
   lobbySeats?: (LobbySeat | null)[];
+  isOnline?: boolean;
   onNext: () => void;
   onNewGame: () => void;
   gameOver: boolean;
 }) {
+  const newGameLabel = isOnline ? "Leave game" : "New game";
   const settlement = settleScore(game);
   const finalStandings = gameOver && (
     <div className="win-score">
@@ -905,7 +909,7 @@ function WinBanner({
               </button>
             )}
             <button type="button" className="btn-pixel btn-pixel--ghost" onClick={onNewGame}>
-              New game
+              {newGameLabel}
             </button>
           </div>
         </div>
@@ -950,7 +954,7 @@ function WinBanner({
             </button>
           )}
           <button type="button" className="btn-pixel btn-pixel--ghost" onClick={onNewGame}>
-            New game
+            {newGameLabel}
           </button>
         </div>
       </div>
@@ -974,6 +978,20 @@ const MIN_FAN_MAX = 5;
 const MIN_FAN_DEFAULT = 3;
 const GAME_LENGTH_DEFAULT_INDEX = gameLengthIndex(4);
 
+function SliderTicks({ count, defaultIndex }: { count: number; defaultIndex: number }) {
+  return (
+    <div className="setup-slider-ticks">
+      {Array.from({ length: count }, (_, i) => (
+        <span
+          key={i}
+          className={`setup-slider-tick${i === defaultIndex ? " setup-slider-tick--default" : ""}`}
+          style={{ left: `${(i / (count - 1)) * 100}%` }}
+        />
+      ))}
+    </div>
+  );
+}
+
 const SETTING_INFO: Record<string, PatternInfo> = {
   minFan: {
     tiles: [],
@@ -983,7 +1001,7 @@ const SETTING_INFO: Record<string, PatternInfo> = {
   flowers: {
     tiles: [SEASON_TILE_IDS[0]!, FLOWER_TILE_IDS[0]!],
     description:
-      "Includes the 8 flower/season tiles (春夏秋冬 梅蘭菊竹) in the wall. A flower matching your own seat wind scores 2 fan; any other flower scores 1.",
+      "Includes the 8 flower/season tiles (春夏秋冬 梅蘭菊竹) in the wall. Only one matching your own seat wind scores fan (1 each) — a non-matching one scores nothing on its own, though all 4 seasons or all 4 flowers together is a separate +2 fan bonus.",
   },
   noFlowersBonus: {
     tiles: [],
@@ -1000,14 +1018,33 @@ const SETTING_INFO: Record<string, PatternInfo> = {
     description:
       "House rule (連莊): the dealer gains +1 fan per hand they've already retained the deal in a row. Off by default — Hong Kong old style has no one fixed value for this.",
   },
+  timeBank: {
+    tiles: [],
+    description:
+      "Each seat's standing decision time, like a chess clock — not a flat per-turn limit. A slow decision genuinely spends down the bank; acting faster leaves more for later turns.",
+  },
+  timeBankIncrement: {
+    tiles: [],
+    description:
+      "Time added back to a seat's bank after every one of their decisions, whether they acted in time or not — keeps a seat that's briefly away from staying stuck at an empty bank forever.",
+  },
 };
+
+const TIME_BANK_MIN = 5;
+const TIME_BANK_MAX = 60;
+const TIME_BANK_STEP = 5;
+const TIME_BANK_DEFAULT = 20;
+const TIME_BANK_INCREMENT_MAX = 10;
+const TIME_BANK_INCREMENT_DEFAULT = 2;
 
 function MatchConfigFields({
   config,
   setConfig,
+  isOnline,
 }: {
   config: MatchConfig;
   setConfig: (config: MatchConfig) => void;
+  isOnline?: boolean;
 }) {
   const [hovered, setHovered] = useState<string | null>(null);
   const tip = (key: string) =>
@@ -1032,7 +1069,7 @@ function MatchConfigFields({
               value={config.minFan}
               onChange={(e) => setConfig({ ...config, minFan: Number(e.target.value) })}
             />
-            <span className="setup-slider-tick" style={{ left: `${(MIN_FAN_DEFAULT / MIN_FAN_MAX) * 100}%` }} />
+            <SliderTicks count={MIN_FAN_MAX + 1} defaultIndex={MIN_FAN_DEFAULT} />
           </span>
           <span className="setup-slider-value">{config.minFan}</span>
         </span>
@@ -1090,10 +1127,7 @@ function MatchConfigFields({
                 setConfig({ ...config, gameLengthRounds: GAME_LENGTH_OPTIONS[Number(e.target.value)]!.value })
               }
             />
-            <span
-              className="setup-slider-tick"
-              style={{ left: `${(GAME_LENGTH_DEFAULT_INDEX / (GAME_LENGTH_OPTIONS.length - 1)) * 100}%` }}
-            />
+            <SliderTicks count={GAME_LENGTH_OPTIONS.length} defaultIndex={GAME_LENGTH_DEFAULT_INDEX} />
           </span>
           <span className="setup-slider-value">
             {GAME_LENGTH_OPTIONS[gameLengthIndex(config.gameLengthRounds)]!.label}
@@ -1114,6 +1148,59 @@ function MatchConfigFields({
         <span>Consecutive dealer bonus (連莊)</span>
         {tip("consecutiveDealerBonus")}
       </label>
+      {isOnline && (
+        <>
+          <label
+            className="setup-field setup-field--slider"
+            onMouseEnter={() => setHovered("timeBank")}
+            onMouseLeave={() => setHovered(null)}
+          >
+            <span>Time bank</span>
+            <span className="setup-slider-row">
+              <span className="setup-slider-track">
+                <input
+                  type="range"
+                  className="setup-slider"
+                  min={TIME_BANK_MIN}
+                  max={TIME_BANK_MAX}
+                  step={TIME_BANK_STEP}
+                  value={config.timeBankSeconds}
+                  onChange={(e) => setConfig({ ...config, timeBankSeconds: Number(e.target.value) })}
+                />
+                <SliderTicks
+                  count={(TIME_BANK_MAX - TIME_BANK_MIN) / TIME_BANK_STEP + 1}
+                  defaultIndex={(TIME_BANK_DEFAULT - TIME_BANK_MIN) / TIME_BANK_STEP}
+                />
+              </span>
+              <span className="setup-slider-value">{config.timeBankSeconds}s</span>
+            </span>
+            {tip("timeBank")}
+          </label>
+          <label
+            className="setup-field setup-field--slider"
+            onMouseEnter={() => setHovered("timeBankIncrement")}
+            onMouseLeave={() => setHovered(null)}
+          >
+            <span>+ per turn</span>
+            <span className="setup-slider-row">
+              <span className="setup-slider-track">
+                <input
+                  type="range"
+                  className="setup-slider"
+                  min={0}
+                  max={TIME_BANK_INCREMENT_MAX}
+                  step={1}
+                  value={config.timeBankIncrementSeconds}
+                  onChange={(e) => setConfig({ ...config, timeBankIncrementSeconds: Number(e.target.value) })}
+                />
+                <SliderTicks count={TIME_BANK_INCREMENT_MAX + 1} defaultIndex={TIME_BANK_INCREMENT_DEFAULT} />
+              </span>
+              <span className="setup-slider-value">{config.timeBankIncrementSeconds}s</span>
+            </span>
+            {tip("timeBankIncrement")}
+          </label>
+        </>
+      )}
     </>
   );
 }
@@ -1332,7 +1419,7 @@ function App() {
           })}
         </div>
         <button type="button" className="btn-pixel" onClick={newGame}>
-          New game
+          {mode === "online" ? "Leave game" : "New game"}
         </button>
         <label className="corner-toggle">
           <input type="checkbox" checked={showTileLabels} onChange={(e) => setShowTileLabels(e.target.checked)} />
@@ -1558,6 +1645,7 @@ function App() {
         game={game}
         mySeat={mySeat}
         lobbySeats={onlineLobbySeats}
+        isOnline={mode === "online"}
         onNext={nextHand}
         onNewGame={newGame}
         gameOver={gameOver}

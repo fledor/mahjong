@@ -941,17 +941,31 @@
   min-width: 0;
   display: flex;
   align-items: center;
+  margin-bottom: 8px;
+}
+
+.setup-slider-ticks {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: 7px;
+  margin-top: 2px;
+  pointer-events: none;
 }
 
 .setup-slider-tick {
   position: absolute;
-  top: 50%;
-  left: 0;
-  transform: translate(-50%, -50%);
+  top: 0;
   width: 2px;
-  height: 10px;
+  height: 4px;
+  background: #6a4a2c;
+  transform: translateX(-50%);
+}
+
+.setup-slider-tick--default {
+  height: 7px;
   background: #dcb173;
-  pointer-events: none;
 }
 
 .setup-slider {

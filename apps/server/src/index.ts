@@ -110,6 +110,18 @@ function handleMessage(conn: Connection, message: ClientMessage): void {
       advanceToNextHand(conn.room);
       return;
     }
+
+    case "leaveRoom": {
+      if (!conn.room || conn.seat === null) return;
+      const room = conn.room;
+      const seat = conn.seat;
+      room.seats[seat] = null;
+      conn.room = null;
+      conn.seat = null;
+      broadcastLobby(room);
+      scheduleNext(room);
+      return;
+    }
   }
 }
 

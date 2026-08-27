@@ -16,6 +16,8 @@ const DEFAULT_CONFIG: MatchConfig = {
   noFlowersBonus: false,
   gameLengthRounds: 4,
   consecutiveDealerBonus: false,
+  timeBankSeconds: 20,
+  timeBankIncrementSeconds: 2,
 };
 
 interface StoredSession {
@@ -161,7 +163,10 @@ export function useMultiplayerGame() {
 
   const nextHand = useCallback(() => send({ type: "nextHand" }), [send]);
 
-  const newGame = resetToFreshMenu;
+  const newGame = useCallback(() => {
+    send({ type: "leaveRoom" });
+    resetToFreshMenu();
+  }, [send, resetToFreshMenu]);
 
   return {
     game,

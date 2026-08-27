@@ -15,7 +15,6 @@ import { Room, broadcast, isBotSeat } from "./rooms.js";
 
 const DRAW_DELAY_MS = 220;
 const BOT_DELAY_MS = 600;
-const HUMAN_DEADLINE_MS = 30_000;
 
 function actingSeat(game: GameState): Seat | null {
   switch (game.phase) {
@@ -51,9 +50,14 @@ export function broadcastState(room: Room): void {
 }
 
 function clearPendingDeadline(room: Room): void {
-  if (room.pendingDeadline) {
-    clearTimeout(room.pendingDeadline.timer);
-    room.pendingDeadline = null;
+  const deadline = room.pendingDeadline;
+  if (!deadline) return;
+  clearTimeout(deadline.timer);
+  room.pendingDeadline = null;
+  if (deadline.isHumanBank) {
+    const elapsedMs = Date.now() - deadline.armedAt;
+    const incrementMs = (room.config?.timeBankIncrementSeconds ?? 0) * 1000;
+    room.timeBankMs[deadline.seat] = Math.max(0, room.timeBankMs[deadline.seat]! - elapsedMs) + incrementMs;
   }
 }
 
@@ -63,13 +67,15 @@ export function scheduleNext(room: Room): void {
   if (!game) return;
   const seat = actingSeat(game);
   if (seat === null) return;
+  const armedAt = Date.now();
 
   if (game.phase === "draw") {
-    room.pendingDeadline = { seat, timer: setTimeout(() => runAutoTurn(room), DRAW_DELAY_MS) };
+    room.pendingDeadline = { seat, timer: setTimeout(() => runAutoTurn(room), DRAW_DELAY_MS), armedAt, isHumanBank: false };
   } else if (needsAutoAction(game, (s) => isBotSeat(room, s))) {
-    room.pendingDeadline = { seat, timer: setTimeout(() => runAutoTurn(room), BOT_DELAY_MS) };
+    room.pendingDeadline = { seat, timer: setTimeout(() => runAutoTurn(room), BOT_DELAY_MS), armedAt, isHumanBank: false };
   } else {
-    room.pendingDeadline = { seat, timer: setTimeout(() => runAutoTurn(room), HUMAN_DEADLINE_MS) };
+    const bankMs = Math.max(0, room.timeBankMs[seat] ?? 0);
+    room.pendingDeadline = { seat, timer: setTimeout(() => runAutoTurn(room), bankMs), armedAt, isHumanBank: true };
   }
 }
 

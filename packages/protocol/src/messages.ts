@@ -12,7 +12,8 @@ export type ClientMessage =
   | { type: "reconnect"; code: string; seat: Seat; token: string }
   | { type: "startGame"; config: MatchConfig }
   | { type: "action"; action: Action }
-  | { type: "nextHand" };
+  | { type: "nextHand" }
+  | { type: "leaveRoom" };
 
 export type ServerMessage =
   | { type: "roomCreated"; code: string; seat: Seat; token: string }

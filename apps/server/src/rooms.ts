@@ -14,7 +14,8 @@ export interface Room {
   seats: (RoomSeat | null)[];
   game: GameState | null;
   config: MatchConfig | null;
-  pendingDeadline: { seat: Seat; timer: NodeJS.Timeout } | null;
+  pendingDeadline: { seat: Seat; timer: NodeJS.Timeout; armedAt: number; isHumanBank: boolean } | null;
+  timeBankMs: number[];
 }
 
 const rooms = new Map<string, Room>();
@@ -41,7 +42,14 @@ export function createRoom(hostName: string, hostWs: WebSocket): Room {
   const code = generateRoomCode();
   const seats: (RoomSeat | null)[] = [null, null, null, null];
   seats[0] = { name: hostName, token: generateToken(), ws: hostWs };
-  const room: Room = { code, seats, game: null, config: null, pendingDeadline: null };
+  const room: Room = {
+    code,
+    seats,
+    game: null,
+    config: null,
+    pendingDeadline: null,
+    timeBankMs: [0, 0, 0, 0],
+  };
   rooms.set(code, room);
   return room;
 }
@@ -55,6 +63,7 @@ export function joinRoom(room: Room, name: string, ws: WebSocket): { seat: Seat;
   if (seat === undefined) return null;
   const token = generateToken();
   room.seats[seat] = { name, token, ws };
+  if (room.config) room.timeBankMs[seat] = room.config.timeBankSeconds * 1000;
   return { seat, token };
 }
 
@@ -70,6 +79,7 @@ export function startRoomGame(room: Room, config: MatchConfig): void {
     noFlowersBonus: config.noFlowersBonus,
     consecutiveDealerBonus: config.consecutiveDealerBonus,
   });
+  room.timeBankMs = SEATS.map(() => config.timeBankSeconds * 1000);
 }
 
 export function isBotSeat(room: Room, seat: Seat): boolean {
