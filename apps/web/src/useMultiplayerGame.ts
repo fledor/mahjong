@@ -115,11 +115,16 @@ export function useMultiplayerGame() {
 
   const connect = useCallback(
     (onOpen: (send: (m: ClientMessage) => void) => void) => {
+      wsRef.current?.close();
       const ws = new WebSocket(SERVER_URL);
       const send = (m: ClientMessage) => ws.send(JSON.stringify(m));
       ws.onopen = () => onOpen(send);
-      ws.onmessage = (event) => handleMessage(JSON.parse(event.data as string) as ServerMessage);
+      ws.onmessage = (event) => {
+        if (wsRef.current !== ws) return;
+        handleMessage(JSON.parse(event.data as string) as ServerMessage);
+      };
       ws.onerror = () => {
+        if (wsRef.current !== ws) return;
         if (reconnectingRef.current) {
           reconnectingRef.current = false;
           resetToFreshMenu();

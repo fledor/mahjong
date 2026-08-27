@@ -66,7 +66,7 @@ const WIND_PINYIN: Record<WindName, string> = { dong: "DONG", nan: "NAN", xi: "X
 const WIND_ENGLISH: Record<WindName, string> = { dong: "EAST", nan: "SOUTH", xi: "WEST", bei: "NORTH" };
 
 function seatDisplayName(seat: Seat, mySeat: Seat, lobbySeats?: (LobbySeat | null)[]): string {
-  if (seat === mySeat) return "YOU";
+  if (seat === mySeat) return lobbySeats?.[seat]?.name?.toUpperCase() ?? "YOU";
   const real = lobbySeats?.[seat]?.name;
   if (real) return real.toUpperCase();
   return `BOT ${(seat - mySeat + 4) % 4}`;
@@ -724,15 +724,15 @@ function OnlineLobby({
             <div className="brand-sub">{initialJoinCode ? `JOINING ROOM ${initialJoinCode}` : "PLAY ONLINE"}</div>
           </div>
           <div className={`setup-card${initialJoinCode ? "" : " setup-card--wide"}`}>
-            <label className="setup-field">
-              <span>Your name</span>
+            <div className="setup-name-section">
+              <div className="rules-title">Your name</div>
               <input
                 className="setup-select"
                 value={name}
                 maxLength={16}
                 onChange={(e) => setName(e.target.value)}
               />
-            </label>
+            </div>
             {initialJoinCode ? (
               <>
                 <label className="setup-field">
@@ -818,12 +818,12 @@ function OnlineLobby({
           <div className="brand-rule" />
           <RoomCodeDisplay roomCode={roomCode} autoCopy={isHost} />
         </div>
-        <div className="setup-card">
+        <div className="setup-card setup-card--settings">
           <ul className="rules-list">
             {lobbySeats.map((seat, i) => (
               <li className="rules-row" key={i}>
                 <span className="rules-name">
-                  {i === mySeat ? "YOU" : (seat?.name ?? "— empty (bot) —")}
+                  {i === mySeat ? (seat?.name ?? "YOU") : (seat?.name ?? "— empty (bot) —")}
                 </span>
                 <span className="rules-fan">{seat && !seat.connected ? "disconnected" : ""}</span>
               </li>
@@ -978,16 +978,26 @@ const MIN_FAN_MAX = 5;
 const MIN_FAN_DEFAULT = 3;
 const GAME_LENGTH_DEFAULT_INDEX = gameLengthIndex(4);
 
+const SLIDER_THUMB_WIDTH = 14;
+
+const SLIDER_VALUE_WIDTH_NARROW = "34px";
+const SLIDER_VALUE_WIDTH_WIDE = "195px";
+
 function SliderTicks({ count, defaultIndex }: { count: number; defaultIndex: number }) {
   return (
     <div className="setup-slider-ticks">
-      {Array.from({ length: count }, (_, i) => (
-        <span
-          key={i}
-          className={`setup-slider-tick${i === defaultIndex ? " setup-slider-tick--default" : ""}`}
-          style={{ left: `${(i / (count - 1)) * 100}%` }}
-        />
-      ))}
+      {Array.from({ length: count }, (_, i) => {
+        const fraction = i / (count - 1);
+        return (
+          <span
+            key={i}
+            className={`setup-slider-tick${i === defaultIndex ? " setup-slider-tick--default" : ""}`}
+            style={{
+              left: `calc((100% - ${SLIDER_THUMB_WIDTH}px) * ${fraction} + ${SLIDER_THUMB_WIDTH / 2}px)`,
+            }}
+          />
+        );
+      })}
     </div>
   );
 }
@@ -1037,6 +1047,23 @@ const TIME_BANK_DEFAULT = 20;
 const TIME_BANK_INCREMENT_MAX = 10;
 const TIME_BANK_INCREMENT_DEFAULT = 2;
 
+function summarizeConfig(config: MatchConfig, isOnline?: boolean): string {
+  const parts: string[] = [];
+  if (config.minFan !== MIN_FAN_DEFAULT) parts.push(`min fan ${config.minFan}`);
+  if (!config.useFlowers) parts.push("no flowers");
+  if (config.useFlowers && config.noFlowersBonus) parts.push("no-flowers bonus");
+  const lengthIndex = gameLengthIndex(config.gameLengthRounds);
+  if (lengthIndex !== GAME_LENGTH_DEFAULT_INDEX) parts.push(GAME_LENGTH_OPTIONS[lengthIndex]!.label.toLowerCase());
+  if (config.consecutiveDealerBonus) parts.push("連莊 bonus");
+  if (isOnline) {
+    if (config.timeBankSeconds !== TIME_BANK_DEFAULT) parts.push(`${config.timeBankSeconds}s bank`);
+    if (config.timeBankIncrementSeconds !== TIME_BANK_INCREMENT_DEFAULT) {
+      parts.push(`+${config.timeBankIncrementSeconds}s/turn`);
+    }
+  }
+  return parts.length > 0 ? parts.join(" · ") : "default settings";
+}
+
 function MatchConfigFields({
   config,
   setConfig,
@@ -1046,162 +1073,190 @@ function MatchConfigFields({
   setConfig: (config: MatchConfig) => void;
   isOnline?: boolean;
 }) {
+  const [expanded, setExpanded] = useState(false);
   const [hovered, setHovered] = useState<string | null>(null);
   const tip = (key: string) =>
     hovered === key && SETTING_INFO[key] ? <PatternTooltip {...SETTING_INFO[key]} placement="below" /> : null;
 
+  if (!expanded) {
+    return (
+      <div className="setup-config-summary">
+        <span className="setup-config-summary-text">{summarizeConfig(config, isOnline)}</span>
+        <button type="button" className="btn-pixel btn-pixel--ghost btn-pixel--sm" onClick={() => setExpanded(true)}>
+          Edit settings
+        </button>
+      </div>
+    );
+  }
+
   return (
-    <>
-      <label
-        className="setup-field setup-field--slider"
-        onMouseEnter={() => setHovered("minFan")}
-        onMouseLeave={() => setHovered(null)}
-      >
-        <span>Minimum fan</span>
-        <span className="setup-slider-row">
-          <span className="setup-slider-track">
-            <input
-              type="range"
-              className="setup-slider"
-              min={0}
-              max={MIN_FAN_MAX}
-              step={1}
-              value={config.minFan}
-              onChange={(e) => setConfig({ ...config, minFan: Number(e.target.value) })}
-            />
-            <SliderTicks count={MIN_FAN_MAX + 1} defaultIndex={MIN_FAN_DEFAULT} />
-          </span>
-          <span className="setup-slider-value">{config.minFan}</span>
-        </span>
-        {tip("minFan")}
-      </label>
-      <label
-        className="setup-field setup-field--check"
-        onMouseEnter={() => setHovered("flowers")}
-        onMouseLeave={() => setHovered(null)}
-      >
-        <input
-          type="checkbox"
-          checked={config.useFlowers}
-          onChange={(e) =>
-            setConfig({
-              ...config,
-              useFlowers: e.target.checked,
-              noFlowersBonus: e.target.checked ? config.noFlowersBonus : false,
-            })
-          }
-        />
-        <span>Flowers</span>
-        {tip("flowers")}
-      </label>
-      <label
-        className="setup-field setup-field--check"
-        onMouseEnter={() => setHovered("noFlowersBonus")}
-        onMouseLeave={() => setHovered(null)}
-      >
-        <input
-          type="checkbox"
-          checked={config.noFlowersBonus}
-          disabled={!config.useFlowers}
-          onChange={(e) => setConfig({ ...config, noFlowersBonus: e.target.checked })}
-        />
-        <span>No-flowers bonus</span>
-        {tip("noFlowersBonus")}
-      </label>
-      <label
-        className="setup-field setup-field--slider"
-        onMouseEnter={() => setHovered("gameLength")}
-        onMouseLeave={() => setHovered(null)}
-      >
-        <span>Game length</span>
-        <span className="setup-slider-row">
-          <span className="setup-slider-track">
-            <input
-              type="range"
-              className="setup-slider"
-              min={0}
-              max={GAME_LENGTH_OPTIONS.length - 1}
-              step={1}
-              value={gameLengthIndex(config.gameLengthRounds)}
-              onChange={(e) =>
-                setConfig({ ...config, gameLengthRounds: GAME_LENGTH_OPTIONS[Number(e.target.value)]!.value })
-              }
-            />
-            <SliderTicks count={GAME_LENGTH_OPTIONS.length} defaultIndex={GAME_LENGTH_DEFAULT_INDEX} />
-          </span>
-          <span className="setup-slider-value">
-            {GAME_LENGTH_OPTIONS[gameLengthIndex(config.gameLengthRounds)]!.label}
-          </span>
-        </span>
-        {tip("gameLength")}
-      </label>
-      <label
-        className="setup-field setup-field--check"
-        onMouseEnter={() => setHovered("consecutiveDealerBonus")}
-        onMouseLeave={() => setHovered(null)}
-      >
-        <input
-          type="checkbox"
-          checked={config.consecutiveDealerBonus}
-          onChange={(e) => setConfig({ ...config, consecutiveDealerBonus: e.target.checked })}
-        />
-        <span>Consecutive dealer bonus (連莊)</span>
-        {tip("consecutiveDealerBonus")}
-      </label>
-      {isOnline && (
-        <>
+    <div className="setup-config-expanded">
+      <div className="setup-config-columns">
+        <div className="setup-config-col">
           <label
             className="setup-field setup-field--slider"
-            onMouseEnter={() => setHovered("timeBank")}
+            onMouseEnter={() => setHovered("minFan")}
             onMouseLeave={() => setHovered(null)}
           >
-            <span>Time bank</span>
-            <span className="setup-slider-row">
-              <span className="setup-slider-track">
-                <input
-                  type="range"
-                  className="setup-slider"
-                  min={TIME_BANK_MIN}
-                  max={TIME_BANK_MAX}
-                  step={TIME_BANK_STEP}
-                  value={config.timeBankSeconds}
-                  onChange={(e) => setConfig({ ...config, timeBankSeconds: Number(e.target.value) })}
-                />
-                <SliderTicks
-                  count={(TIME_BANK_MAX - TIME_BANK_MIN) / TIME_BANK_STEP + 1}
-                  defaultIndex={(TIME_BANK_DEFAULT - TIME_BANK_MIN) / TIME_BANK_STEP}
-                />
-              </span>
-              <span className="setup-slider-value">{config.timeBankSeconds}s</span>
-            </span>
-            {tip("timeBank")}
-          </label>
-          <label
-            className="setup-field setup-field--slider"
-            onMouseEnter={() => setHovered("timeBankIncrement")}
-            onMouseLeave={() => setHovered(null)}
-          >
-            <span>+ per turn</span>
+            <span>Minimum fan</span>
             <span className="setup-slider-row">
               <span className="setup-slider-track">
                 <input
                   type="range"
                   className="setup-slider"
                   min={0}
-                  max={TIME_BANK_INCREMENT_MAX}
+                  max={MIN_FAN_MAX}
                   step={1}
-                  value={config.timeBankIncrementSeconds}
-                  onChange={(e) => setConfig({ ...config, timeBankIncrementSeconds: Number(e.target.value) })}
+                  value={config.minFan}
+                  onChange={(e) => setConfig({ ...config, minFan: Number(e.target.value) })}
                 />
-                <SliderTicks count={TIME_BANK_INCREMENT_MAX + 1} defaultIndex={TIME_BANK_INCREMENT_DEFAULT} />
+                <SliderTicks count={MIN_FAN_MAX + 1} defaultIndex={MIN_FAN_DEFAULT} />
               </span>
-              <span className="setup-slider-value">{config.timeBankIncrementSeconds}s</span>
+              <span className="setup-slider-value" style={{ minWidth: SLIDER_VALUE_WIDTH_NARROW }}>
+                {config.minFan}
+              </span>
             </span>
-            {tip("timeBankIncrement")}
+            {tip("minFan")}
           </label>
-        </>
-      )}
-    </>
+          <label
+            className="setup-field setup-field--slider"
+            onMouseEnter={() => setHovered("gameLength")}
+            onMouseLeave={() => setHovered(null)}
+          >
+            <span>Game length</span>
+            <span className="setup-slider-row">
+              <span className="setup-slider-track">
+                <input
+                  type="range"
+                  className="setup-slider"
+                  min={0}
+                  max={GAME_LENGTH_OPTIONS.length - 1}
+                  step={1}
+                  value={gameLengthIndex(config.gameLengthRounds)}
+                  onChange={(e) =>
+                    setConfig({ ...config, gameLengthRounds: GAME_LENGTH_OPTIONS[Number(e.target.value)]!.value })
+                  }
+                />
+                <SliderTicks count={GAME_LENGTH_OPTIONS.length} defaultIndex={GAME_LENGTH_DEFAULT_INDEX} />
+              </span>
+              <span className="setup-slider-value" style={{ minWidth: SLIDER_VALUE_WIDTH_WIDE }}>
+                {GAME_LENGTH_OPTIONS[gameLengthIndex(config.gameLengthRounds)]!.label}
+              </span>
+            </span>
+            {tip("gameLength")}
+          </label>
+          {isOnline && (
+            <>
+              <label
+                className="setup-field setup-field--slider"
+                onMouseEnter={() => setHovered("timeBank")}
+                onMouseLeave={() => setHovered(null)}
+              >
+                <span>Time bank</span>
+                <span className="setup-slider-row">
+                  <span className="setup-slider-track">
+                    <input
+                      type="range"
+                      className="setup-slider"
+                      min={TIME_BANK_MIN}
+                      max={TIME_BANK_MAX}
+                      step={TIME_BANK_STEP}
+                      value={config.timeBankSeconds}
+                      onChange={(e) => setConfig({ ...config, timeBankSeconds: Number(e.target.value) })}
+                    />
+                    <SliderTicks
+                      count={(TIME_BANK_MAX - TIME_BANK_MIN) / TIME_BANK_STEP + 1}
+                      defaultIndex={(TIME_BANK_DEFAULT - TIME_BANK_MIN) / TIME_BANK_STEP}
+                    />
+                  </span>
+                  <span className="setup-slider-value" style={{ minWidth: SLIDER_VALUE_WIDTH_NARROW }}>
+                    {config.timeBankSeconds}s
+                  </span>
+                </span>
+                {tip("timeBank")}
+              </label>
+              <label
+                className="setup-field setup-field--slider"
+                onMouseEnter={() => setHovered("timeBankIncrement")}
+                onMouseLeave={() => setHovered(null)}
+              >
+                <span>+ per turn</span>
+                <span className="setup-slider-row">
+                  <span className="setup-slider-track">
+                    <input
+                      type="range"
+                      className="setup-slider"
+                      min={0}
+                      max={TIME_BANK_INCREMENT_MAX}
+                      step={1}
+                      value={config.timeBankIncrementSeconds}
+                      onChange={(e) => setConfig({ ...config, timeBankIncrementSeconds: Number(e.target.value) })}
+                    />
+                    <SliderTicks count={TIME_BANK_INCREMENT_MAX + 1} defaultIndex={TIME_BANK_INCREMENT_DEFAULT} />
+                  </span>
+                  <span className="setup-slider-value" style={{ minWidth: SLIDER_VALUE_WIDTH_NARROW }}>
+                    {config.timeBankIncrementSeconds}s
+                  </span>
+                </span>
+                {tip("timeBankIncrement")}
+              </label>
+            </>
+          )}
+        </div>
+        <div className="setup-column-divider" />
+        <div className="setup-config-col">
+          <label
+            className="setup-field setup-field--check"
+            onMouseEnter={() => setHovered("flowers")}
+            onMouseLeave={() => setHovered(null)}
+          >
+            <input
+              type="checkbox"
+              checked={config.useFlowers}
+              onChange={(e) =>
+                setConfig({
+                  ...config,
+                  useFlowers: e.target.checked,
+                  noFlowersBonus: e.target.checked ? config.noFlowersBonus : false,
+                })
+              }
+            />
+            <span>Flowers</span>
+            {tip("flowers")}
+          </label>
+          <label
+            className="setup-field setup-field--check"
+            onMouseEnter={() => setHovered("noFlowersBonus")}
+            onMouseLeave={() => setHovered(null)}
+          >
+            <input
+              type="checkbox"
+              checked={config.noFlowersBonus}
+              disabled={!config.useFlowers}
+              onChange={(e) => setConfig({ ...config, noFlowersBonus: e.target.checked })}
+            />
+            <span>No-flowers bonus</span>
+            {tip("noFlowersBonus")}
+          </label>
+          <label
+            className="setup-field setup-field--check"
+            onMouseEnter={() => setHovered("consecutiveDealerBonus")}
+            onMouseLeave={() => setHovered(null)}
+          >
+            <input
+              type="checkbox"
+              checked={config.consecutiveDealerBonus}
+              onChange={(e) => setConfig({ ...config, consecutiveDealerBonus: e.target.checked })}
+            />
+            <span>Consecutive dealer bonus (連莊)</span>
+            {tip("consecutiveDealerBonus")}
+          </label>
+        </div>
+      </div>
+      <button type="button" className="btn-pixel btn-pixel--ghost btn-pixel--sm" onClick={() => setExpanded(false)}>
+        Done
+      </button>
+    </div>
   );
 }
 
@@ -1310,10 +1365,13 @@ function App() {
               VS 3 BOTS
             </div>
           </div>
-          <div className="setup-card">
+          <div className="setup-card setup-card--settings">
             <MatchConfigFields config={config} setConfig={setConfig} />
             <button type="button" className="btn-pixel" onClick={startGame}>
               Start game
+            </button>
+            <button type="button" className="btn-pixel btn-pixel--ghost" onClick={() => setMode(null)}>
+              Back
             </button>
           </div>
         </div>
@@ -1593,7 +1651,7 @@ function App() {
           <div className="hand-label-float">
             <span className="hand-label-id">
               <span className={`hand-label-name${mySeat === game.dealer ? " hand-label-name--dealer" : ""}`}>
-                YOU
+                {seatDisplayName(mySeat, mySeat, onlineLobbySeats)}
               </span>
               <WindBadge seat={mySeat} dealer={game.dealer} />
             </span>

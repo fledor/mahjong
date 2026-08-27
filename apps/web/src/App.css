@@ -870,6 +870,56 @@
   min-width: min(480px, 92vw);
 }
 
+.setup-card--settings {
+  min-width: min(460px, 92vw);
+}
+
+.setup-name-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid rgba(233, 197, 134, 0.16);
+}
+
+.setup-name-section .setup-select {
+  width: 100%;
+}
+
+.setup-config-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+}
+
+.setup-config-summary-text {
+  font-size: 0.85rem;
+  color: #c9b088;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.setup-config-expanded {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.setup-config-columns {
+  display: flex;
+  align-items: stretch;
+  gap: 1.6rem;
+}
+
+.setup-config-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
 .setup-columns {
   display: flex;
   align-items: stretch;
