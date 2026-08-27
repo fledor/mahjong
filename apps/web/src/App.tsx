@@ -710,6 +710,151 @@ function RoomCodeDisplay({ roomCode, autoCopy }: { roomCode: string; autoCopy: b
   );
 }
 
+const AMBIENT_TILE_W = 30;
+const AMBIENT_TILE_H = 42;
+const AMBIENT_COVER_MARGIN = 3;
+const AMBIENT_COVER_MARGIN_BOTTOM = 16;
+const AMBIENT_COVER_W = AMBIENT_TILE_W + AMBIENT_COVER_MARGIN * 2;
+const AMBIENT_COVER_H = AMBIENT_TILE_H + AMBIENT_COVER_MARGIN + AMBIENT_COVER_MARGIN_BOTTOM;
+const AMBIENT_GRID_COLS = Math.round(AMBIENT_COVER_W / 3);
+const AMBIENT_GRID_ROWS = Math.round(AMBIENT_COVER_H / 3);
+const AMBIENT_CELL_W = AMBIENT_COVER_W / AMBIENT_GRID_COLS;
+const AMBIENT_CELL_H = AMBIENT_COVER_H / AMBIENT_GRID_ROWS;
+const AMBIENT_CELLS = Array.from({ length: AMBIENT_GRID_COLS * AMBIENT_GRID_ROWS }, (_, i) => ({
+  x: (i % AMBIENT_GRID_COLS) * AMBIENT_CELL_W,
+  y: Math.floor(i / AMBIENT_GRID_COLS) * AMBIENT_CELL_H,
+}));
+const AMBIENT_CELL_TRANSITION_MS = 500;
+const AMBIENT_ASSEMBLE_RANGE: [number, number] = [1200, 2600];
+const AMBIENT_HOLD_RANGE: [number, number] = [3500, 9000];
+const AMBIENT_DISASSEMBLE_RANGE: [number, number] = [1200, 2600];
+const AMBIENT_GAP_RANGE: [number, number] = [800, 6000];
+
+function randomAmbientTile(): TileId {
+  return Math.floor(Math.random() * 42);
+}
+
+function randomCellDelays(maxMs: number): number[] {
+  return AMBIENT_CELLS.map(() => Math.random() * maxMs);
+}
+
+function randomPhaseMs([min, max]: [number, number]): number {
+  return min + Math.random() * (max - min);
+}
+
+interface AmbientSlot {
+  leftMin: number;
+  leftMax: number;
+  topMin: number;
+  topMax: number;
+}
+
+const AMBIENT_SLOTS: AmbientSlot[] = [
+  { leftMin: 3, leftMax: 20, topMin: 8, topMax: 34 },
+  { leftMin: 80, leftMax: 95, topMin: 8, topMax: 34 },
+  { leftMin: 2, leftMax: 16, topMin: 58, topMax: 88 },
+  { leftMin: 84, leftMax: 96, topMin: 58, topMax: 88 },
+];
+
+function randomPosInSlot(slot: AmbientSlot): { left: number; top: number } {
+  return {
+    left: slot.leftMin + Math.random() * (slot.leftMax - slot.leftMin),
+    top: slot.topMin + Math.random() * (slot.topMax - slot.topMin),
+  };
+}
+
+function AmbientTile({ slot }: { slot: AmbientSlot }) {
+  const [phase, setPhase] = useState<"in" | "hold" | "out" | "gap">("gap");
+  const [tile, setTile] = useState<TileId>(randomAmbientTile);
+  const [pos, setPos] = useState(() => randomPosInSlot(slot));
+  const [delays, setDelays] = useState(() => randomCellDelays(AMBIENT_ASSEMBLE_RANGE[1]));
+
+  useEffect(() => {
+    let cancelled = false;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const after = (ms: number, fn: () => void) => {
+      timers.push(
+        setTimeout(() => {
+          if (!cancelled) fn();
+        }, ms),
+      );
+    };
+
+    function startCycle() {
+      setTile(randomAmbientTile());
+      setPos(randomPosInSlot(slot));
+      const assembleMs = randomPhaseMs(AMBIENT_ASSEMBLE_RANGE);
+      setDelays(randomCellDelays(assembleMs));
+      setPhase("in");
+
+      const holdAt = assembleMs + AMBIENT_CELL_TRANSITION_MS;
+      after(holdAt, () => setPhase("hold"));
+
+      const outAt = holdAt + randomPhaseMs(AMBIENT_HOLD_RANGE);
+      const disassembleMs = randomPhaseMs(AMBIENT_DISASSEMBLE_RANGE);
+      after(outAt, () => {
+        setDelays(randomCellDelays(disassembleMs));
+        setPhase("out");
+      });
+
+      const gapAt = outAt + disassembleMs + AMBIENT_CELL_TRANSITION_MS;
+      after(gapAt, () => setPhase("gap"));
+
+      after(gapAt + randomPhaseMs(AMBIENT_GAP_RANGE), startCycle);
+    }
+    after(randomPhaseMs(AMBIENT_GAP_RANGE), startCycle);
+
+    return () => {
+      cancelled = true;
+      timers.forEach(clearTimeout);
+    };
+  }, [slot]);
+
+  const revealed = phase === "in" || phase === "hold";
+
+  return (
+    <div className="ambient-tile" style={{ left: `${pos.left}%`, top: `${pos.top}%` }}>
+      <div className="ambient-tile-face">
+        <Tile face={tileFace(tile)} w={AMBIENT_TILE_W} h={AMBIENT_TILE_H} />
+      </div>
+      <div
+        className="ambient-tile-grid"
+        style={{
+          left: -AMBIENT_COVER_MARGIN,
+          top: -AMBIENT_COVER_MARGIN,
+          width: AMBIENT_COVER_W,
+          height: AMBIENT_COVER_H,
+        }}
+      >
+        {AMBIENT_CELLS.map((cell, i) => (
+          <div
+            key={i}
+            className="ambient-tile-cell"
+            style={{
+              left: cell.x,
+              top: cell.y,
+              width: AMBIENT_CELL_W,
+              height: AMBIENT_CELL_H,
+              opacity: revealed ? 0 : 1,
+              transitionDelay: `${delays[i]}ms`,
+            }}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function AmbientTileLayer() {
+  return (
+    <div className="ambient-layer">
+      {AMBIENT_SLOTS.map((slot, i) => (
+        <AmbientTile key={i} slot={slot} />
+      ))}
+    </div>
+  );
+}
+
 const LAST_NAME_KEY = "mahjong-last-name";
 
 function OnlineLobby({
@@ -740,16 +885,7 @@ function OnlineLobby({
 
   if (roomCode === null) {
     return (
-      <div className="app-shell">
-        <div className="crt-overlay" />
-        <div className="vignette-overlay" />
-        <div className="setup-shell">
-          <div className="brand-box">
-            <div className="brand-title">MAHJONG</div>
-            <div className="brand-rule" />
-            <div className="brand-sub">{initialJoinCode ? `JOINING ROOM ${initialJoinCode}` : "PLAY ONLINE"}</div>
-          </div>
-          <div className={`setup-card${initialJoinCode ? "" : " setup-card--wide"}`}>
+      <div className={`setup-card${initialJoinCode ? "" : " setup-card--wide"}`}>
             <div className="setup-name-section">
               <div className="rules-title">Your name</div>
               <input
@@ -816,54 +952,41 @@ function OnlineLobby({
                 </div>
               </div>
             )}
-            {error && <p className="setup-error">{error}</p>}
-            <button type="button" className="btn-pixel btn-pixel--ghost" onClick={onBack}>
-              Back
-            </button>
-          </div>
-        </div>
+        {error && <p className="setup-error">{error}</p>}
+        <button type="button" className="btn-pixel btn-pixel--ghost" onClick={onBack}>
+          Back
+        </button>
       </div>
     );
   }
 
   const isHost = mySeat === 0;
   return (
-    <div className="app-shell">
-      <div className="crt-overlay" />
-      <div className="vignette-overlay" />
-      <div className="setup-shell">
-        <div className="brand-box">
-          <div className="brand-title">MAHJONG</div>
-          <div className="brand-rule" />
-          <RoomCodeDisplay roomCode={roomCode} autoCopy={isHost} />
-        </div>
-        <div className="setup-card setup-card--settings">
-          <ul className="rules-list">
-            {lobbySeats.map((seat, i) => (
-              <li className="rules-row" key={i}>
-                <span className="rules-name">
-                  {i === mySeat ? (seat?.name ?? "YOU") : (seat?.name ?? "— empty (bot) —")}
-                </span>
-                <span className="rules-fan">{seat && !seat.connected ? "disconnected" : ""}</span>
-              </li>
-            ))}
-          </ul>
-          {isHost ? (
-            <>
-              <MatchConfigFields config={config} setConfig={setConfig} isOnline />
-              <button type="button" className="btn-pixel" onClick={online.startGame}>
-                Start game
-              </button>
-            </>
-          ) : (
-            <p>Waiting for the host to start the game…</p>
-          )}
-          {error && <p className="setup-error">{error}</p>}
-          <button type="button" className="btn-pixel btn-pixel--ghost" onClick={online.newGame}>
-            Leave room
+    <div className="setup-card setup-card--settings">
+      <ul className="rules-list">
+        {lobbySeats.map((seat, i) => (
+          <li className="rules-row" key={i}>
+            <span className="rules-name">
+              {i === mySeat ? (seat?.name ?? "YOU") : (seat?.name ?? "— empty (bot) —")}
+            </span>
+            <span className="rules-fan">{seat && !seat.connected ? "disconnected" : ""}</span>
+          </li>
+        ))}
+      </ul>
+      {isHost ? (
+        <>
+          <MatchConfigFields config={config} setConfig={setConfig} isOnline />
+          <button type="button" className="btn-pixel" onClick={online.startGame}>
+            Start game
           </button>
-        </div>
-      </div>
+        </>
+      ) : (
+        <p>Waiting for the host to start the game…</p>
+      )}
+      {error && <p className="setup-error">{error}</p>}
+      <button type="button" className="btn-pixel btn-pixel--ghost" onClick={online.newGame}>
+        Leave room
+      </button>
     </div>
   );
 }
@@ -1355,64 +1478,55 @@ function App() {
   }, [flash]);
   const flashLive = flash !== null && game.players[flash.seat]!.discards.length > flash.index;
 
-  if (mode === null) {
-    return (
-      <div className="app-shell">
-        <div className="crt-overlay" />
-        <div className="vignette-overlay" />
-        <div className="setup-shell">
-          <div className="brand-box">
-            <div className="brand-title">MAHJONG</div>
-            <div className="brand-rule" />
-            <div className="brand-sub">HONG KONG</div>
-          </div>
-          <div className="setup-card">
-            <button type="button" className="btn-pixel" onClick={() => setMode("solo")}>
-              Play solo
-            </button>
-            <button type="button" className="btn-pixel btn-pixel--ghost" onClick={() => setMode("online")}>
-              Play online
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (mode === "online" && !started) {
-    return (
-      <OnlineLobby
-        online={online}
-        onBack={() => setMode(null)}
-        initialJoinCode={inviteRoomCode}
-      />
-    );
-  }
-
   if (!started) {
     return (
       <div className="app-shell">
         <div className="crt-overlay" />
         <div className="vignette-overlay" />
+        <AmbientTileLayer />
         <div className="setup-shell">
           <div className="brand-box">
             <div className="brand-title">MAHJONG</div>
             <div className="brand-rule" />
-            <div className="brand-sub">
-              HONG KONG
-              <br />
-              VS 3 BOTS
+            {mode === null && <div className="brand-sub">HONG KONG</div>}
+            {mode === "solo" && (
+              <div className="brand-sub">
+                HONG KONG
+                <br />
+                VS 3 BOTS
+              </div>
+            )}
+            {mode === "online" && online.roomCode === null && (
+              <div className="brand-sub">{inviteRoomCode ? `JOINING ROOM ${inviteRoomCode}` : "PLAY ONLINE"}</div>
+            )}
+            {mode === "online" && online.roomCode !== null && (
+              <RoomCodeDisplay roomCode={online.roomCode} autoCopy={online.mySeat === 0} />
+            )}
+          </div>
+          {mode === null && (
+            <div className="setup-card">
+              <button type="button" className="btn-pixel" onClick={() => setMode("solo")}>
+                Play solo
+              </button>
+              <button type="button" className="btn-pixel btn-pixel--ghost" onClick={() => setMode("online")}>
+                Play online
+              </button>
             </div>
-          </div>
-          <div className="setup-card setup-card--settings">
-            <MatchConfigFields config={config} setConfig={setConfig} />
-            <button type="button" className="btn-pixel" onClick={startGame}>
-              Start game
-            </button>
-            <button type="button" className="btn-pixel btn-pixel--ghost" onClick={() => setMode(null)}>
-              Back
-            </button>
-          </div>
+          )}
+          {mode === "online" && (
+            <OnlineLobby online={online} onBack={() => setMode(null)} initialJoinCode={inviteRoomCode} />
+          )}
+          {mode === "solo" && (
+            <div className="setup-card setup-card--settings">
+              <MatchConfigFields config={config} setConfig={setConfig} />
+              <button type="button" className="btn-pixel" onClick={startGame}>
+                Start game
+              </button>
+              <button type="button" className="btn-pixel btn-pixel--ghost" onClick={() => setMode(null)}>
+                Back
+              </button>
+            </div>
+          )}
         </div>
       </div>
     );

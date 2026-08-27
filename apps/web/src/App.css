@@ -46,6 +46,34 @@
     inset 0 0 70px 8px rgba(12, 7, 4, 0.4);
 }
 
+.ambient-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.ambient-tile {
+  position: absolute;
+}
+
+.ambient-tile-face {
+  filter: grayscale(0.9) brightness(0.6);
+  opacity: 0.55;
+}
+
+.ambient-tile-grid {
+  position: absolute;
+}
+
+.ambient-tile-cell {
+  position: absolute;
+  background: radial-gradient(120% 90% at 50% 38%, #3a2617 0%, #241810 45%, #150e09 100%);
+  background-attachment: fixed;
+  transition: opacity 500ms ease;
+}
+
 
 .corner {
   position: absolute;
@@ -874,7 +902,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
+  padding-top: 130px;
   gap: 18px;
 }
 
