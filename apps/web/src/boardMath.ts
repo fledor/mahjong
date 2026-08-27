@@ -5,7 +5,7 @@ export const ROTATION: Record<Side, 0 | 90 | 180 | 270> = { bottom: 0, top: 180,
 export const DISCARD_TILE_W = 30;
 export const DISCARD_TILE_H = 41;
 
-export const DISCARD_ROW_CAPACITY = [6, 7, 8];
+export const DISCARD_ROW_CAPACITY = [6, 8, 10];
 
 export const DISCARD_LOCAL_W =
   Math.max(...DISCARD_ROW_CAPACITY) * DISCARD_TILE_W + (Math.max(...DISCARD_ROW_CAPACITY) - 1) * 3;

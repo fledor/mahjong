@@ -47,7 +47,9 @@ function makeState(
     allowSelfDrawWin: false,
     lastDiscard: null,
     lastDraw: null,
-    pendingClaim: null,
+    openClaims: [],
+    provisionalClaim: null,
+    provisionalMeld: null,
     pendingGang: null,
     winner: null,
     winnerType: null,
@@ -87,12 +89,12 @@ describe("createGame", () => {
     }
   });
 
-  it("starts on the dealer (seat 0) in draw phase with the dead wall reserved", () => {
+  it("starts on the dealer (seat 0) in draw phase", () => {
     const game = createGame({ seed: 1234 });
     expect(game.current).toBe(0);
     expect(game.phase).toBe("draw");
     expect(game.wallIndex).toBeGreaterThanOrEqual(52);
-    expect(tilesRemaining(game)).toBe(144 - 14 - game.wallIndex);
+    expect(tilesRemaining(game)).toBe(144 - game.wallIndex);
   });
 
   it("is deterministic given a seed", () => {
@@ -105,7 +107,7 @@ describe("createGame", () => {
 describe("draw / discard cycle", () => {
   it("draw moves the current player to discard phase with 14 tiles", () => {
     const game = createGame({ seed: 1 });
-    const after = applyAction(game, { type: "draw" });
+    const after = applyAction(game, 0, { type: "draw" });
     expect(after.phase).toBe("discard");
     expect(after.allowSelfDrawWin).toBe(true);
     expect(after.lastDraw).not.toBeNull();
@@ -115,11 +117,11 @@ describe("draw / discard cycle", () => {
 
   it("discard advances to the next seat in draw phase", () => {
     const game = createGame({ seed: 1 });
-    const drawn = applyAction(game, { type: "draw" });
-    const tile = getLegalActions(drawn).find(
+    const drawn = applyAction(game, 0, { type: "draw" });
+    const tile = getLegalActions(drawn, 0).find(
       (a): a is Extract<Action, { type: "discard" }> => a.type === "discard",
     )!.tile;
-    const after = applyAction(drawn, { type: "discard", tile });
+    const after = applyAction(drawn, 0, { type: "discard", tile });
     expect(after.phase).toBe("draw");
     expect(after.current).toBe(1);
     expect(after.lastDiscard).toEqual({ seat: 0, tile });
@@ -129,9 +131,9 @@ describe("draw / discard cycle", () => {
   it("drawing an empty wall ends in a draw game", () => {
     const game = makeState([empty(), empty(), empty(), empty()], {
       phase: "draw",
-      wallIndex: 136,
+      wallIndex: 144,
     });
-    const after = applyAction(game, { type: "draw" });
+    const after = applyAction(game, 0, { type: "draw" });
     expect(after.phase).toBe("draw-game");
   });
 });
@@ -145,14 +147,14 @@ describe("peng", () => {
       current: 0,
     });
     const five = parseTile("5w");
-    const after = applyAction(state, { type: "discard", tile: five });
+    const after = applyAction(state, 0, { type: "discard", tile: five });
     expect(after.phase).toBe("claim");
-    expect(after.pendingClaim).toEqual({ seat: 1, type: "peng" });
+    expect(after.openClaims).toEqual([{ seat: 1, type: "peng" }]);
 
-    const claimAction = getLegalActions(after).find((a) => a.type === "claim")!;
+    const claimAction = getLegalActions(after, 1).find((a) => a.type === "claim")!;
     expect(claimAction).toEqual({ type: "claim", meld: [five, five, five] });
 
-    const claimed = applyAction(after, claimAction);
+    const claimed = applyAction(after, 1, claimAction);
     expect(claimed.current).toBe(1);
     expect(claimed.phase).toBe("discard");
     expect(claimed.players[1]!.melds).toEqual([
@@ -172,17 +174,17 @@ describe("chi", () => {
       current: 0,
     });
     const five = parseTile("5w");
-    const after = applyAction(state, { type: "discard", tile: five });
-    expect(after.pendingClaim).toEqual({ seat: 1, type: "chi" });
+    const after = applyAction(state, 0, { type: "discard", tile: five });
+    expect(after.openClaims).toEqual([{ seat: 1, type: "chi" }]);
 
-    const claimActions = getLegalActions(after).filter((a) => a.type === "claim");
+    const claimActions = getLegalActions(after, 1).filter((a) => a.type === "claim");
     expect(claimActions).toHaveLength(3);
     const melds = claimActions.map((a) => (a as Extract<Action, { type: "claim" }>).meld);
     expect(melds).toContainEqual([parseTile("3w"), parseTile("4w"), five]);
     expect(melds).toContainEqual([parseTile("4w"), five, parseTile("6w")]);
     expect(melds).toContainEqual([five, parseTile("6w"), parseTile("7w")]);
 
-    const claimed = applyAction(after, {
+    const claimed = applyAction(after, 1, {
       type: "claim",
       meld: [parseTile("3w"), parseTile("4w"), five],
     });
@@ -208,10 +210,10 @@ describe("hu", () => {
     const nine = parseTile("9w");
     expect(canWin(state.players[1]!, nine)).toBe(true);
 
-    const after = applyAction(state, { type: "discard", tile: nine });
-    expect(after.pendingClaim).toEqual({ seat: 1, type: "hu" });
+    const after = applyAction(state, 0, { type: "discard", tile: nine });
+    expect(after.openClaims).toEqual([{ seat: 1, type: "hu" }]);
 
-    const claimed = applyAction(after, { type: "claim", meld: [nine, nine, nine] });
+    const claimed = applyAction(after, 1, { type: "claim", meld: [nine, nine, nine] });
     expect(claimed.phase).toBe("won");
     expect(claimed.winner).toBe(1);
     expect(claimed.winnerType).toBe("hu");
@@ -251,8 +253,11 @@ describe("claim priority", () => {
     expect(canWin(state.players[1]!, five)).toBe(true);
     expect(state.players[2]!.concealed[five]).toBe(2);
 
-    const after = applyAction(state, { type: "discard", tile: five });
-    expect(after.pendingClaim).toEqual({ seat: 1, type: "hu" });
+    const after = applyAction(state, 0, { type: "discard", tile: five });
+    expect(after.openClaims).toEqual([
+      { seat: 1, type: "hu" },
+      { seat: 2, type: "peng" },
+    ]);
   });
 
   it("prefers peng over chi regardless of seat distance", () => {
@@ -264,8 +269,13 @@ describe("claim priority", () => {
       current: 0,
     });
     const five = parseTile("5w");
-    const after = applyAction(state, { type: "discard", tile: five });
-    expect(after.pendingClaim).toEqual({ seat: 2, type: "peng" });
+    const after = applyAction(state, 0, { type: "discard", tile: five });
+    // Peng (seat 2) is listed ahead of chi (seat 1) despite being the
+    // farther seat — tier beats proximity across different claim types.
+    expect(after.openClaims).toEqual([
+      { seat: 2, type: "peng" },
+      { seat: 1, type: "chi" },
+    ]);
   });
 
   it("breaks ties between equal claims by nearest seat", () => {
@@ -277,8 +287,19 @@ describe("claim priority", () => {
       current: 0,
     });
     const five = parseTile("5w");
-    const after = applyAction(state, { type: "discard", tile: five });
-    expect(after.pendingClaim).toEqual({ seat: 1, type: "peng" });
+    const after = applyAction(state, 0, { type: "discard", tile: five });
+    expect(after.openClaims).toEqual([
+      { seat: 1, type: "peng" },
+      { seat: 2, type: "peng" },
+    ]);
+
+    const afterPass = applyAction(after, 1, { type: "pass" });
+    expect(afterPass.openClaims).toEqual([{ seat: 2, type: "peng" }]);
+    const claimAction = getLegalActions(afterPass, 2).find((a) => a.type === "claim")!;
+    const claimed = applyAction(afterPass, 2, claimAction);
+    expect(claimed.players[2]!.melds).toEqual([
+      { kind: "peng", tiles: [five, five, five], exposed: true },
+    ]);
   });
 });
 
@@ -293,10 +314,10 @@ describe("zimo", () => {
       allowSelfDrawWin: true,
       lastDraw: parseTile("9w"),
     });
-    const actions = getLegalActions(state);
+    const actions = getLegalActions(state, 0);
     expect(actions.some((a) => a.type === "zimo")).toBe(true);
 
-    const after = applyAction(state, { type: "zimo" });
+    const after = applyAction(state, 0, { type: "zimo" });
     expect(after.phase).toBe("won");
     expect(after.winner).toBe(0);
     expect(after.winnerType).toBe("zimo");
@@ -311,7 +332,7 @@ describe("zimo", () => {
       current: 0,
       allowSelfDrawWin: false,
     });
-    const actions = getLegalActions(state);
+    const actions = getLegalActions(state, 0);
     expect(actions.some((a) => a.type === "zimo")).toBe(false);
     expect(actions.every((a) => a.type === "discard")).toBe(true);
   });
@@ -339,10 +360,10 @@ describe("gang", () => {
       current: 0,
       allowSelfDrawWin: true,
     });
-    const gang = getLegalActions(state).find((a) => a.type === "gang" && !a.added)!;
+    const gang = getLegalActions(state, 0).find((a) => a.type === "gang" && !a.added)!;
     expect(gang).toEqual({ type: "gang", tile: w1, added: false });
 
-    const after = applyAction(state, gang);
+    const after = applyAction(state, 0, gang);
     expect(after.players[0]!.melds).toEqual([
       { kind: "gang", tiles: [w1, w1, w1, w1], exposed: false },
     ]);
@@ -365,10 +386,10 @@ describe("gang", () => {
       phase: "discard",
       current: 0,
     });
-    const gang = getLegalActions(state).find((a) => a.type === "gang" && a.added)!;
+    const gang = getLegalActions(state, 0).find((a) => a.type === "gang" && a.added)!;
     expect(gang).toEqual({ type: "gang", tile: w9, added: true });
 
-    const after = applyAction(state, gang);
+    const after = applyAction(state, 0, gang);
     expect(after.players[0]!.melds).toEqual([
       { kind: "gang", tiles: [w9, w9, w9, w9], exposed: true },
     ]);
@@ -395,14 +416,14 @@ describe("gang", () => {
       phase: "discard",
       current: 0,
     });
-    const gang = getLegalActions(state).find((a) => a.type === "gang" && a.added)!;
-    const after = applyAction(state, gang);
+    const gang = getLegalActions(state, 0).find((a) => a.type === "gang" && a.added)!;
+    const after = applyAction(state, 0, gang);
 
     expect(after.phase).toBe("claim");
     expect(after.pendingGang).toEqual({ seat: 0, tile: w9 });
-    expect(after.pendingClaim).toEqual({ seat: 1, type: "hu" });
+    expect(after.openClaims).toEqual([{ seat: 1, type: "hu" }]);
 
-    const won = applyAction(after, { type: "claim", meld: [w9, w9, w9] });
+    const won = applyAction(after, 1, { type: "claim", meld: [w9, w9, w9] });
     expect(won.phase).toBe("won");
     expect(won.winner).toBe(1);
     expect(won.robbingGang).toBe(true);
@@ -429,13 +450,13 @@ describe("gang", () => {
       phase: "discard",
       current: 0,
     });
-    const after = applyAction(state, { type: "discard", tile: w1 });
-    expect(after.pendingClaim).toEqual({ seat: 1, type: "gang" });
+    const after = applyAction(state, 0, { type: "discard", tile: w1 });
+    expect(after.openClaims).toEqual([{ seat: 1, type: "gang" }]);
 
-    const claimAction = getLegalActions(after).find((a) => a.type === "claim")!;
+    const claimAction = getLegalActions(after, 1).find((a) => a.type === "claim")!;
     expect(claimAction).toEqual({ type: "claim", meld: [w1, w1, w1, w1] });
 
-    const claimed = applyAction(after, claimAction);
+    const claimed = applyAction(after, 1, claimAction);
     expect(claimed.players[1]!.melds).toEqual([
       { kind: "gang", tiles: [w1, w1, w1, w1], exposed: true },
     ]);
@@ -451,6 +472,8 @@ describe("gang", () => {
       discards: [],
       flowers: [],
     };
+    // Force the replacement to be 9w by stacking the wall: after dealing we
+    // don't care — instead, pre-seed the wall's own tail with 9w.
     const state = withPlayers([p0, emptyPlayer(), emptyPlayer(), emptyPlayer()], {
       phase: "discard",
       current: 0,
@@ -465,7 +488,7 @@ describe("gang", () => {
     // The concealed gang of 1w: remove 4x1w, draw replacement (9w) -> tenpai
     // was 1w1w1w1w + ... 9w (14 tiles). Removing the gang leaves
     // 2w3w4w 5w6w7w 8w8w8w 9w (10) + replacement 9w -> win.
-    const afterKong = applyAction(seeded, {
+    const afterKong = applyAction(seeded, 0, {
       type: "gang",
       tile: parseTile("1w"),
       added: false,
@@ -473,7 +496,7 @@ describe("gang", () => {
     expect(afterKong.allowSelfDrawWin).toBe(true);
     expect(canWin(afterKong.players[0]!)).toBe(true);
 
-    const won = applyAction(afterKong, { type: "zimo" });
+    const won = applyAction(afterKong, 0, { type: "zimo" });
     expect(won.winByGang).toBe(true);
     expect(won.winByDoubleGang).toBe(false);
     const score = scoreWinner(won);
@@ -508,14 +531,14 @@ describe("earthly hand", () => {
       allowSelfDrawWin: true,
     });
 
-    const afterGang = applyAction(state, { type: "gang", tile: parseTile("1w"), added: false });
+    const afterGang = applyAction(state, 0, { type: "gang", tile: parseTile("1w"), added: false });
     expect(afterGang.dealerKongedBeforeFirstDiscard).toBe(true);
 
-    const afterDiscard = applyAction(afterGang, { type: "discard", tile: parseTile("9w") });
+    const afterDiscard = applyAction(afterGang, 0, { type: "discard", tile: parseTile("9w") });
     expect(afterDiscard.discards).toBe(1);
-    expect(afterDiscard.pendingClaim).toEqual({ seat: 1, type: "hu" });
+    expect(afterDiscard.openClaims).toEqual([{ seat: 1, type: "hu" }]);
 
-    const won = applyAction(afterDiscard, { type: "claim", meld: [parseTile("9w"), parseTile("9w"), parseTile("9w")] });
+    const won = applyAction(afterDiscard, 1, { type: "claim", meld: [parseTile("9w"), parseTile("9w"), parseTile("9w")] });
     expect(won.winner).toBe(1);
     expect(won.earthlyHand).toBe(false);
   });
@@ -542,11 +565,11 @@ describe("earthly hand", () => {
       allowSelfDrawWin: true,
     });
 
-    const afterDiscard = applyAction(state, { type: "discard", tile: parseTile("9w") });
+    const afterDiscard = applyAction(state, 0, { type: "discard", tile: parseTile("9w") });
     expect(afterDiscard.discards).toBe(1);
-    expect(afterDiscard.pendingClaim).toEqual({ seat: 1, type: "hu" });
+    expect(afterDiscard.openClaims).toEqual([{ seat: 1, type: "hu" }]);
 
-    const won = applyAction(afterDiscard, { type: "claim", meld: [parseTile("9w"), parseTile("9w"), parseTile("9w")] });
+    const won = applyAction(afterDiscard, 1, { type: "claim", meld: [parseTile("9w"), parseTile("9w"), parseTile("9w")] });
     expect(won.winner).toBe(1);
     expect(won.earthlyHand).toBe(true);
   });
@@ -586,13 +609,13 @@ describe("consecutive dealer bonus", () => {
 });
 
 describe("flowers", () => {
-  it("reveals a flower on draw and replaces it from the dead wall", () => {
+  it("reveals a flower on draw and replaces it from the wall's own tail", () => {
     // testWall() puts flowers at the head, so the first draw is a flower.
     const state = makeState([empty(), empty(), empty(), empty()], {
       phase: "draw",
       current: 0,
     });
-    const after = applyAction(state, { type: "draw" });
+    const after = applyAction(state, 0, { type: "draw" });
     expect(after.players[0]!.flowers).toHaveLength(1);
     expect(after.players[0]!.flowers[0]!).toBeGreaterThanOrEqual(34);
     expect(after.replacementDraws).toBe(1);
@@ -755,7 +778,7 @@ describe("minimum fan", () => {
       allowSelfDrawWin: true,
       minFan: 0,
     });
-    expect(getLegalActions(noMin).some((a) => a.type === "zimo")).toBe(true);
+    expect(getLegalActions(noMin, 0).some((a) => a.type === "zimo")).toBe(true);
 
     const withMin = makeState([winning, empty(), empty(), empty()], {
       phase: "discard",
@@ -763,7 +786,7 @@ describe("minimum fan", () => {
       allowSelfDrawWin: true,
       minFan: 3,
     });
-    expect(getLegalActions(withMin).some((a) => a.type === "zimo")).toBe(false);
+    expect(getLegalActions(withMin, 0).some((a) => a.type === "zimo")).toBe(false);
   });
 });
 
@@ -777,7 +800,7 @@ describe("seat wind", () => {
       allowSelfDrawWin: true,
       discards: 4,
     });
-    const won = applyAction(state, { type: "zimo" });
+    const won = applyAction(state, 2, { type: "zimo" });
     const score = scoreWinner(won);
     expect(score!.entries.map((e) => e.name)).toContain("Seat Wind");
   });

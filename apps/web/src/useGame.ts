@@ -2,8 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import {
   applyAction,
   autoAction,
+  autoActingSeats,
   createGame,
-  needsAutoAction,
   nextHandConfig,
   type Action,
   type GameState,
@@ -15,6 +15,7 @@ export const HUMAN_SEAT: Seat = 0;
 
 const AUTO_DELAY_MS = 600;
 const DRAW_DELAY_MS = 220;
+const OVERRIDE_DELAY_MS = 1400;
 
 const isBotSeat = (seat: Seat) => seat !== HUMAN_SEAT;
 
@@ -38,15 +39,25 @@ export function useGame() {
     game.roundsCompleted >= config.gameLengthRounds;
 
   const dispatch = useCallback((action: Action) => {
-    setGame((g) => applyAction(g, action));
+    setGame((g) => applyAction(g, HUMAN_SEAT, action));
   }, []);
 
   useEffect(() => {
-    if (!started || !needsAutoAction(game, isBotSeat)) return;
-    const delay = game.phase === "draw" ? DRAW_DELAY_MS : AUTO_DELAY_MS;
-    const timer = setTimeout(() => dispatch(autoAction(game)), delay);
-    return () => clearTimeout(timer);
-  }, [game, dispatch, started]);
+    if (!started) return;
+    const seats = autoActingSeats(game, isBotSeat);
+    if (seats.length === 0) return;
+    const overrideWindow = game.phase === "claim" && game.provisionalClaim !== null;
+    const delay = game.phase === "draw" ? DRAW_DELAY_MS : overrideWindow ? OVERRIDE_DELAY_MS : AUTO_DELAY_MS;
+    const timers = seats.map((seat) =>
+      setTimeout(() => {
+        setGame((g) => {
+          if (!autoActingSeats(g, isBotSeat).includes(seat)) return g;
+          return applyAction(g, seat, autoAction(g, seat));
+        });
+      }, delay),
+    );
+    return () => timers.forEach(clearTimeout);
+  }, [game, started]);
 
   // Rule toggles are locked once a match starts; "New game" returns to setup.
   const startGame = useCallback(() => {

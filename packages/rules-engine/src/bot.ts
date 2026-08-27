@@ -1,6 +1,6 @@
 import { TILE_TYPE_COUNT, TileId } from "./tiles.js";
 import { calculateShanten } from "./shanten.js";
-import { Action, GameState, PlayerState, Seat, getLegalActions } from "./game.js";
+import { Action, GameState, PlayerState, Seat, currentlyOfferedClaims, getLegalActions } from "./game.js";
 
 export function bestDiscard(player: PlayerState): TileId | null {
   const exposedMelds = player.melds.length;
@@ -21,22 +21,24 @@ export function bestDiscard(player: PlayerState): TileId | null {
 
 const BOT_CLAIM_CHANCE = 0.5;
 
-export function needsAutoAction(state: GameState, isBotSeat: (seat: Seat) => boolean): boolean {
+export function autoActingSeats(state: GameState, isBotSeat: (seat: Seat) => boolean): Seat[] {
   switch (state.phase) {
     case "draw":
-      return true;
+      return [state.current];
     case "discard":
-      return isBotSeat(state.current);
+      return isBotSeat(state.current) ? [state.current] : [];
     case "claim":
-      return state.pendingClaim !== null && isBotSeat(state.pendingClaim.seat);
+      return currentlyOfferedClaims(state.openClaims)
+        .map((c) => c.seat)
+        .filter(isBotSeat);
     case "won":
     case "draw-game":
-      return false;
+      return [];
   }
 }
 
-export function autoAction(state: GameState): Action {
-  const legal = getLegalActions(state);
+export function autoAction(state: GameState, seat: Seat): Action {
+  const legal = getLegalActions(state, seat);
 
   if (state.phase === "discard") {
     const zimo = legal.find((a) => a.type === "zimo");
@@ -47,10 +49,11 @@ export function autoAction(state: GameState): Action {
     if (gangs.length > 0) return gangs[0]!;
   }
 
-  if (state.phase === "claim" && state.pendingClaim) {
+  if (state.phase === "claim") {
+    const own = currentlyOfferedClaims(state.openClaims).find((c) => c.seat === seat);
     const claims = legal.filter((a) => a.type === "claim");
-    if (claims.length > 0) {
-      if (state.pendingClaim.type === "hu" || state.pendingClaim.type === "gang") {
+    if (own && claims.length > 0) {
+      if (own.type === "hu" || own.type === "gang") {
         return claims[0]!;
       }
       if (Math.random() < BOT_CLAIM_CHANCE) {

@@ -101,7 +101,7 @@ function handleMessage(conn: Connection, message: ClientMessage): void {
       if (!isLegalFor(conn.room, conn.seat, message.action)) {
         return send(conn.ws, { type: "error", message: "illegal action" });
       }
-      applyValidatedAction(conn.room, message.action);
+      applyValidatedAction(conn.room, conn.seat, message.action);
       return;
     }
 

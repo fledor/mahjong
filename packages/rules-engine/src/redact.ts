@@ -10,10 +10,9 @@ export function redactGameStateFor(state: GameState, viewer: Seat): GameState {
       seat === viewer || revealAll ? player : redactedPlayer(player),
     ),
     lastDraw: state.current === viewer ? state.lastDraw : null,
-    pendingClaim:
-      state.pendingClaim && state.pendingClaim.seat !== viewer
-        ? { seat: state.pendingClaim.seat, type: "peng" }
-        : state.pendingClaim,
+    openClaims: state.openClaims.filter((c) => c.seat === viewer),
+    provisionalClaim: state.provisionalClaim?.seat === viewer ? state.provisionalClaim : null,
+    provisionalMeld: state.provisionalClaim?.seat === viewer ? state.provisionalMeld : null,
   };
 }
 

@@ -22,8 +22,6 @@ export function seatWindOf(seat: Seat, dealer: Seat): WindName {
   return WIND_ORDER[(seat - dealer + 4) % 4]!;
 }
 
-export const DEAD_WALL_SIZE = 14;
-
 export type MeldKind = "chi" | "peng" | "gang";
 
 export interface MeldedSet {
@@ -63,7 +61,9 @@ export interface GameState {
   allowSelfDrawWin: boolean;
   lastDiscard: { seat: Seat; tile: TileId } | null;
   lastDraw: TileId | null;
-  pendingClaim: Claim | null;
+  openClaims: Claim[];
+  provisionalClaim: Claim | null;
+  provisionalMeld: TileId[] | null;
   pendingGang: { seat: Seat; tile: TileId } | null;
   winner: Seat | null;
   winnerType: "hu" | "zimo" | null;
@@ -259,7 +259,9 @@ export function createGame(config: GameConfig = {}): GameState {
     allowSelfDrawWin: false,
     lastDiscard: null,
     lastDraw: null,
-    pendingClaim: null,
+    openClaims: [],
+    provisionalClaim: null,
+    provisionalMeld: null,
     pendingGang: null,
     winner: null,
     winnerType: null,
@@ -286,14 +288,15 @@ export function createGame(config: GameConfig = {}): GameState {
 }
 
 export function tilesRemaining(state: GameState): number {
-  return state.wall.length - DEAD_WALL_SIZE - state.wallIndex;
+  return state.wall.length - state.wallIndex - state.replacementDraws;
 }
 
-export function getLegalActions(state: GameState): Action[] {
+export function getLegalActions(state: GameState, seat: Seat): Action[] {
   switch (state.phase) {
     case "draw":
-      return [{ type: "draw" }];
+      return seat === state.current ? [{ type: "draw" }] : [];
     case "discard": {
+      if (seat !== state.current) return [];
       const player = state.players[state.current]!;
       const actions: Action[] = [];
       for (let tile = 0; tile < TILE_TYPE_COUNT; tile++) {
@@ -318,13 +321,14 @@ export function getLegalActions(state: GameState): Action[] {
       return actions;
     }
     case "claim": {
-      if (!state.pendingClaim || !state.lastDiscard) return [];
+      const own = currentlyOfferedClaims(state.openClaims).find((c) => c.seat === seat);
+      if (!own || !state.lastDiscard) return [];
       const actions: Action[] = [];
       const tile = state.lastDiscard.tile;
-      if (state.pendingClaim.type === "chi") {
-        const chis = possibleChis(state.players[state.pendingClaim.seat]!, tile);
+      if (own.type === "chi") {
+        const chis = possibleChis(state.players[own.seat]!, tile);
         for (const meld of chis) actions.push({ type: "claim", meld });
-      } else if (state.pendingClaim.type === "gang") {
+      } else if (own.type === "gang") {
         actions.push({ type: "claim", meld: [tile, tile, tile, tile] });
       } else {
         actions.push({ type: "claim", meld: [tile, tile, tile] });
@@ -338,7 +342,7 @@ export function getLegalActions(state: GameState): Action[] {
   }
 }
 
-export function applyAction(state: GameState, action: Action): GameState {
+export function applyAction(state: GameState, seat: Seat, action: Action): GameState {
   switch (action.type) {
     case "draw":
       return draw(state);
@@ -354,9 +358,9 @@ export function applyAction(state: GameState, action: Action): GameState {
     case "gang":
       return action.added ? applyAddedGang(state, action.tile) : applyConcealedGang(state, action.tile);
     case "claim":
-      return applyClaim(state, action.meld);
+      return applyClaim(state, seat, action.meld);
     case "pass":
-      return pass(state);
+      return pass(state, seat);
   }
 }
 
@@ -371,15 +375,19 @@ function revealFlower(state: GameState, tile: TileId): GameState {
   return { ...state, players };
 }
 
+function wallDepleted(state: GameState): boolean {
+  return state.wallIndex + state.replacementDraws >= state.wall.length;
+}
+
 function takeReplacement(state: GameState): { state: GameState; tile: TileId } | null {
-  if (state.replacementDraws >= DEAD_WALL_SIZE) return null;
+  if (wallDepleted(state)) return null;
   const tile = state.wall[state.wall.length - 1 - state.replacementDraws]!;
   return { state: { ...state, replacementDraws: state.replacementDraws + 1 }, tile };
 }
 
 function draw(state: GameState): GameState {
   let s: GameState = { ...state, players: clonePlayers(state.players) };
-  if (s.wallIndex >= s.wall.length - DEAD_WALL_SIZE) {
+  if (wallDepleted(s)) {
     return { ...s, phase: "draw-game" };
   }
   let tile = s.wall[s.wallIndex]!;
@@ -396,7 +404,7 @@ function draw(state: GameState): GameState {
   return {
     ...s,
     lastDraw: tile,
-    wallExhausted: s.wallIndex >= s.wall.length - DEAD_WALL_SIZE,
+    wallExhausted: wallDepleted(s),
     gangStreak: 0,
     phase: "discard",
     allowSelfDrawWin: true,
@@ -421,6 +429,7 @@ function drawReplacement(state: GameState, players: PlayerState[]): GameState {
   return {
     ...s,
     lastDraw: tile,
+    wallExhausted: wallDepleted(s),
     gangStreak: s.gangStreak + 1,
     phase: "discard",
     allowSelfDrawWin: true,
@@ -445,24 +454,43 @@ function upgradePeng(player: PlayerState, tile: TileId): void {
   peng.tiles = [tile, tile, tile, tile];
 }
 
-function findRobber(state: GameState, tile: TileId): Seat | null {
+function claimTier(type: ClaimType): 0 | 1 | 2 {
+  return type === "hu" ? 0 : type === "chi" ? 2 : 1;
+}
+
+export function currentlyOfferedClaims(openClaims: readonly Claim[]): Claim[] {
+  const seenTiers = new Set<number>();
+  const offered: Claim[] = [];
+  for (const c of openClaims) {
+    const tier = claimTier(c.type);
+    if (seenTiers.has(tier)) continue;
+    seenTiers.add(tier);
+    offered.push(c);
+  }
+  return offered;
+}
+
+function computeRobbers(state: GameState, tile: TileId): Claim[] {
+  const claims: Claim[] = [];
   for (let step = 1; step <= 3; step++) {
     const seat = ((state.current + step) % 4) as Seat;
-    if (canWin(state.players[seat]!, tile)) return seat;
+    if (canWin(state.players[seat]!, tile)) claims.push({ seat, type: "hu" });
   }
-  return null;
+  return claims;
 }
 
 function applyAddedGang(state: GameState, tile: TileId): GameState {
-  const robber = findRobber(state, tile);
   const players = clonePlayers(state.players);
   players[state.current]!.concealed[tile]!--;
-  if (robber !== null) {
+  const robbers = computeRobbers(state, tile);
+  if (robbers.length > 0) {
     return {
       ...state,
       players,
       lastDiscard: { seat: state.current, tile },
-      pendingClaim: { seat: robber, type: "hu" },
+      openClaims: robbers,
+      provisionalClaim: null,
+      provisionalMeld: null,
       pendingGang: { seat: state.current, tile },
       phase: "claim",
       allowSelfDrawWin: false,
@@ -472,29 +500,37 @@ function applyAddedGang(state: GameState, tile: TileId): GameState {
   return drawReplacement(state, players);
 }
 
-function computeClaim(
+function computeOpenClaims(
   state: GameState,
   discarder: Seat,
   tile: TileId,
   players: PlayerState[],
-): Claim | null {
+): Claim[] {
+  const claims: Claim[] = [];
+  const hasEntry = (seat: Seat) => claims.some((c) => c.seat === seat);
   for (let step = 1; step <= 3; step++) {
     const seat = ((discarder + step) % 4) as Seat;
     if (
       canWin(players[seat]!, tile) &&
       meetsMinFan(winningFan(state, seat, false, tile), state.minFan)
     ) {
-      return { seat, type: "hu" };
+      claims.push({ seat, type: "hu" });
     }
   }
   for (let step = 1; step <= 3; step++) {
     const seat = ((discarder + step) % 4) as Seat;
-    if (players[seat]!.concealed[tile]! >= 3) return { seat, type: "gang" };
-    if (players[seat]!.concealed[tile]! >= 2) return { seat, type: "peng" };
+    if (hasEntry(seat)) continue;
+    if (players[seat]!.concealed[tile]! >= 3) {
+      claims.push({ seat, type: "gang" });
+    } else if (players[seat]!.concealed[tile]! >= 2) {
+      claims.push({ seat, type: "peng" });
+    }
   }
   const next = nextSeat(discarder);
-  if (possibleChis(players[next]!, tile).length > 0) return { seat: next, type: "chi" };
-  return null;
+  if (!hasEntry(next) && possibleChis(players[next]!, tile).length > 0) {
+    claims.push({ seat: next, type: "chi" });
+  }
+  return claims;
 }
 
 function discard(state: GameState, tile: TileId): GameState {
@@ -502,7 +538,7 @@ function discard(state: GameState, tile: TileId): GameState {
   const seat = state.current;
   players[seat]!.concealed[tile]!--;
   players[seat]!.discards.push(tile);
-  const pendingClaim = computeClaim(state, seat, tile, players);
+  const openClaims = computeOpenClaims(state, seat, tile, players);
   const base = {
     ...state,
     players,
@@ -511,16 +547,22 @@ function discard(state: GameState, tile: TileId): GameState {
     gangStreak: 0,
     allowSelfDrawWin: false,
   };
-  if (pendingClaim) {
-    return { ...base, pendingClaim, phase: "claim" };
+  if (openClaims.length > 0) {
+    return { ...base, openClaims, provisionalClaim: null, provisionalMeld: null, phase: "claim" };
   }
-  return { ...base, current: nextSeat(seat), phase: "draw" };
+  return {
+    ...base,
+    openClaims: [],
+    provisionalClaim: null,
+    provisionalMeld: null,
+    current: nextSeat(seat),
+    phase: "draw",
+  };
 }
 
-function applyClaim(state: GameState, meld: TileId[]): GameState {
-  const claim = state.pendingClaim;
+function finalizeClaim(state: GameState, claim: Claim, meld: TileId[]): GameState {
   const discarded = state.lastDiscard;
-  if (!claim || !discarded) return state;
+  if (!discarded) return state;
 
   if (claim.type === "hu") {
     return finishWin(state, claim.seat, "hu", discarded.tile, {
@@ -550,7 +592,9 @@ function applyClaim(state: GameState, meld: TileId[]): GameState {
     players,
     current: claim.seat,
     lastDiscard: null,
-    pendingClaim: null,
+    openClaims: [],
+    provisionalClaim: null,
+    provisionalMeld: null,
     pendingGang: null,
   };
 
@@ -560,15 +604,52 @@ function applyClaim(state: GameState, meld: TileId[]): GameState {
   return { ...base, gangStreak: 0, phase: "discard", allowSelfDrawWin: false };
 }
 
-function pass(state: GameState): GameState {
+function applyClaim(state: GameState, seat: Seat, meld: TileId[]): GameState {
+  const own = currentlyOfferedClaims(state.openClaims).find((c) => c.seat === seat);
+  if (!own) return state;
+  const openClaims = state.openClaims.filter((c) => c.seat !== seat);
+
+  const higherStillOpen = openClaims.some((c) => claimTier(c.type) < claimTier(own.type));
+  if (!higherStillOpen) {
+    return finalizeClaim({ ...state, openClaims }, own, meld);
+  }
+  return { ...state, openClaims, provisionalClaim: own, provisionalMeld: meld };
+}
+
+function pass(state: GameState, seat: Seat): GameState {
+  const openClaims = state.openClaims.filter((c) => c.seat !== seat);
+
+  if (state.provisionalClaim) {
+    const stillHigher = openClaims.some(
+      (c) => claimTier(c.type) < claimTier(state.provisionalClaim!.type),
+    );
+    if (!stillHigher) {
+      return finalizeClaim({ ...state, openClaims }, state.provisionalClaim, state.provisionalMeld!);
+    }
+    return { ...state, openClaims };
+  }
+
+  if (openClaims.length > 0) {
+    return { ...state, openClaims };
+  }
+
   if (state.pendingGang) {
     const players = clonePlayers(state.players);
     upgradePeng(players[state.pendingGang.seat]!, state.pendingGang.tile);
     return drawReplacement(
-      { ...state, players, lastDiscard: null, pendingClaim: null, pendingGang: null },
+      {
+        ...state,
+        players,
+        lastDiscard: null,
+        openClaims: [],
+        provisionalClaim: null,
+        provisionalMeld: null,
+        pendingGang: null,
+      },
       players,
     );
   }
+
   const discarded = state.lastDiscard;
   if (!discarded) return state;
   return {
@@ -577,7 +658,9 @@ function pass(state: GameState): GameState {
     gangStreak: 0,
     phase: "draw",
     allowSelfDrawWin: false,
-    pendingClaim: null,
+    openClaims: [],
+    provisionalClaim: null,
+    provisionalMeld: null,
   };
 }
 
@@ -609,7 +692,9 @@ function finishWin(
     earthlyHand: type === "hu" && state.discards === 1 && !state.dealerKongedBeforeFirstDiscard,
     winByLastCatch: state.wallExhausted,
     phase: "won",
-    pendingClaim: null,
+    openClaims: [],
+    provisionalClaim: null,
+    provisionalMeld: null,
     pendingGang: null,
   };
 }

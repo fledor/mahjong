@@ -9,12 +9,19 @@ export interface RoomSeat {
   ws: WebSocket | null;
 }
 
+export interface PendingDeadline {
+  timer: NodeJS.Timeout;
+  armedAt: number;
+  firesAt: number;
+  kind: "bank" | "override" | "auto";
+}
+
 export interface Room {
   code: string;
   seats: (RoomSeat | null)[];
   game: GameState | null;
   config: MatchConfig | null;
-  pendingDeadline: { seat: Seat; timer: NodeJS.Timeout; armedAt: number; firesAt: number; isHumanBank: boolean } | null;
+  pendingDeadlines: (PendingDeadline | null)[];
   timeBankMs: number[];
   hasDiscardedThisHand: boolean;
 }
@@ -48,7 +55,7 @@ export function createRoom(hostName: string, hostWs: WebSocket): Room {
     seats,
     game: null,
     config: null,
-    pendingDeadline: null,
+    pendingDeadlines: [null, null, null, null],
     timeBankMs: [0, 0, 0, 0],
     hasDiscardedThisHand: false,
   };

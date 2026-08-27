@@ -1,4 +1,5 @@
 import {
+  currentlyOfferedClaims,
   FAN_VALUES as ENGINE_FAN_VALUES,
   fullHandCounts,
   getLegalActions,
@@ -1234,7 +1235,7 @@ const SETTING_INFO: Record<string, PatternInfo> = {
   gameLength: {
     tiles: [],
     description:
-      "Wind rounds in the match, 4 dealer terms each. 4 rounds (16 terms) is a traditional full game. Endless deals forever, no final standings.",
+      "Wind rounds in the match, 4 dealer terms each — not 4 hands each, since a dealer keeps dealing on their own win or a draw. 4 rounds (16 terms) is a traditional full game. Endless deals forever, no final standings.",
   },
   consecutiveDealerBonus: {
     tiles: t("dong", "dong", "dong"),
@@ -1825,17 +1826,21 @@ function App() {
     game.phase === "discard" && game.current === mySeat && game.allowSelfDrawWin ? game.lastDraw : null;
   const { tiles: handTiles, drawnIndex } = orderHand(human.concealed, justDrawnTile);
 
-  const myClaim = game.phase === "claim" && game.pendingClaim?.seat === mySeat;
+  const myOfferedClaim =
+    game.phase === "claim"
+      ? currentlyOfferedClaims(game.openClaims).find((c) => c.seat === mySeat)
+      : undefined;
+  const myClaim = myOfferedClaim !== undefined;
   const isMyDiscardTurn = game.phase === "discard" && game.current === mySeat;
   const showTurnTimer = deadlineAt !== null && (isMyDiscardTurn || myClaim);
   const cornerVisibility = startPhase === "sweeping" ? " corner--hidden" : "";
-  const legalActions = isMyDiscardTurn || myClaim ? getLegalActions(game) : [];
+  const legalActions = isMyDiscardTurn || myClaim ? getLegalActions(game, mySeat) : [];
   const canZimo = isMyDiscardTurn && legalActions.some((a) => a.type === "zimo");
   const canFlowerWin = isMyDiscardTurn && legalActions.some((a) => a.type === "flower-win");
   const gangActions = isMyDiscardTurn ? legalActions.filter((a) => a.type === "gang") : [];
   const claimActions = myClaim ? legalActions.filter((a) => a.type === "claim") : [];
   const passAction = myClaim ? legalActions.find((a) => a.type === "pass") : undefined;
-  const claimType = game.pendingClaim?.type;
+  const claimType = myOfferedClaim?.type;
   const claimButtonLabel =
     claimType === "hu"
       ? game.pendingGang
@@ -1851,7 +1856,7 @@ function App() {
   if (game.phase === "won") status = "HAND OVER";
   else if (game.phase === "draw-game") status = "DRAW GAME";
   else if (myClaim) status = "CLAIM?";
-  else if (game.phase === "claim") status = `${seatLabel(game.pendingClaim!.seat, game.dealer).toUpperCase()} DECIDING…`;
+  else if (game.phase === "claim") status = `${seatLabel(game.lastDiscard!.seat, game.dealer).toUpperCase()}'S TURN`;
   else if (game.phase === "discard" && game.current === mySeat) status = "DISCARD?";
   else status = `${seatLabel(game.current, game.dealer).toUpperCase()}'S TURN`;
 
@@ -2000,9 +2005,11 @@ function App() {
                 passes the deal to the fixed next seat — not to the winner.
               </li>
               <li className="rules-row rules-row--text">
-                One round = all 4 seats have dealt once. The prevalent wind
-                advances after each round; a full game is 4 rounds (16 dealer
-                terms).
+                One round = all 4 seats have dealt once — a dealer who keeps
+                retaining the deal still only counts as one term, so a round
+                can span more than 4 hands. The prevalent wind advances after
+                each round; a full game is 4 rounds (16 dealer terms, not
+                necessarily 16 hands).
               </li>
               <li className="rules-row rules-row--text">
                 With "Consecutive dealer bonus" on, each hand a dealer keeps the

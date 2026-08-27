@@ -753,28 +753,28 @@
 .discard-cell--top {
   grid-column: 2;
   grid-row: 1;
-  width: 261px;
+  width: 327px;
   justify-self: end;
 }
 
 .discard-cell--left {
   grid-column: 1;
   grid-row: 2;
-  height: 261px;
+  height: 327px;
   align-self: start;
 }
 
 .discard-cell--right {
   grid-column: 3;
   grid-row: 2;
-  height: 261px;
+  height: 327px;
   align-self: end;
 }
 
 .discard-cell--bottom {
   grid-column: 2;
   grid-row: 3;
-  width: 261px;
+  width: 327px;
   justify-self: start;
 }
 

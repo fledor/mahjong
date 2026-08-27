@@ -6,8 +6,8 @@ import {
   applyAction,
   autoAction,
   createGame,
+  currentlyOfferedClaims,
   getLegalActions,
-  needsAutoAction,
   nextHandConfig,
   redactGameStateFor,
 } from "@mahjong/rules-engine";
@@ -16,17 +16,18 @@ import { Room, broadcast, isBotSeat } from "./rooms.js";
 
 const DRAW_DELAY_MS = 220;
 const BOT_DELAY_MS = 600;
+const OVERRIDE_DELAY_MS = 1400;
 
-function actingSeat(game: GameState): Seat | null {
+function actingSeats(game: GameState): Seat[] {
   switch (game.phase) {
     case "draw":
     case "discard":
-      return game.current;
+      return [game.current];
     case "claim":
-      return game.pendingClaim?.seat ?? null;
+      return currentlyOfferedClaims(game.openClaims).map((c) => c.seat);
     case "won":
     case "draw-game":
-      return null;
+      return [];
   }
 }
 
@@ -44,62 +45,71 @@ export function broadcastState(room: Room): void {
   if (!room.game) return;
   const gameOver = matchIsOver(room);
   const game = room.game;
-  const deadline = room.pendingDeadline;
-  const deadlineAt = deadline?.isHumanBank ? deadline.firesAt : null;
-  broadcast(
-    room,
-    (seat): ServerMessage => ({ type: "state", game: redactGameStateFor(game, seat), gameOver, deadlineAt }),
-  );
+  broadcast(room, (seat): ServerMessage => {
+    const deadline = room.pendingDeadlines[seat];
+    const deadlineAt = deadline && deadline.kind !== "auto" ? deadline.firesAt : null;
+    return { type: "state", game: redactGameStateFor(game, seat), gameOver, deadlineAt };
+  });
 }
 
-function clearPendingDeadline(room: Room): void {
-  const deadline = room.pendingDeadline;
+function clearPendingDeadline(room: Room, seat: Seat): void {
+  const deadline = room.pendingDeadlines[seat];
   if (!deadline) return;
   clearTimeout(deadline.timer);
-  room.pendingDeadline = null;
-  if (deadline.isHumanBank) {
+  room.pendingDeadlines[seat] = null;
+  if (deadline.kind === "bank") {
     const elapsedMs = Date.now() - deadline.armedAt;
     const incrementMs = (room.config?.timeBankIncrementSeconds ?? 0) * 1000;
-    room.timeBankMs[deadline.seat] = Math.max(0, room.timeBankMs[deadline.seat]! - elapsedMs) + incrementMs;
+    room.timeBankMs[seat] = Math.max(0, room.timeBankMs[seat]! - elapsedMs) + incrementMs;
   }
+}
+
+function clearAllPendingDeadlines(room: Room): void {
+  for (const seat of SEATS) clearPendingDeadline(room, seat);
 }
 
 export function scheduleNext(room: Room): void {
-  clearPendingDeadline(room);
+  clearAllPendingDeadlines(room);
   const game = room.game;
   if (!game) return;
-  const seat = actingSeat(game);
-  if (seat === null) return;
+  const seats = actingSeats(game);
+  if (seats.length === 0) return;
   const armedAt = Date.now();
-  const arm = (delayMs: number, isHumanBank: boolean) => {
-    room.pendingDeadline = {
-      seat,
-      timer: setTimeout(() => runAutoTurn(room), delayMs),
+  const overrideWindow = game.phase === "claim" && game.provisionalClaim !== null;
+
+  const arm = (seat: Seat, delayMs: number, kind: "bank" | "override" | "auto") => {
+    room.pendingDeadlines[seat] = {
+      timer: setTimeout(() => runAutoTurn(room, seat), delayMs),
       armedAt,
       firesAt: armedAt + delayMs,
-      isHumanBank,
+      kind,
     };
   };
 
-  if (game.phase === "draw") {
-    arm(DRAW_DELAY_MS, false);
-  } else if (needsAutoAction(game, (s) => isBotSeat(room, s))) {
-    arm(BOT_DELAY_MS, false);
-  } else if (room.config?.timersEnabled === false) {
-  } else if (game.phase === "discard" && !room.hasDiscardedThisHand) {
-  } else {
-    arm(Math.max(0, room.timeBankMs[seat] ?? 0), true);
+  for (const seat of seats) {
+    if (game.phase === "draw") {
+      arm(seat, DRAW_DELAY_MS, "auto");
+    } else if (isBotSeat(room, seat)) {
+      arm(seat, overrideWindow ? OVERRIDE_DELAY_MS : BOT_DELAY_MS, "auto");
+    } else if (room.config?.timersEnabled === false) {
+    } else if (game.phase === "discard" && !room.hasDiscardedThisHand) {
+    } else if (overrideWindow) {
+      arm(seat, OVERRIDE_DELAY_MS, "override");
+    } else {
+      arm(seat, Math.max(0, room.timeBankMs[seat] ?? 0), "bank");
+    }
   }
 }
 
-function runAutoTurn(room: Room): void {
+function runAutoTurn(room: Room, seat: Seat): void {
   if (!room.game) return;
-  applyValidatedAction(room, autoAction(room.game));
+  if (!actingSeats(room.game).includes(seat)) return;
+  applyValidatedAction(room, seat, autoAction(room.game, seat));
 }
 
-export function applyValidatedAction(room: Room, action: Action): void {
+export function applyValidatedAction(room: Room, seat: Seat, action: Action): void {
   if (!room.game) return;
-  room.game = applyAction(room.game, action);
+  room.game = applyAction(room.game, seat, action);
   if (action.type === "discard") room.hasDiscardedThisHand = true;
   scheduleNext(room);
   broadcastState(room);
@@ -107,8 +117,8 @@ export function applyValidatedAction(room: Room, action: Action): void {
 
 export function isLegalFor(room: Room, seat: Seat, action: Action): boolean {
   if (!room.game) return false;
-  if (actingSeat(room.game) !== seat) return false;
-  return getLegalActions(room.game).some((legal) => actionsEqual(legal, action));
+  if (!actingSeats(room.game).includes(seat)) return false;
+  return getLegalActions(room.game, seat).some((legal) => actionsEqual(legal, action));
 }
 
 function actionsEqual(a: Action, b: Action): boolean {

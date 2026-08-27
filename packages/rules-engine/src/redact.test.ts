@@ -23,7 +23,9 @@ function makeState(concealed: Uint8Array[], opts: Partial<GameState> = {}): Game
     allowSelfDrawWin: false,
     lastDiscard: null,
     lastDraw: null,
-    pendingClaim: null,
+    openClaims: [],
+    provisionalClaim: null,
+    provisionalMeld: null,
     pendingGang: null,
     winner: null,
     winnerType: null,
@@ -100,16 +102,35 @@ describe("redactGameStateFor", () => {
     expect(redactGameStateFor(state, 2).lastDraw).toBeNull();
   });
 
-  it("reveals which seat a claim is offered to for everyone (public — a real table sees who's deciding), but hides the claim type from everyone else (private — would leak that seat's hand shape)", () => {
+  it("keeps a seat's own open claim entry but drops every other seat's entirely — a real table's claim window is silent and simultaneous, not a visible 'now asking seat 2'", () => {
     const state = makeState([empty(), empty(), empty(), empty()], {
       phase: "claim",
-      pendingClaim: { seat: 2, type: "hu" },
+      openClaims: [
+        { seat: 2, type: "hu" },
+        { seat: 3, type: "chi" },
+      ],
     });
-    expect(redactGameStateFor(state, 2).pendingClaim).toEqual({ seat: 2, type: "hu" });
-    for (const viewer of [0, 1, 3] as const) {
-      const redacted = redactGameStateFor(state, viewer).pendingClaim;
-      expect(redacted?.seat).toBe(2);
-      expect(redacted?.type).not.toBe("hu");
+    expect(redactGameStateFor(state, 2).openClaims).toEqual([{ seat: 2, type: "hu" }]);
+    expect(redactGameStateFor(state, 3).openClaims).toEqual([{ seat: 3, type: "chi" }]);
+    expect(redactGameStateFor(state, 0).openClaims).toEqual([]);
+    expect(redactGameStateFor(state, 1).openClaims).toEqual([]);
+  });
+
+  it("only reveals a provisional claim to the seat that actually submitted it", () => {
+    const meld = [parseTile("1w"), parseTile("1w"), parseTile("1w")];
+    const state = makeState([empty(), empty(), empty(), empty()], {
+      phase: "claim",
+      openClaims: [{ seat: 0, type: "hu" }],
+      provisionalClaim: { seat: 3, type: "peng" },
+      provisionalMeld: meld,
+    });
+    const own = redactGameStateFor(state, 3);
+    expect(own.provisionalClaim).toEqual({ seat: 3, type: "peng" });
+    expect(own.provisionalMeld).toEqual(meld);
+    for (const viewer of [0, 1, 2] as const) {
+      const redacted = redactGameStateFor(state, viewer);
+      expect(redacted.provisionalClaim).toBeNull();
+      expect(redacted.provisionalMeld).toBeNull();
     }
   });
 
