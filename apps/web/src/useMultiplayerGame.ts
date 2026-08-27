@@ -62,6 +62,7 @@ export function useMultiplayerGame() {
     setLobbySeats([null, null, null, null]);
     setError(null);
     setGame(createGame({}));
+    setConfig(DEFAULT_CONFIG);
   }, []);
 
   const handleMessage = useCallback((message: ServerMessage) => {

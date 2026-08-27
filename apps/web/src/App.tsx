@@ -694,6 +694,8 @@ function RoomCodeDisplay({ roomCode, autoCopy }: { roomCode: string; autoCopy: b
   );
 }
 
+const LAST_NAME_KEY = "mahjong-last-name";
+
 function OnlineLobby({
   online,
   onBack,
@@ -703,9 +705,17 @@ function OnlineLobby({
   onBack: () => void;
   initialJoinCode: string | null;
 }) {
-  const [name, setName] = useState("");
+  const [name, setName] = useState(() => localStorage.getItem(LAST_NAME_KEY) ?? "");
   const [joinCode, setJoinCode] = useState(initialJoinCode ?? "");
+  const [nameError, setNameError] = useState(false);
+  const [codeError, setCodeError] = useState(false);
   const { roomCode, mySeat, lobbySeats, error, config, setConfig, hasStoredSession, reconnect } = online;
+
+  const setNameChecked = (value: string) => {
+    setName(value);
+    setNameError(false);
+    localStorage.setItem(LAST_NAME_KEY, value);
+  };
 
   useEffect(() => {
     if (hasStoredSession) reconnect();
@@ -727,34 +737,20 @@ function OnlineLobby({
             <div className="setup-name-section">
               <div className="rules-title">Your name</div>
               <input
-                className="setup-select"
+                className={`setup-select${nameError ? " setup-select--error" : ""}`}
                 value={name}
                 maxLength={16}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => setNameChecked(e.target.value)}
               />
             </div>
             {initialJoinCode ? (
-              <>
-                <label className="setup-field">
-                  <span>Room code</span>
-                  <input
-                    className="setup-select"
-                    value={joinCode}
-                    maxLength={5}
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    onChange={(e) => setJoinCode(e.target.value.replace(/\D/g, ""))}
-                  />
-                </label>
-                <button
-                  type="button"
-                  className="btn-pixel"
-                  disabled={!name.trim() || !joinCode.trim()}
-                  onClick={() => online.joinRoom(joinCode.trim(), name.trim())}
-                >
-                  Join
-                </button>
-              </>
+              <button
+                type="button"
+                className="btn-pixel"
+                onClick={() => (name.trim() ? online.joinRoom(initialJoinCode, name.trim()) : setNameError(true))}
+              >
+                Join
+              </button>
             ) : (
               <div className="setup-columns">
                 <div className="setup-column">
@@ -763,8 +759,7 @@ function OnlineLobby({
                     <button
                       type="button"
                       className="btn-pixel"
-                      disabled={!name.trim()}
-                      onClick={() => online.createRoom(name.trim())}
+                      onClick={() => (name.trim() ? online.createRoom(name.trim()) : setNameError(true))}
                     >
                       Create
                     </button>
@@ -777,19 +772,27 @@ function OnlineLobby({
                     <label className="setup-field">
                       <span>Room code</span>
                       <input
-                        className="setup-select"
+                        className={`setup-select${codeError ? " setup-select--error" : ""}`}
                         value={joinCode}
                         maxLength={5}
                         inputMode="numeric"
                         pattern="[0-9]*"
-                        onChange={(e) => setJoinCode(e.target.value.replace(/\D/g, ""))}
+                        onChange={(e) => {
+                          setJoinCode(e.target.value.replace(/\D/g, ""));
+                          setCodeError(false);
+                        }}
                       />
                     </label>
                     <button
                       type="button"
                       className="btn-pixel"
-                      disabled={!name.trim() || !joinCode.trim()}
-                      onClick={() => online.joinRoom(joinCode.trim(), name.trim())}
+                      onClick={() => {
+                        const okName = name.trim().length > 0;
+                        const okCode = joinCode.trim().length > 0;
+                        if (okName && okCode) online.joinRoom(joinCode.trim(), name.trim());
+                        if (!okName) setNameError(true);
+                        if (!okCode) setCodeError(true);
+                      }}
                     >
                       Join
                     </button>

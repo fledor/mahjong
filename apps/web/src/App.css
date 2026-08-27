@@ -1065,6 +1065,11 @@
   padding: 0.25rem 0.5rem;
 }
 
+.setup-select--error {
+  border-color: #e85d5d;
+  box-shadow: 0 0 0 1px #e85d5d;
+}
+
 .setup-error {
   margin: 0;
   font-size: 0.85rem;
