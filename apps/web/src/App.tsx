@@ -18,6 +18,7 @@ import {
   type TileId,
   type WindName,
 } from "@mahjong/rules-engine";
+import type { MatchConfig } from "@mahjong/protocol";
 import {
   useContext,
   useEffect,
@@ -660,7 +661,8 @@ function RoomCodeDisplay({ roomCode, autoCopy }: { roomCode: string; autoCopy: b
   const autoCopyRanFor = useRef<string | null>(null);
 
   const copy = () => {
-    navigator.clipboard?.writeText(roomCode).then(() => {
+    const base = import.meta.env.VITE_PUBLIC_URL ?? `${window.location.origin}${window.location.pathname}`;
+    navigator.clipboard?.writeText(`${base}?room=${roomCode}`).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     });
@@ -676,7 +678,8 @@ function RoomCodeDisplay({ roomCode, autoCopy }: { roomCode: string; autoCopy: b
 
   return (
     <button type="button" className="brand-sub brand-sub--copy" onClick={copy}>
-      ROOM {roomCode} <span className="brand-sub-copy-hint">{copied ? "copied!" : "copy"}</span>
+      <span className="brand-sub-copy-code">ROOM {roomCode}</span>
+      <span className="brand-sub-copy-hint">{copied ? "copied!" : "copy invite"}</span>
     </button>
   );
 }
@@ -684,12 +687,14 @@ function RoomCodeDisplay({ roomCode, autoCopy }: { roomCode: string; autoCopy: b
 function OnlineLobby({
   online,
   onBack,
+  initialJoinCode,
 }: {
   online: ReturnType<typeof useMultiplayerGame>;
   onBack: () => void;
+  initialJoinCode: string | null;
 }) {
   const [name, setName] = useState("");
-  const [joinCode, setJoinCode] = useState("");
+  const [joinCode, setJoinCode] = useState(initialJoinCode ?? "");
   const { roomCode, mySeat, lobbySeats, error, config, setConfig, hasStoredSession, reconnect } = online;
 
   useEffect(() => {
@@ -720,36 +725,42 @@ function OnlineLobby({
             </label>
             <div className="setup-columns">
               <div className="setup-column">
-                <button
-                  type="button"
-                  className="btn-pixel"
-                  disabled={!name.trim()}
-                  onClick={() => online.createRoom(name.trim())}
-                >
-                  Create room
-                </button>
+                <div className="rules-title">Create room</div>
+                <div className="setup-column-body">
+                  <button
+                    type="button"
+                    className="btn-pixel"
+                    disabled={!name.trim()}
+                    onClick={() => online.createRoom(name.trim())}
+                  >
+                    Create
+                  </button>
+                </div>
               </div>
               <div className="setup-column-divider" />
               <div className="setup-column">
-                <label className="setup-field">
-                  <span>Room code</span>
-                  <input
-                    className="setup-select"
-                    value={joinCode}
-                    maxLength={5}
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    onChange={(e) => setJoinCode(e.target.value.replace(/\D/g, ""))}
-                  />
-                </label>
-                <button
-                  type="button"
-                  className="btn-pixel"
-                  disabled={!name.trim() || !joinCode.trim()}
-                  onClick={() => online.joinRoom(joinCode.trim(), name.trim())}
-                >
-                  Join room
-                </button>
+                <div className="rules-title">Join room</div>
+                <div className="setup-column-body">
+                  <label className="setup-field">
+                    <span>Room code</span>
+                    <input
+                      className="setup-select"
+                      value={joinCode}
+                      maxLength={5}
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      onChange={(e) => setJoinCode(e.target.value.replace(/\D/g, ""))}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="btn-pixel"
+                    disabled={!name.trim() || !joinCode.trim()}
+                    onClick={() => online.joinRoom(joinCode.trim(), name.trim())}
+                  >
+                    Join
+                  </button>
+                </div>
               </div>
             </div>
             {error && <p className="setup-error">{error}</p>}
@@ -786,57 +797,7 @@ function OnlineLobby({
           </ul>
           {isHost ? (
             <>
-              <label className="setup-field">
-                <span>Minimum fan</span>
-                <select
-                  className="setup-select"
-                  value={config.minFan}
-                  onChange={(e) => setConfig({ ...config, minFan: Number(e.target.value) })}
-                >
-                  {[0, 1, 2, 3].map((n) => (
-                    <option key={n} value={n}>
-                      {n}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="setup-field setup-field--check">
-                <input
-                  type="checkbox"
-                  checked={config.useFlowers}
-                  onChange={(e) => setConfig({ ...config, useFlowers: e.target.checked })}
-                />
-                <span>Flowers</span>
-              </label>
-              <label className="setup-field setup-field--check">
-                <input
-                  type="checkbox"
-                  checked={config.noFlowersBonus}
-                  onChange={(e) => setConfig({ ...config, noFlowersBonus: e.target.checked })}
-                />
-                <span>No-flowers bonus</span>
-              </label>
-              <label className="setup-field">
-                <span>Game length</span>
-                <select
-                  className="setup-select"
-                  value={config.gameLengthRounds}
-                  onChange={(e) => setConfig({ ...config, gameLengthRounds: Number(e.target.value) })}
-                >
-                  <option value={1}>1 round</option>
-                  <option value={2}>2 rounds</option>
-                  <option value={4}>4 rounds (full game)</option>
-                  <option value={0}>Endless</option>
-                </select>
-              </label>
-              <label className="setup-field setup-field--check">
-                <input
-                  type="checkbox"
-                  checked={config.consecutiveDealerBonus}
-                  onChange={(e) => setConfig({ ...config, consecutiveDealerBonus: e.target.checked })}
-                />
-                <span>Consecutive dealer bonus (連莊)</span>
-              </label>
+              <MatchConfigFields config={config} setConfig={setConfig} />
               <button type="button" className="btn-pixel" onClick={online.startGame}>
                 Start game
               </button>
@@ -962,13 +923,108 @@ function WinBanner({
   );
 }
 
+const GAME_LENGTH_OPTIONS: { value: number; label: string }[] = [
+  { value: 1, label: "1 round" },
+  { value: 2, label: "2 rounds" },
+  { value: 4, label: "4 rounds (full game)" },
+  { value: 0, label: "Endless" },
+];
+
+function gameLengthIndex(value: number): number {
+  const i = GAME_LENGTH_OPTIONS.findIndex((o) => o.value === value);
+  return i === -1 ? 0 : i;
+}
+
+function MatchConfigFields({
+  config,
+  setConfig,
+}: {
+  config: MatchConfig;
+  setConfig: (config: MatchConfig) => void;
+}) {
+  return (
+    <>
+      <label className="setup-field setup-field--slider">
+        <span>Minimum fan</span>
+        <span className="setup-slider-row">
+          <input
+            type="range"
+            className="setup-slider"
+            min={0}
+            max={3}
+            step={1}
+            value={config.minFan}
+            onChange={(e) => setConfig({ ...config, minFan: Number(e.target.value) })}
+          />
+          <span className="setup-slider-value">{config.minFan}</span>
+        </span>
+      </label>
+      <label className="setup-field setup-field--check">
+        <input
+          type="checkbox"
+          checked={config.useFlowers}
+          onChange={(e) => setConfig({ ...config, useFlowers: e.target.checked })}
+        />
+        <span>Flowers</span>
+      </label>
+      <label className="setup-field setup-field--check">
+        <input
+          type="checkbox"
+          checked={config.noFlowersBonus}
+          onChange={(e) => setConfig({ ...config, noFlowersBonus: e.target.checked })}
+        />
+        <span>No-flowers bonus</span>
+      </label>
+      <label className="setup-field setup-field--slider">
+        <span>Game length</span>
+        <span className="setup-slider-row">
+          <input
+            type="range"
+            className="setup-slider"
+            min={0}
+            max={GAME_LENGTH_OPTIONS.length - 1}
+            step={1}
+            value={gameLengthIndex(config.gameLengthRounds)}
+            onChange={(e) =>
+              setConfig({ ...config, gameLengthRounds: GAME_LENGTH_OPTIONS[Number(e.target.value)]!.value })
+            }
+          />
+          <span className="setup-slider-value">
+            {GAME_LENGTH_OPTIONS[gameLengthIndex(config.gameLengthRounds)]!.label}
+          </span>
+        </span>
+      </label>
+      <label className="setup-field setup-field--check">
+        <input
+          type="checkbox"
+          checked={config.consecutiveDealerBonus}
+          onChange={(e) => setConfig({ ...config, consecutiveDealerBonus: e.target.checked })}
+        />
+        <span>Consecutive dealer bonus (連莊)</span>
+      </label>
+    </>
+  );
+}
+
 function App() {
   const [mode, setMode] = useState<"solo" | "online" | null>(null);
+  const [inviteRoomCode, setInviteRoomCode] = useState<string | null>(null);
+  useEffect(() => {
+    const room = new URLSearchParams(window.location.search).get("room");
+    if (room) {
+      setInviteRoomCode(room);
+      setMode("online");
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const solo = useGame();
   const online = useMultiplayerGame();
   const active = mode === "online" ? online : solo;
   const { game, dispatch, newGame, nextHand, startGame, config, setConfig, started, gameOver } = active;
   const mySeat: Seat = mode === "online" ? (online.mySeat ?? HUMAN_SEAT) : HUMAN_SEAT;
+  const onlineRealCount = online.lobbySeats.filter((s) => s !== null).length;
+  const onlineBotCount = 4 - onlineRealCount;
   const tableRef = useRef<HTMLDivElement>(null);
   useTableScale(tableRef, started);
   const [hoveredTile, setHoveredTile] = useState<TileId | null>(null);
@@ -1030,7 +1086,13 @@ function App() {
   }
 
   if (mode === "online" && !started) {
-    return <OnlineLobby online={online} onBack={() => setMode(null)} />;
+    return (
+      <OnlineLobby
+        online={online}
+        onBack={() => setMode(null)}
+        initialJoinCode={inviteRoomCode}
+      />
+    );
   }
 
   if (!started) {
@@ -1045,61 +1107,11 @@ function App() {
             <div className="brand-sub">
               HONG KONG
               <br />
-              HOTSEAT · 3 BOTS
+              VS 3 BOTS
             </div>
           </div>
           <div className="setup-card">
-            <label className="setup-field">
-              <span>Minimum fan</span>
-              <select
-                className="setup-select"
-                value={config.minFan}
-                onChange={(e) => setConfig({ ...config, minFan: Number(e.target.value) })}
-              >
-                {[0, 1, 2, 3].map((n) => (
-                  <option key={n} value={n}>
-                    {n}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="setup-field setup-field--check">
-              <input
-                type="checkbox"
-                checked={config.useFlowers}
-                onChange={(e) => setConfig({ ...config, useFlowers: e.target.checked })}
-              />
-              <span>Flowers</span>
-            </label>
-            <label className="setup-field setup-field--check">
-              <input
-                type="checkbox"
-                checked={config.noFlowersBonus}
-                onChange={(e) => setConfig({ ...config, noFlowersBonus: e.target.checked })}
-              />
-              <span>No-flowers bonus</span>
-            </label>
-            <label className="setup-field">
-              <span>Game length</span>
-              <select
-                className="setup-select"
-                value={config.gameLengthRounds}
-                onChange={(e) => setConfig({ ...config, gameLengthRounds: Number(e.target.value) })}
-              >
-                <option value={1}>1 round</option>
-                <option value={2}>2 rounds</option>
-                <option value={4}>4 rounds (full game)</option>
-                <option value={0}>Endless</option>
-              </select>
-            </label>
-            <label className="setup-field setup-field--check">
-              <input
-                type="checkbox"
-                checked={config.consecutiveDealerBonus}
-                onChange={(e) => setConfig({ ...config, consecutiveDealerBonus: e.target.checked })}
-              />
-              <span>Consecutive dealer bonus (連莊)</span>
-            </label>
+            <MatchConfigFields config={config} setConfig={setConfig} />
             <button type="button" className="btn-pixel" onClick={startGame}>
               Start game
             </button>
@@ -1162,11 +1174,23 @@ function App() {
         <div className="brand-box">
           <div className="brand-title">MAHJONG</div>
           <div className="brand-rule" />
-          <div className="brand-sub">
-            HONG KONG
-            <br />
-            HOTSEAT · 3 BOTS
-          </div>
+          {mode === "online" ? (
+            <>
+              <div className="brand-sub">
+                {onlineRealCount} PLAYER{onlineRealCount === 1 ? "" : "S"}
+                {onlineBotCount > 0 && ` · ${onlineBotCount} BOT${onlineBotCount === 1 ? "" : "S"}`}
+              </div>
+              {onlineBotCount > 0 && online.roomCode && (
+                <RoomCodeDisplay roomCode={online.roomCode} autoCopy={false} />
+              )}
+            </>
+          ) : (
+            <div className="brand-sub">
+              HONG KONG
+              <br />
+              VS 3 BOTS
+            </div>
+          )}
         </div>
         <div className="stat-pair">
           <div className="stat-box">

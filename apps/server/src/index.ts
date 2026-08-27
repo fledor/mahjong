@@ -55,13 +55,16 @@ function handleMessage(conn: Connection, message: ClientMessage): void {
     case "joinRoom": {
       const room = getRoom(message.code);
       if (!room) return send(conn.ws, { type: "error", message: "room not found" });
-      if (room.game) return send(conn.ws, { type: "error", message: "game already started" });
       const result = joinRoom(room, message.name, conn.ws);
       if (!result) return send(conn.ws, { type: "error", message: "room is full" });
       conn.room = room;
       conn.seat = result.seat;
       send(conn.ws, { type: "joined", code: room.code, seat: result.seat, token: result.token });
       broadcastLobby(room);
+      if (room.game) {
+        broadcastState(room);
+        scheduleNext(room);
+      }
       return;
     }
 
