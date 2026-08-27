@@ -125,6 +125,14 @@
   color: #dcb173;
 }
 
+.brand-ruleset {
+  font-family: "Silkscreen", monospace;
+  font-size: 12px;
+  line-height: 1.8;
+  letter-spacing: 0.1em;
+  color: #f4e0bb;
+}
+
 .brand-sub--copy {
   display: flex;
   flex-direction: column;
@@ -905,6 +913,104 @@
   justify-content: flex-start;
   padding-top: 130px;
   gap: 18px;
+}
+
+.setup-shell--hidden {
+  display: none;
+}
+
+.crt-sweep-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 3px;
+  background: linear-gradient(to right, transparent, rgba(255, 214, 140, 0.65), transparent);
+  box-shadow: 0 0 11px 3px rgba(255, 200, 120, 0.35);
+  pointer-events: none;
+  z-index: 50;
+  animation: crt-sweep-line-move 550ms linear forwards;
+}
+
+@keyframes crt-sweep-line-move {
+  from {
+    top: 0%;
+    opacity: 1;
+  }
+  90% {
+    opacity: 1;
+  }
+  to {
+    top: 100%;
+    opacity: 0;
+  }
+}
+
+.table-scale--sweeping {
+  animation: table-scale-reveal 550ms linear forwards;
+}
+
+@keyframes table-scale-reveal {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0 0 0% 0);
+  }
+}
+
+.corner--hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ruleset-cards {
+  display: flex;
+  gap: 0.7rem;
+}
+
+.ruleset-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.7rem 0.5rem;
+  border: 2px solid #6a4a2c;
+  background: rgba(14, 9, 5, 0.92);
+  color: #dcb173;
+  font-family: "Silkscreen", monospace;
+  cursor: pointer;
+}
+
+.ruleset-card:hover:not(:disabled) {
+  border-color: #6b4526;
+  color: #f4e0bb;
+}
+
+.ruleset-card--selected {
+  border-color: #e8a33d;
+  color: #f4e0bb;
+  box-shadow: inset 0 0 0 1px rgba(232, 163, 61, 0.35);
+}
+
+.ruleset-card:disabled {
+  color: #7a6448;
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.ruleset-card-name {
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.ruleset-card-descriptor {
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.75;
 }
 
 .setup-card {

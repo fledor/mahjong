@@ -20,6 +20,7 @@ import {
 } from "@mahjong/rules-engine";
 import type { LobbySeat, MatchConfig } from "@mahjong/protocol";
 import {
+  useCallback,
   useContext,
   useEffect,
   useRef,
@@ -772,17 +773,21 @@ function randomPosInSlot(slot: AmbientSlot): { left: number; top: number } {
   };
 }
 
-function AmbientTile({ slot }: { slot: AmbientSlot }) {
+const AMBIENT_FORCED_DESPAWN_MS = 250;
+
+function AmbientTile({ slot, forceDespawn }: { slot: AmbientSlot; forceDespawn: boolean }) {
   const [phase, setPhase] = useState<"in" | "hold" | "out" | "gap">("gap");
   const [tile, setTile] = useState<TileId>(randomAmbientTile);
   const [pos, setPos] = useState(() => randomPosInSlot(slot));
   const [delays, setDelays] = useState(() => randomCellDelays(AMBIENT_ASSEMBLE_RANGE[1]));
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
+  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   useEffect(() => {
     let cancelled = false;
-    const timers: ReturnType<typeof setTimeout>[] = [];
     const after = (ms: number, fn: () => void) => {
-      timers.push(
+      timersRef.current.push(
         setTimeout(() => {
           if (!cancelled) fn();
         }, ms),
@@ -815,9 +820,22 @@ function AmbientTile({ slot }: { slot: AmbientSlot }) {
 
     return () => {
       cancelled = true;
-      timers.forEach(clearTimeout);
+      timersRef.current.forEach(clearTimeout);
+      timersRef.current = [];
     };
   }, [slot]);
+
+  useEffect(() => {
+    if (!forceDespawn) return;
+    if (phaseRef.current !== "in" && phaseRef.current !== "hold") return;
+    timersRef.current.forEach(clearTimeout);
+    timersRef.current = [];
+    setDelays(randomCellDelays(AMBIENT_FORCED_DESPAWN_MS));
+    setPhase("out");
+    timersRef.current.push(
+      setTimeout(() => setPhase("gap"), AMBIENT_FORCED_DESPAWN_MS + AMBIENT_CELL_TRANSITION_MS),
+    );
+  }, [forceDespawn]);
 
   const revealed = phase === "in" || phase === "hold";
 
@@ -854,11 +872,11 @@ function AmbientTile({ slot }: { slot: AmbientSlot }) {
   );
 }
 
-function AmbientTileLayer() {
+function AmbientTileLayer({ forceDespawn = false }: { forceDespawn?: boolean }) {
   return (
     <div className="ambient-layer">
       {AMBIENT_SLOTS.map((slot, i) => (
-        <AmbientTile key={i} slot={slot} />
+        <AmbientTile key={i} slot={slot} forceDespawn={forceDespawn} />
       ))}
     </div>
   );
@@ -869,10 +887,12 @@ const LAST_NAME_KEY = "mahjong-last-name";
 function OnlineLobby({
   online,
   onBack,
+  onStartGame,
   initialJoinCode,
 }: {
   online: ReturnType<typeof useMultiplayerGame>;
   onBack: () => void;
+  onStartGame: () => void;
   initialJoinCode: string | null;
 }) {
   const [name, setName] = useState(() => localStorage.getItem(LAST_NAME_KEY) ?? "");
@@ -985,7 +1005,7 @@ function OnlineLobby({
       {isHost ? (
         <>
           <MatchConfigFields config={config} setConfig={setConfig} isOnline />
-          <button type="button" className="btn-pixel" onClick={online.startGame}>
+          <button type="button" className="btn-pixel" onClick={onStartGame}>
             Start game
           </button>
         </>
@@ -1430,8 +1450,40 @@ function MatchConfigFields({
   );
 }
 
+const START_TILE_DESPAWN_MS = 800;
+const START_SWEEP_MS = 550;
+const START_WAIT_TIMEOUT_MS = 8000;
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function waitUntil(check: () => boolean, timeoutMs: number, pollMs = 50): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  while (!check()) {
+    if (Date.now() >= deadline) return false;
+    await delay(pollMs);
+  }
+  return true;
+}
+
+type RulesetId = "hk" | "wenzhou" | "mcr";
+interface RulesetInfo {
+  id: RulesetId;
+  name: string;
+  descriptor: string;
+  disabled?: boolean;
+}
+const RULESETS: RulesetInfo[] = [
+  { id: "hk", name: "Hong Kong", descriptor: "Fast & Simple" },
+  { id: "wenzhou", name: "Wenzhou", descriptor: "Regional & Unique", disabled: true },
+  { id: "mcr", name: "MCR", descriptor: "Official & Complex", disabled: true },
+];
+
 function App() {
   const [mode, setMode] = useState<"solo" | "online" | null>(null);
+  const [ruleset, setRuleset] = useState<RulesetId>("hk");
+  const rulesetName = RULESETS.find((r) => r.id === ruleset)!.name.toUpperCase();
   const [inviteRoomCode, setInviteRoomCode] = useState<string | null>(null);
   useEffect(() => {
     const room = new URLSearchParams(window.location.search).get("room");
@@ -1446,7 +1498,39 @@ function App() {
   const online = useMultiplayerGame();
   const active = mode === "online" ? online : solo;
   const { game, dispatch, nextHand, startGame, config, setConfig, started, gameOver } = active;
-  const leaveGame = mode === "online" ? online.newGame : () => setMode(null);
+  const leaveGame =
+    mode === "online"
+      ? online.newGame
+      : () => {
+          solo.newGame();
+          setMode(null);
+        };
+  const [startPhase, setStartPhase] = useState<"idle" | "despawning" | "sweeping">("idle");
+  const startedRef = useRef(started);
+  useEffect(() => {
+    startedRef.current = started;
+  }, [started]);
+  const startTransitionIdRef = useRef(0);
+  const beginStartTransition = useCallback((doStart: () => void) => {
+    const id = ++startTransitionIdRef.current;
+    const stillCurrent = () => startTransitionIdRef.current === id;
+    doStart();
+    setStartPhase("despawning");
+    (async () => {
+      await delay(START_TILE_DESPAWN_MS);
+      const ok = await waitUntil(() => startedRef.current, START_WAIT_TIMEOUT_MS);
+      if (!stillCurrent()) return;
+      if (!ok) {
+        setStartPhase("idle");
+        return;
+      }
+      setStartPhase("sweeping");
+      await delay(START_SWEEP_MS);
+      if (!stillCurrent()) return;
+      setStartPhase("idle");
+    })();
+  }, []);
+  const showMenu = !started || startPhase === "despawning";
   const mySeat: Seat = mode === "online" ? (online.mySeat ?? HUMAN_SEAT) : HUMAN_SEAT;
   const deadlineAt = mode === "online" ? online.deadlineAt : null;
   const onlineRealCount = online.lobbySeats.filter((s) => s !== null).length;
@@ -1487,24 +1571,19 @@ function App() {
   }, [flash]);
   const flashLive = flash !== null && game.players[flash.seat]!.discards.length > flash.index;
 
-  if (!started) {
+  if (showMenu) {
+    const menuHidden = startPhase !== "idle";
     return (
       <div className="app-shell">
         <div className="crt-overlay" />
         <div className="vignette-overlay" />
-        <AmbientTileLayer />
-        <div className="setup-shell">
+        <AmbientTileLayer forceDespawn={startPhase === "despawning"} />
+        <div className={`setup-shell${menuHidden ? " setup-shell--hidden" : ""}`}>
           <div className="brand-box">
             <div className="brand-title">MAHJONG</div>
             <div className="brand-rule" />
-            {mode === null && <div className="brand-sub">HONG KONG</div>}
-            {mode === "solo" && (
-              <div className="brand-sub">
-                HONG KONG
-                <br />
-                VS 3 BOTS
-              </div>
-            )}
+            <div className="brand-ruleset">{rulesetName}</div>
+            {mode === "solo" && <div className="brand-sub">VS 3 BOTS</div>}
             {mode === "online" && online.roomCode === null && (
               <div className="brand-sub">{inviteRoomCode ? `JOINING ROOM ${inviteRoomCode}` : "PLAY ONLINE"}</div>
             )}
@@ -1513,22 +1592,43 @@ function App() {
             )}
           </div>
           {mode === null && (
-            <div className="setup-card">
-              <button type="button" className="btn-pixel" onClick={() => setMode("solo")}>
-                Play solo
-              </button>
-              <button type="button" className="btn-pixel btn-pixel--ghost" onClick={() => setMode("online")}>
-                Play online
-              </button>
-            </div>
+            <>
+              <div className="ruleset-cards">
+                {RULESETS.map((r) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    className={`ruleset-card${ruleset === r.id ? " ruleset-card--selected" : ""}`}
+                    disabled={r.disabled}
+                    onClick={() => setRuleset(r.id)}
+                  >
+                    <span className="ruleset-card-name">{r.name}</span>
+                    <span className="ruleset-card-descriptor">{r.descriptor}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="setup-card">
+                <button type="button" className="btn-pixel" onClick={() => setMode("solo")}>
+                  Play solo
+                </button>
+                <button type="button" className="btn-pixel btn-pixel--ghost" onClick={() => setMode("online")}>
+                  Play online
+                </button>
+              </div>
+            </>
           )}
           {mode === "online" && (
-            <OnlineLobby online={online} onBack={() => setMode(null)} initialJoinCode={inviteRoomCode} />
+            <OnlineLobby
+              online={online}
+              onBack={() => setMode(null)}
+              onStartGame={() => beginStartTransition(online.startGame)}
+              initialJoinCode={inviteRoomCode}
+            />
           )}
           {mode === "solo" && (
             <div className="setup-card setup-card--settings">
               <MatchConfigFields config={config} setConfig={setConfig} />
-              <button type="button" className="btn-pixel" onClick={startGame}>
+              <button type="button" className="btn-pixel" onClick={() => beginStartTransition(startGame)}>
                 Start game
               </button>
               <button type="button" className="btn-pixel btn-pixel--ghost" onClick={() => setMode(null)}>
@@ -1549,6 +1649,7 @@ function App() {
   const myClaim = game.phase === "claim" && game.pendingClaim?.seat === mySeat;
   const isMyDiscardTurn = game.phase === "discard" && game.current === mySeat;
   const showTurnTimer = deadlineAt !== null && (isMyDiscardTurn || myClaim);
+  const cornerVisibility = startPhase === "sweeping" ? " corner--hidden" : "";
   const legalActions = isMyDiscardTurn || myClaim ? getLegalActions(game) : [];
   const canZimo = isMyDiscardTurn && legalActions.some((a) => a.type === "zimo");
   const canFlowerWin = isMyDiscardTurn && legalActions.some((a) => a.type === "flower-win");
@@ -1589,12 +1690,14 @@ function App() {
     <div className="app-shell">
       <div className="crt-overlay" />
       <div className="vignette-overlay" />
+      {startPhase === "sweeping" && <div className="crt-sweep-line" />}
       <div className="rotate-hint">Rotate your device for the best view</div>
 
-      <div className="corner corner--left">
+      <div className={`corner corner--left${cornerVisibility}`}>
         <div className="brand-box">
           <div className="brand-title">MAHJONG</div>
           <div className="brand-rule" />
+          <div className="brand-ruleset">{rulesetName}</div>
           {mode === "online" ? (
             <>
               <div className="brand-sub">
@@ -1606,11 +1709,7 @@ function App() {
               )}
             </>
           ) : (
-            <div className="brand-sub">
-              HONG KONG
-              <br />
-              VS 3 BOTS
-            </div>
+            <div className="brand-sub">VS 3 BOTS</div>
           )}
         </div>
         <div className="stat-pair">
@@ -1648,7 +1747,7 @@ function App() {
         </button>
       </div>
 
-      <div className="corner corner--right">
+      <div className={`corner corner--right${cornerVisibility}`}>
         <div className="rules-box">
           <button
             type="button"
@@ -1734,7 +1833,7 @@ function App() {
         </div>
       </div>
 
-      <div className="table-scale" ref={tableRef}>
+      <div className={`table-scale${startPhase === "sweeping" ? " table-scale--sweeping" : ""}`} ref={tableRef}>
       <main className="board">
         <OpponentPanel side="top" game={game} mySeat={mySeat} lobbySeats={onlineLobbySeats} hoveredTile={hoveredTile} setHoveredTile={setHoveredTile} />
         <OpponentPanel side="left" game={game} mySeat={mySeat} lobbySeats={onlineLobbySeats} hoveredTile={hoveredTile} setHoveredTile={setHoveredTile} />
