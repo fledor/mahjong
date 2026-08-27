@@ -62,8 +62,8 @@ function handleMessage(conn: Connection, message: ClientMessage): void {
       send(conn.ws, { type: "joined", code: room.code, seat: result.seat, token: result.token });
       broadcastLobby(room);
       if (room.game) {
-        broadcastState(room);
         scheduleNext(room);
+        broadcastState(room);
       }
       return;
     }
@@ -79,8 +79,8 @@ function handleMessage(conn: Connection, message: ClientMessage): void {
       send(conn.ws, { type: "reconnected", seat: message.seat });
       broadcastLobby(room);
       if (room.game) {
-        broadcastState(room);
         scheduleNext(room);
+        broadcastState(room);
       }
       return;
     }
@@ -91,8 +91,8 @@ function handleMessage(conn: Connection, message: ClientMessage): void {
       }
       if (conn.room.game) return;
       startRoomGame(conn.room, message.config);
-      broadcastState(conn.room);
       scheduleNext(conn.room);
+      broadcastState(conn.room);
       return;
     }
 

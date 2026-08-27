@@ -46,6 +46,7 @@ export function useMultiplayerGame() {
   const [mySeat, setMySeat] = useState<Seat | null>(null);
   const [lobbySeats, setLobbySeats] = useState<(LobbySeat | null)[]>([null, null, null, null]);
   const [error, setError] = useState<string | null>(null);
+  const [deadlineAt, setDeadlineAt] = useState<number | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
   const sessionRef = useRef<StoredSession | null>(null);
@@ -62,6 +63,7 @@ export function useMultiplayerGame() {
     setLobbySeats([null, null, null, null]);
     setError(null);
     setGame(createGame({}));
+    setDeadlineAt(null);
     setConfig(DEFAULT_CONFIG);
   }, []);
 
@@ -102,6 +104,7 @@ export function useMultiplayerGame() {
         setGame(reviveGameState(message.game));
         setGameOver(message.gameOver);
         setStarted(true);
+        setDeadlineAt(message.deadlineAt);
         return;
       case "error":
         if (reconnectingRef.current) {
@@ -184,6 +187,7 @@ export function useMultiplayerGame() {
     setConfig,
     started,
     gameOver,
+    deadlineAt,
     roomCode,
     mySeat,
     lobbySeats,

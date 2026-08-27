@@ -175,7 +175,7 @@ const PATTERN_INFO: Record<string, PatternInfo> = {
   Flower: {
     tiles: [SEASON_TILE_IDS[0]!],
     description:
-      "A flower or season tile matching your own seat wind — 1 fan each. A non-matching one scores nothing on its own (collecting all 4 seasons or all 4 flowers is its own separate +2 fan bonus, regardless of seat).",
+      "A flower or season matching your own seat wind: 1 fan each. A non-matching one scores nothing on its own. All 4 seasons or all 4 flowers is a separate +2 fan bonus.",
   },
   "All Chow": {
     tiles: t("1w", "2w", "3w", "4t", "5t", "6t", "1o", "2o", "3o", "7o", "8o", "9o"),
@@ -284,6 +284,22 @@ function WindBadge({ seat, dealer }: { seat: Seat; dealer: Seat }) {
       {WIND_GLYPH[wind]} {WIND_PINYIN[wind]}
       {showTileLabels && ` (${WIND_ENGLISH[wind]})`}
     </span>
+  );
+}
+
+function TurnTimer({ deadlineAt }: { deadlineAt: number }) {
+  const [remainingMs, setRemainingMs] = useState(() => Math.max(0, deadlineAt - Date.now()));
+  useEffect(() => {
+    const tick = () => setRemainingMs(Math.max(0, deadlineAt - Date.now()));
+    tick();
+    const interval = setInterval(tick, 200);
+    return () => clearInterval(interval);
+  }, [deadlineAt]);
+  const seconds = Math.ceil(remainingMs / 1000);
+  return (
+    <div className={`turn-timer${seconds <= 5 ? " turn-timer--low" : ""}`}>
+      {seconds}s
+    </div>
   );
 }
 
@@ -856,7 +872,6 @@ function WinBanner({
   game,
   mySeat,
   lobbySeats,
-  isOnline,
   onNext,
   onNewGame,
   gameOver,
@@ -864,12 +879,10 @@ function WinBanner({
   game: GameState;
   mySeat: Seat;
   lobbySeats?: (LobbySeat | null)[];
-  isOnline?: boolean;
   onNext: () => void;
   onNewGame: () => void;
   gameOver: boolean;
 }) {
-  const newGameLabel = isOnline ? "Leave game" : "New game";
   const settlement = settleScore(game);
   const finalStandings = gameOver && (
     <div className="win-score">
@@ -912,7 +925,7 @@ function WinBanner({
               </button>
             )}
             <button type="button" className="btn-pixel btn-pixel--ghost" onClick={onNewGame}>
-              {newGameLabel}
+              Leave game
             </button>
           </div>
         </div>
@@ -957,7 +970,7 @@ function WinBanner({
             </button>
           )}
           <button type="button" className="btn-pixel btn-pixel--ghost" onClick={onNewGame}>
-            {newGameLabel}
+            Leave game
           </button>
         </div>
       </div>
@@ -1008,38 +1021,34 @@ function SliderTicks({ count, defaultIndex }: { count: number; defaultIndex: num
 const SETTING_INFO: Record<string, PatternInfo> = {
   minFan: {
     tiles: [],
-    description:
-      "The minimum fan a hand must be worth to declare a win. 3 is the standard Hong Kong old-style threshold.",
+    description: "Minimum fan needed to declare a win. 3 is the standard Hong Kong old-style threshold.",
   },
   flowers: {
     tiles: [SEASON_TILE_IDS[0]!, FLOWER_TILE_IDS[0]!],
     description:
-      "Includes the 8 flower/season tiles (春夏秋冬 梅蘭菊竹) in the wall. Only one matching your own seat wind scores fan (1 each) — a non-matching one scores nothing on its own, though all 4 seasons or all 4 flowers together is a separate +2 fan bonus.",
+      "Adds the 8 flower/season tiles (春夏秋冬 梅蘭菊竹). Matching your own seat wind scores 1 fan each; a non-matching one scores nothing. All 4 seasons or all 4 flowers is a separate +2 fan bonus.",
   },
   noFlowersBonus: {
     tiles: [],
-    description:
-      "House rule: a bonus fan for winning having drawn zero flower/season tiles the whole hand. Only meaningful with Flowers enabled — with them off, every hand already has zero.",
+    description: "House rule: +1 fan for winning without drawing any flower/season tile. Requires Flowers on.",
   },
   gameLength: {
     tiles: [],
     description:
-      "How many full wind rounds make up the match — 4 dealer terms per round, so 4 rounds (16 terms) is a traditional full game. Endless keeps dealing hands with no final standings screen.",
+      "Wind rounds in the match, 4 dealer terms each. 4 rounds (16 terms) is a traditional full game. Endless deals forever, no final standings.",
   },
   consecutiveDealerBonus: {
     tiles: t("dong", "dong", "dong"),
-    description:
-      "House rule (連莊): the dealer gains +1 fan per hand they've already retained the deal in a row. Off by default — Hong Kong old style has no one fixed value for this.",
+    description: "House rule (連莊): +1 fan per hand the dealer has already retained the deal in a row.",
   },
   timeBank: {
     tiles: [],
     description:
-      "Each seat's standing decision time, like a chess clock — not a flat per-turn limit. A slow decision genuinely spends down the bank; acting faster leaves more for later turns.",
+      "Each seat's total decision time for the whole match, like a chess clock — not a per-turn limit. It only ever goes down, aside from the increment below.",
   },
   timeBankIncrement: {
     tiles: [],
-    description:
-      "Time added back to a seat's bank after every one of their decisions, whether they acted in time or not — keeps a seat that's briefly away from staying stuck at an empty bank forever.",
+    description: "Time added back to a seat's bank after each of their decisions, on time or not.",
   },
 };
 
@@ -1278,8 +1287,10 @@ function App() {
   const solo = useGame();
   const online = useMultiplayerGame();
   const active = mode === "online" ? online : solo;
-  const { game, dispatch, newGame, nextHand, startGame, config, setConfig, started, gameOver } = active;
+  const { game, dispatch, nextHand, startGame, config, setConfig, started, gameOver } = active;
+  const leaveGame = mode === "online" ? online.newGame : () => setMode(null);
   const mySeat: Seat = mode === "online" ? (online.mySeat ?? HUMAN_SEAT) : HUMAN_SEAT;
+  const deadlineAt = mode === "online" ? online.deadlineAt : null;
   const onlineRealCount = online.lobbySeats.filter((s) => s !== null).length;
   const onlineBotCount = 4 - onlineRealCount;
   const onlineLobbySeats = mode === "online" ? online.lobbySeats : undefined;
@@ -1287,8 +1298,7 @@ function App() {
   useTableScale(tableRef, started);
   const [hoveredTile, setHoveredTile] = useState<TileId | null>(null);
   const [hoverIndex, setHoverIndex] = useState(-1);
-  const [rulesOpen, setRulesOpen] = useState(false);
-  const [turnOrderOpen, setTurnOrderOpen] = useState(false);
+  const [openReferencePanel, setOpenReferencePanel] = useState<"fan" | "turnOrder" | null>(null);
   const [hoveredPattern, setHoveredPattern] = useState<string | null>(null);
   const [pinnedPattern, setPinnedPattern] = useState<string | null>(null);
   const togglePattern = (name: string) => setPinnedPattern((p) => (p === name ? null : name));
@@ -1389,6 +1399,7 @@ function App() {
 
   const myClaim = game.phase === "claim" && game.pendingClaim?.seat === mySeat;
   const isMyDiscardTurn = game.phase === "discard" && game.current === mySeat;
+  const showTurnTimer = deadlineAt !== null && (isMyDiscardTurn || myClaim);
   const legalActions = isMyDiscardTurn || myClaim ? getLegalActions(game) : [];
   const canZimo = isMyDiscardTurn && legalActions.some((a) => a.type === "zimo");
   const canFlowerWin = isMyDiscardTurn && legalActions.some((a) => a.type === "flower-win");
@@ -1479,44 +1490,13 @@ function App() {
             );
           })}
         </div>
-        <button type="button" className="btn-pixel" onClick={newGame}>
-          {mode === "online" ? "Leave game" : "New game"}
-        </button>
         <label className="corner-toggle">
           <input type="checkbox" checked={showTileLabels} onChange={(e) => setShowTileLabels(e.target.checked)} />
           <span>Tile labels</span>
         </label>
-        <div className="rules-box">
-          <button
-            type="button"
-            className="rules-header"
-            onClick={() => setTurnOrderOpen((open) => !open)}
-            aria-label={turnOrderOpen ? "Collapse turn order" : "Expand turn order"}
-          >
-            <span className="rules-title">TURN ORDER</span>
-            <span className="rules-toggle">{turnOrderOpen ? "−" : "+"}</span>
-          </button>
-          {turnOrderOpen && (
-            <ul className="rules-list rules-list--text">
-              <li className="rules-row rules-row--text">
-                Dealer is always East (dong); the other 3 seats follow in turn order.
-              </li>
-              <li className="rules-row rules-row--text">
-                Dealer's own win or a draw keeps the deal. Any other seat winning
-                passes the deal to the fixed next seat — not to the winner.
-              </li>
-              <li className="rules-row rules-row--text">
-                One round = all 4 seats have dealt once. The prevalent wind
-                advances after each round; a full game is 4 rounds (16 dealer
-                terms).
-              </li>
-              <li className="rules-row rules-row--text">
-                With "Consecutive dealer bonus" on, each hand a dealer keeps the
-                deal beyond the first adds +1 fan to whoever wins that hand.
-              </li>
-            </ul>
-          )}
-        </div>
+        <button type="button" className="btn-pixel btn-pixel--danger" onClick={leaveGame}>
+          Leave game
+        </button>
       </div>
 
       <div className="corner corner--right">
@@ -1524,13 +1504,13 @@ function App() {
           <button
             type="button"
             className="rules-header"
-            onClick={() => setRulesOpen((open) => !open)}
-            aria-label={rulesOpen ? "Collapse fan values" : "Expand fan values"}
+            onClick={() => setOpenReferencePanel((p) => (p === "fan" ? null : "fan"))}
+            aria-label={openReferencePanel === "fan" ? "Collapse fan values" : "Expand fan values"}
           >
             <span className="rules-title">FAN VALUES</span>
-            <span className="rules-toggle">{rulesOpen ? "−" : "+"}</span>
+            <span className="rules-toggle">{openReferencePanel === "fan" ? "−" : "+"}</span>
           </button>
-          {rulesOpen && (
+          {openReferencePanel === "fan" && (
             <>
               <ul className="rules-list">
                 {FAN_VALUES_SORTED.filter(
@@ -1572,6 +1552,37 @@ function App() {
             </>
           )}
         </div>
+        <div className="rules-box">
+          <button
+            type="button"
+            className="rules-header"
+            onClick={() => setOpenReferencePanel((p) => (p === "turnOrder" ? null : "turnOrder"))}
+            aria-label={openReferencePanel === "turnOrder" ? "Collapse turn order" : "Expand turn order"}
+          >
+            <span className="rules-title">TURN ORDER</span>
+            <span className="rules-toggle">{openReferencePanel === "turnOrder" ? "−" : "+"}</span>
+          </button>
+          {openReferencePanel === "turnOrder" && (
+            <ul className="rules-list rules-list--text">
+              <li className="rules-row rules-row--text">
+                Dealer is always East (dong); the other 3 seats follow in turn order.
+              </li>
+              <li className="rules-row rules-row--text">
+                Dealer's own win or a draw keeps the deal. Any other seat winning
+                passes the deal to the fixed next seat — not to the winner.
+              </li>
+              <li className="rules-row rules-row--text">
+                One round = all 4 seats have dealt once. The prevalent wind
+                advances after each round; a full game is 4 rounds (16 dealer
+                terms).
+              </li>
+              <li className="rules-row rules-row--text">
+                With "Consecutive dealer bonus" on, each hand a dealer keeps the
+                deal beyond the first adds +1 fan to whoever wins that hand.
+              </li>
+            </ul>
+          )}
+        </div>
       </div>
 
       <div className="table-scale" ref={tableRef}>
@@ -1583,6 +1594,7 @@ function App() {
         <div className="felt">
           <div className="felt-inner">
             <div className="felt-frame" />
+            {showTurnTimer && <TurnTimer deadlineAt={deadlineAt!} />}
             <div className="felt-grid-outer">
               <div className="felt-grid">
                 <DiscardZone
@@ -1706,9 +1718,8 @@ function App() {
         game={game}
         mySeat={mySeat}
         lobbySeats={onlineLobbySeats}
-        isOnline={mode === "online"}
         onNext={nextHand}
-        onNewGame={newGame}
+        onNewGame={leaveGame}
         gameOver={gameOver}
       />
     </div>

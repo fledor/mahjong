@@ -20,5 +20,5 @@ export type ServerMessage =
   | { type: "joined"; code: string; seat: Seat; token: string }
   | { type: "reconnected"; seat: Seat }
   | { type: "lobby"; code: string; seats: (LobbySeat | null)[] }
-  | { type: "state"; game: GameState; gameOver: boolean }
+  | { type: "state"; game: GameState; gameOver: boolean; deadlineAt: number | null }
   | { type: "error"; message: string };

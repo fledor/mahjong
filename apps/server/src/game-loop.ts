@@ -43,9 +43,11 @@ export function broadcastState(room: Room): void {
   if (!room.game) return;
   const gameOver = matchIsOver(room);
   const game = room.game;
+  const deadline = room.pendingDeadline;
+  const deadlineAt = deadline?.isHumanBank ? deadline.firesAt : null;
   broadcast(
     room,
-    (seat): ServerMessage => ({ type: "state", game: redactGameStateFor(game, seat), gameOver }),
+    (seat): ServerMessage => ({ type: "state", game: redactGameStateFor(game, seat), gameOver, deadlineAt }),
   );
 }
 
@@ -68,14 +70,22 @@ export function scheduleNext(room: Room): void {
   const seat = actingSeat(game);
   if (seat === null) return;
   const armedAt = Date.now();
+  const arm = (delayMs: number, isHumanBank: boolean) => {
+    room.pendingDeadline = {
+      seat,
+      timer: setTimeout(() => runAutoTurn(room), delayMs),
+      armedAt,
+      firesAt: armedAt + delayMs,
+      isHumanBank,
+    };
+  };
 
   if (game.phase === "draw") {
-    room.pendingDeadline = { seat, timer: setTimeout(() => runAutoTurn(room), DRAW_DELAY_MS), armedAt, isHumanBank: false };
+    arm(DRAW_DELAY_MS, false);
   } else if (needsAutoAction(game, (s) => isBotSeat(room, s))) {
-    room.pendingDeadline = { seat, timer: setTimeout(() => runAutoTurn(room), BOT_DELAY_MS), armedAt, isHumanBank: false };
+    arm(BOT_DELAY_MS, false);
   } else {
-    const bankMs = Math.max(0, room.timeBankMs[seat] ?? 0);
-    room.pendingDeadline = { seat, timer: setTimeout(() => runAutoTurn(room), bankMs), armedAt, isHumanBank: true };
+    arm(Math.max(0, room.timeBankMs[seat] ?? 0), true);
   }
 }
 
@@ -88,8 +98,8 @@ function runAutoTurn(room: Room): void {
 export function applyValidatedAction(room: Room, action: Action): void {
   if (!room.game) return;
   room.game = applyAction(room.game, action);
-  broadcastState(room);
   scheduleNext(room);
+  broadcastState(room);
 }
 
 export function isLegalFor(room: Room, seat: Seat, action: Action): boolean {
@@ -122,6 +132,6 @@ function actionsEqual(a: Action, b: Action): boolean {
 export function advanceToNextHand(room: Room): void {
   if (!room.game || matchIsOver(room)) return;
   room.game = createGame(nextHandConfig(room.game));
-  broadcastState(room);
   scheduleNext(room);
+  broadcastState(room);
 }

@@ -14,7 +14,7 @@ export interface Room {
   seats: (RoomSeat | null)[];
   game: GameState | null;
   config: MatchConfig | null;
-  pendingDeadline: { seat: Seat; timer: NodeJS.Timeout; armedAt: number; isHumanBank: boolean } | null;
+  pendingDeadline: { seat: Seat; timer: NodeJS.Timeout; armedAt: number; firesAt: number; isHumanBank: boolean } | null;
   timeBankMs: number[];
 }
 

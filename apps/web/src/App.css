@@ -391,6 +391,11 @@
   box-shadow: 0 2px 0 #2a1b10;
 }
 
+.btn-pixel--danger:hover {
+  border-color: #e85d5d;
+  color: #ffb3b3;
+}
+
 /* --- Board: opponents around a felt square --- */
 
 .board {
@@ -621,6 +626,25 @@
   inset: 16px;
   border: 1px dashed rgba(233, 197, 134, 0.14);
   pointer-events: none;
+}
+
+.turn-timer {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  font-family: "Silkscreen", monospace;
+  font-size: 20px;
+  letter-spacing: 0.06em;
+  color: #e9d8b8;
+  background: rgba(10, 7, 4, 0.75);
+  border: 2px solid rgba(233, 197, 134, 0.3);
+  padding: 6px 10px;
+  pointer-events: none;
+}
+
+.turn-timer--low {
+  color: #ffb3b3;
+  border-color: #e85d5d;
 }
 
 .felt-grid-outer {
