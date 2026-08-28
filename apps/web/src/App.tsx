@@ -1144,7 +1144,10 @@ function WinBanner({
       <div className="win-fan">Wins so far</div>
       <ul>
         {[...game.scores]
-          .map((wins, seatIndex) => ({ seat: seatIndex as Seat, wins }))
+          .map((wins, seatIndex) => ({
+            seat: seatIndex as Seat,
+            wins: wins + (seatIndex === game.winner ? 1 : 0),
+          }))
           .sort((a, b) => b.wins - a.wins)
           .map(({ seat, wins }) => (
             <li key={seat}>
@@ -1281,6 +1284,8 @@ const TIME_BANK_STEP = 5;
 const TIME_BANK_DEFAULT = 20;
 const TIME_BANK_INCREMENT_MAX = 10;
 const TIME_BANK_INCREMENT_DEFAULT = 3;
+const TIME_BANK_DEFAULT_WENZHOU = 30;
+const TIME_BANK_INCREMENT_DEFAULT_WENZHOU = 5;
 
 function summarizeConfig(config: MatchConfig, isOnline?: boolean): string {
   const parts: string[] = [];
@@ -1296,8 +1301,11 @@ function summarizeConfig(config: MatchConfig, isOnline?: boolean): string {
     if (!config.timersEnabled) {
       parts.push("no timer");
     } else {
-      if (config.timeBankSeconds !== TIME_BANK_DEFAULT) parts.push(`${config.timeBankSeconds}s bank`);
-      if (config.timeBankIncrementSeconds !== TIME_BANK_INCREMENT_DEFAULT) {
+      const bankDefault = config.ruleset === "wenzhou" ? TIME_BANK_DEFAULT_WENZHOU : TIME_BANK_DEFAULT;
+      const incrementDefault =
+        config.ruleset === "wenzhou" ? TIME_BANK_INCREMENT_DEFAULT_WENZHOU : TIME_BANK_INCREMENT_DEFAULT;
+      if (config.timeBankSeconds !== bankDefault) parts.push(`${config.timeBankSeconds}s bank`);
+      if (config.timeBankIncrementSeconds !== incrementDefault) {
         parts.push(`+${config.timeBankIncrementSeconds}s/turn`);
       }
     }
@@ -1411,7 +1419,10 @@ function MatchConfigFields({
                     />
                     <SliderTicks
                       count={(TIME_BANK_MAX - TIME_BANK_MIN) / TIME_BANK_STEP + 1}
-                      defaultIndex={(TIME_BANK_DEFAULT - TIME_BANK_MIN) / TIME_BANK_STEP}
+                      defaultIndex={
+                        ((config.ruleset === "wenzhou" ? TIME_BANK_DEFAULT_WENZHOU : TIME_BANK_DEFAULT) - TIME_BANK_MIN) /
+                        TIME_BANK_STEP
+                      }
                     />
                   </span>
                   <span className="setup-slider-value" style={{ minWidth: SLIDER_VALUE_WIDTH }}>
@@ -1438,7 +1449,12 @@ function MatchConfigFields({
                       disabled={!config.timersEnabled}
                       onChange={(e) => setConfig({ ...config, timeBankIncrementSeconds: Number(e.target.value) })}
                     />
-                    <SliderTicks count={TIME_BANK_INCREMENT_MAX + 1} defaultIndex={TIME_BANK_INCREMENT_DEFAULT} />
+                    <SliderTicks
+                      count={TIME_BANK_INCREMENT_MAX + 1}
+                      defaultIndex={
+                        config.ruleset === "wenzhou" ? TIME_BANK_INCREMENT_DEFAULT_WENZHOU : TIME_BANK_INCREMENT_DEFAULT
+                      }
+                    />
                   </span>
                   <span className="setup-slider-value" style={{ minWidth: SLIDER_VALUE_WIDTH }}>
                     {config.timeBankIncrementSeconds}s
@@ -1649,12 +1665,32 @@ function App() {
   useEffect(() => {
     const engineRuleset = toEngineRuleset(ruleset);
     const useFlowers = engineRuleset === "hongkong";
-    solo.setConfig((c) => ({ ...c, ruleset: engineRuleset, useFlowers }));
-    online.setConfig((c) => ({ ...c, ruleset: engineRuleset, useFlowers }));
+    const applyRuleset = (c: MatchConfig): MatchConfig => ({
+      ...c,
+      ruleset: engineRuleset,
+      useFlowers,
+      ...(engineRuleset === "wenzhou"
+        ? {
+            timeBankSeconds: TIME_BANK_DEFAULT_WENZHOU,
+            timeBankIncrementSeconds: TIME_BANK_INCREMENT_DEFAULT_WENZHOU,
+          }
+        : {}),
+    });
+    solo.setConfig(applyRuleset);
+    online.setConfig(applyRuleset);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ruleset]);
   const active = mode === "online" ? online : solo;
   const { game, dispatch, nextHand, startGame, config, setConfig, started, gameOver } = active;
+  useEffect(() => {
+    if (!started) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setConfirmLeaveOpen((open) => !open);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [started]);
   const leaveGame =
     mode === "online"
       ? online.newGame
@@ -1703,6 +1739,7 @@ function App() {
   useTableScale(tableRef, started);
   const [hoveredTile, setHoveredTile] = useState<TileId | null>(null);
   const [hoverIndex, setHoverIndex] = useState(-1);
+  const suppressHoverRef = useRef(false);
   const [openReferencePanel, setOpenReferencePanel] = useState<"fan" | "joker" | "turnOrder" | null>(null);
   const [hoveredPattern, setHoveredPattern] = useState<string | null>(null);
   const [pinnedPattern, setPinnedPattern] = useState<string | null>(null);
@@ -1902,6 +1939,7 @@ function App() {
     dispatch({ type: "discard", tile });
     setHoveredTile(null);
     setHoverIndex(-1);
+    suppressHoverRef.current = true;
   };
   const isMyTurn = game.current === mySeat && (game.phase === "discard" || game.phase === "draw");
 
@@ -2195,7 +2233,7 @@ function App() {
               setHoveredTile={setHoveredTile}
             />
           </div>
-          <div className="hand-row" style={{ width: handRowWidth }}>
+          <div className="hand-row" style={{ width: handRowWidth }} onMouseMove={() => (suppressHoverRef.current = false)}>
             {handTiles.map((tile, i) => {
               const isDrawn = i === drawnIndex;
               return (
@@ -2204,6 +2242,7 @@ function App() {
                   key={i}
                   style={isDrawn ? { marginLeft: DRAWN_GAP } : undefined}
                   onMouseEnter={() => {
+                    if (suppressHoverRef.current) return;
                     setHoverIndex(i);
                     setHoveredTile(tile);
                   }}

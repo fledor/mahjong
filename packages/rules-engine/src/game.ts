@@ -12,10 +12,10 @@ import { decomposeStandardHand } from "./decomposition.js";
 import { scoreHongKongHand, HongKongScore } from "./hongkong-scoring.js";
 import {
   canCompleteWenzhouHand,
-  isWildcard,
   possibleWenzhouChis,
   possibleWenzhouChisFromWildcard,
   spendForIdentity,
+  wenzhouDiscardKind,
   wenzhouUniformMelds,
 } from "./wenzhou.js";
 
@@ -382,16 +382,19 @@ export function getLegalActions(state: GameState, seat: Seat): Action[] {
       const actions: Action[] = [];
       const tile = state.lastDiscard.tile;
       const claimant = state.players[own.seat]!;
-      const fromWildcard = state.ruleset === "wenzhou" && isWildcard(tile, state.jokerTile!);
+      const kind = state.ruleset === "wenzhou" ? wenzhouDiscardKind(tile, state.jokerTile!) : "real";
       if (own.type === "chi") {
-        const chis = fromWildcard
-          ? possibleWenzhouChisFromWildcard(claimant.concealed, tile, state.jokerTile!)
-          : state.ruleset === "wenzhou"
-            ? possibleWenzhouChis(claimant.concealed, tile, state.jokerTile!)
-            : possibleChis(claimant, tile);
+        const chis =
+          kind === "joker"
+            ? possibleWenzhouChisFromWildcard(claimant.concealed, tile, state.jokerTile!)
+            : kind === "caishen"
+              ? possibleWenzhouChisFromWildcard(claimant.concealed, tile, state.jokerTile!, true)
+              : state.ruleset === "wenzhou"
+                ? possibleWenzhouChis(claimant.concealed, tile, state.jokerTile!)
+                : possibleChis(claimant, tile);
         for (const meld of chis) actions.push({ type: "claim", meld });
       } else if (state.ruleset === "wenzhou") {
-        const melds = wenzhouUniformMelds(claimant.concealed, tile, state.jokerTile!, fromWildcard);
+        const melds = wenzhouUniformMelds(claimant.concealed, tile, state.jokerTile!, kind);
         for (const meld of melds) actions.push({ type: "claim", meld });
       } else if (own.type === "gang") {
         actions.push({ type: "claim", meld: [tile, tile, tile, tile] });
@@ -591,8 +594,8 @@ function computeOpenClaims(
     if (hasEntry(seat)) continue;
     const concealed = players[seat]!.concealed;
     if (state.ruleset === "wenzhou") {
-      const fromWildcard = isWildcard(tile, state.jokerTile!);
-      const melds = wenzhouUniformMelds(concealed, tile, state.jokerTile!, fromWildcard);
+      const kind = wenzhouDiscardKind(tile, state.jokerTile!);
+      const melds = wenzhouUniformMelds(concealed, tile, state.jokerTile!, kind);
       if (melds.length > 0) {
         claims.push({ seat, type: melds.some((m) => m.length === 4) ? "gang" : "peng" });
       }
@@ -604,12 +607,15 @@ function computeOpenClaims(
   }
   const next = nextSeat(discarder);
   const nextConcealed = players[next]!.concealed;
+  const kind = state.ruleset === "wenzhou" ? wenzhouDiscardKind(tile, state.jokerTile!) : "real";
   const chiCount =
-    state.ruleset === "wenzhou" && isWildcard(tile, state.jokerTile!)
+    kind === "joker"
       ? possibleWenzhouChisFromWildcard(nextConcealed, tile, state.jokerTile!).length
-      : state.ruleset === "wenzhou"
-        ? possibleWenzhouChis(nextConcealed, tile, state.jokerTile!).length
-        : possibleChis(players[next]!, tile).length;
+      : kind === "caishen"
+        ? possibleWenzhouChisFromWildcard(nextConcealed, tile, state.jokerTile!, true).length
+        : state.ruleset === "wenzhou"
+          ? possibleWenzhouChis(nextConcealed, tile, state.jokerTile!).length
+          : possibleChis(players[next]!, tile).length;
   if (!hasEntry(next) && chiCount > 0) {
     claims.push({ seat: next, type: "chi" });
   }

@@ -852,6 +852,46 @@ describe("wenzhou", () => {
     expect(settleScore(won)).toBeNull();
   });
 
+  it("does not let White Dragon substitute for a non-joker tile in a win", () => {
+    const joker = parseTile("9o");
+    // Same 4 pengs + pair, but the 5th peng would need White Dragon to stand
+    // in for 5o — which it can't, since Caishen only substitutes for the
+    // joker (9o), not for 5o. So the hand is not a win.
+    const hand = parseHand(
+      "1w 1w 1w 2t 2t 2t dong dong dong zhong zhong zhong nan nan 5o 5o bai",
+    );
+    const state = makeState([hand, empty(), empty(), empty()], {
+      phase: "discard",
+      current: 0,
+      allowSelfDrawWin: true,
+      lastDraw: parseTile("bai"),
+      ruleset: "wenzhou",
+      jokerTile: joker,
+      minFan: 99,
+    });
+    const actions = getLegalActions(state, 0);
+    expect(actions.some((a) => a.type === "zimo")).toBe(false);
+  });
+
+  it("lets White Dragon complete a meld of the joker's own identity in a win", () => {
+    const joker = parseTile("9o");
+    // "9o 9o bai" is a peng of 9o — bai substitutes for 9o specifically.
+    const hand = parseHand(
+      "1w 1w 1w 2t 2t 2t dong dong dong zhong zhong zhong nan nan 9o 9o bai",
+    );
+    const state = makeState([hand, empty(), empty(), empty()], {
+      phase: "discard",
+      current: 0,
+      allowSelfDrawWin: true,
+      lastDraw: parseTile("bai"),
+      ruleset: "wenzhou",
+      jokerTile: joker,
+      minFan: 99,
+    });
+    const actions = getLegalActions(state, 0);
+    expect(actions.some((a) => a.type === "zimo")).toBe(true);
+  });
+
   it("offers hu on a discard that wildcard-completes another seat's hand", () => {
     const joker = parseTile("9o");
     const discarder = parseHand("3w 4w 5w 6w 7w 8w 1o 2o 3o dong nan xi bei zhong fa bai 9o");
@@ -1105,6 +1145,38 @@ describe("wenzhou", () => {
     const claimed = applyAction(after, 1, claimAction);
     expect(claimed.players[1]!.melds).toHaveLength(1);
     expect(claimed.players[1]!.melds[0]!.kind).toBe("chi");
+  });
+
+  it("claims a discarded caishen into a chi as the joker tile", () => {
+    // Joker is 4t; the claimant holds 5t 6t. A discarded White Dragon stands
+    // in for 4t specifically, completing the 4t-5t-6t run.
+    const joker = parseTile("4t");
+    const bai = parseTile("bai");
+    const five = parseTile("5t");
+    const six = parseTile("6t");
+    const discarder = parseHand("bai 1o 2o 3o 4o 5o 6o 7o 8o dong nan xi bei");
+    const claimant = parseHand("5t 6t 1o 2o 3o 4o 5o 6o 7o 8o dong nan");
+    const state = makeState([discarder, claimant, empty(), empty()], {
+      phase: "discard",
+      current: 0,
+      ruleset: "wenzhou",
+      jokerTile: joker,
+    });
+    const after = applyAction(state, 0, { type: "discard", tile: bai });
+    expect(after.openClaims).toEqual([{ seat: 1, type: "chi" }]);
+
+    const claimAction = getLegalActions(after, 1).find(
+      (a) => a.type === "claim" && a.meld.includes(five) && a.meld.includes(six),
+    )!;
+    expect(claimAction.type).toBe("claim");
+    if (claimAction.type === "claim") {
+      expect([...claimAction.meld].sort((a, b) => a - b)).toEqual([bai, five, six].sort((a, b) => a - b));
+    }
+
+    const claimed = applyAction(after, 1, claimAction);
+    expect(claimed.players[1]!.melds).toHaveLength(1);
+    expect(claimed.players[1]!.melds[0]!.kind).toBe("chi");
+    expect(claimed.players[1]!.melds[0]!.tiles).toEqual([bai, five, six]);
   });
 
   it("offers both a peng and a gang for 2 real copies + a joker, and a peng leaves the joker in hand", () => {

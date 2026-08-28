@@ -66,7 +66,7 @@ export function useMultiplayerGame() {
     setError(null);
     setGame(createGame({}));
     setDeadlineAt(null);
-    setConfig(DEFAULT_CONFIG);
+    setConfig((c) => ({ ...DEFAULT_CONFIG, ruleset: c.ruleset, useFlowers: c.ruleset === "hongkong" }));
   }, []);
 
   const handleMessage = useCallback((message: ServerMessage) => {

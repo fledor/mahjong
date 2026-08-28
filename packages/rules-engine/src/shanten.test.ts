@@ -117,9 +117,20 @@ describe("calculateWenzhouShanten", () => {
     expect(calculateWenzhouShanten(hand, joker)).toBe(-1);
   });
 
-  it("counts White Dragon as a wildcard too, same as the joker tile itself", () => {
+  it("does not treat White Dragon as a wildcard — it only substitutes for the joker", () => {
+    // Same 4 melds + nan pair, but 5o 5o bai: bai is not a wildcard (it only
+    // stands in for 9o, the joker), so "5o 5o bai" is not a peng of 5o and
+    // the hand is not complete.
     const hand = parseHand(
       "1w 1w 1w 2t 2t 2t dong dong dong zhong zhong zhong nan nan 5o 5o bai",
+    );
+    expect(calculateWenzhouShanten(hand, joker)).toBeGreaterThan(-1);
+  });
+
+  it("lets White Dragon complete a meld of the joker's own identity", () => {
+    // 9o is the joker; "9o 9o bai" is a peng of 9o (bai substitutes for 9o).
+    const hand = parseHand(
+      "1w 1w 1w 2t 2t 2t dong dong dong zhong zhong zhong nan nan 9o 9o bai",
     );
     expect(calculateWenzhouShanten(hand, joker)).toBe(-1);
   });

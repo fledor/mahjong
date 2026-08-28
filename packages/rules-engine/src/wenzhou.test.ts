@@ -17,8 +17,8 @@ describe("isWildcard", () => {
     expect(isWildcard(parseTile("4t"), parseTile("4t"))).toBe(true);
   });
 
-  it("matches White Dragon regardless of what the joker is", () => {
-    expect(isWildcard(WHITE_DRAGON, parseTile("4t"))).toBe(true);
+  it("does not match White Dragon — Caishen is not a wildcard", () => {
+    expect(isWildcard(WHITE_DRAGON, parseTile("4t"))).toBe(false);
   });
 
   it("rejects every other tile", () => {
@@ -27,12 +27,12 @@ describe("isWildcard", () => {
 });
 
 describe("wildcardCount", () => {
-  it("sums joker-tile and White Dragon copies when they differ", () => {
+  it("counts only the joker tile's own copies", () => {
     const hand = parseHand("4t 4t zhong zhong bai bai bai");
-    expect(wildcardCount(hand, parseTile("4t"))).toBe(2 + 3);
+    expect(wildcardCount(hand, parseTile("4t"))).toBe(2);
   });
 
-  it("doesn't double-count when the joker itself is White Dragon", () => {
+  it("counts White Dragon copies when the joker itself is White Dragon", () => {
     const hand = parseHand("bai bai bai");
     expect(wildcardCount(hand, WHITE_DRAGON)).toBe(3);
   });
@@ -117,8 +117,17 @@ describe("canCompleteWenzhouHand", () => {
     expect(canCompleteWenzhouHand(hand, 5, joker)).toBe(false);
   });
 
-  it("treats White Dragon as a wildcard when it isn't the joker", () => {
+  it("does not treat White Dragon as a wildcard — it only substitutes for the joker", () => {
+    // Same shape as the peng-completion case, but White Dragon instead of the
+    // literal joker: bai stands in for 9o (the joker), not 1w, so "1w 1w bai"
+    // is not a peng of 1w and the hand is not complete.
     const hand = parseHand("1w 1w bai 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan nan");
+    expect(canCompleteWenzhouHand(hand, 5, joker)).toBe(false);
+  });
+
+  it("lets White Dragon complete a meld of the joker's own identity", () => {
+    // "9o 9o bai" is a peng of 9o (bai substitutes for 9o specifically).
+    const hand = parseHand("9o 9o bai 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan nan");
     expect(canCompleteWenzhouHand(hand, 5, joker)).toBe(true);
   });
 
@@ -157,13 +166,11 @@ describe("spendForIdentity", () => {
     ]);
   });
 
-  it("falls back to White Dragon once the joker itself runs out", () => {
+  it("does not use White Dragon for a non-joker identity", () => {
+    // bai only substitutes for the joker (9o), not for 1w — 1 real 1w + 1
+    // joker + 1 bai still can't cover 3 copies of 1w.
     const hand = parseHand("1w 9o bai");
-    expect(spendForIdentity(hand, parseTile("1w"), 3, joker)).toEqual([
-      parseTile("1w"),
-      joker,
-      WHITE_DRAGON,
-    ]);
+    expect(spendForIdentity(hand, parseTile("1w"), 3, joker)).toBeNull();
   });
 
   it("returns null when even every wildcard can't cover the count", () => {
@@ -218,14 +225,14 @@ describe("possibleWenzhouChis", () => {
     expect(melds).toContainEqual([parseTile("3w"), parseTile("4w"), joker].sort((a, b) => a - b));
   });
 
-  it("fills two missing slots with joker + White Dragon, trying every window independently", () => {
-    const hand = parseHand("9o bai");
-    const tile = parseTile("4w");
+  it("uses White Dragon only to fill the joker's own rank in a run", () => {
+    // Discard 8o; holding 7o + bai. The only viable run is 7o-8o-9o, whose
+    // missing slot is 9o (the joker) — bai stands in for 9o specifically, so
+    // the run completes. A missing slot of any other rank would not.
+    const hand = parseHand("7o bai");
+    const tile = parseTile("8o");
     const melds = possibleWenzhouChis(hand, tile, joker).map((m) => [...m].sort((a, b) => a - b));
-    expect(melds).toHaveLength(3);
-    for (const meld of melds) {
-      expect(meld).toEqual([parseTile("4w"), joker, WHITE_DRAGON].sort((a, b) => a - b));
-    }
+    expect(melds).toEqual([[parseTile("7o"), parseTile("8o"), WHITE_DRAGON].sort((a, b) => a - b)]);
   });
 
   it("omits a window when there aren't enough wildcards to cover it", () => {
@@ -239,11 +246,15 @@ describe("possibleWenzhouChis", () => {
     expect(melds).toEqual([]);
   });
 
-  it("never lets a chi cross a suit boundary even when wildcards could otherwise cover it", () => {
-    const hand = parseHand("9o bai bai");
+  it("never lets a chi cross a suit boundary even when jokers could otherwise cover it", () => {
+    // Only the 7w-8w-9w window is geometrically valid for a discarded 9w
+    // (canStartChi already rules out any window starting at rank 8 or 9) —
+    // jokers fill both missing real tiles (7w, 8w) within that one window,
+    // but no *additional* window crossing into tiao ever opens up.
+    const hand = parseHand("9o 9o");
     const tile = parseTile("9w");
     const melds = possibleWenzhouChis(hand, tile, joker).map((m) => [...m].sort((a, b) => a - b));
-    expect(melds).toEqual([[parseTile("9w"), joker, WHITE_DRAGON].sort((a, b) => a - b)]);
+    expect(melds).toEqual([[parseTile("9w"), joker, joker].sort((a, b) => a - b)]);
   });
 });
 
@@ -278,7 +289,7 @@ describe("wenzhouUniformMelds", () => {
 
   it("offers a gang and a wildcard-free peng for 2 real copies + a joker (real discard)", () => {
     const hand = parseHand("1w 1w 9o");
-    const melds = wenzhouUniformMelds(hand, parseTile("1w"), joker, false);
+    const melds = wenzhouUniformMelds(hand, parseTile("1w"), joker, "real");
     expect(melds).toContainEqual([parseTile("1w"), parseTile("1w"), parseTile("1w")]);
     expect(melds).toContainEqual([parseTile("1w"), parseTile("1w"), parseTile("1w"), joker]);
     expect(melds).toHaveLength(2);
@@ -286,13 +297,13 @@ describe("wenzhouUniformMelds", () => {
 
   it("offers only a gang for 3 real copies (a peng would spend nothing less)", () => {
     const hand = parseHand("1w 1w 1w");
-    const melds = wenzhouUniformMelds(hand, parseTile("1w"), joker, false);
+    const melds = wenzhouUniformMelds(hand, parseTile("1w"), joker, "real");
     expect(melds).toEqual([[parseTile("1w"), parseTile("1w"), parseTile("1w"), parseTile("1w")]]);
   });
 
   it("offers a gang and a cheaper peng for 1 real copy + 2 jokers (real discard)", () => {
     const hand = parseHand("1w 9o 9o");
-    const melds = wenzhouUniformMelds(hand, parseTile("1w"), joker, false);
+    const melds = wenzhouUniformMelds(hand, parseTile("1w"), joker, "real");
     expect(melds).toContainEqual([parseTile("1w"), parseTile("1w"), joker]);
     expect(melds).toContainEqual([parseTile("1w"), parseTile("1w"), joker, joker]);
     expect(melds).toHaveLength(2);
@@ -300,9 +311,19 @@ describe("wenzhouUniformMelds", () => {
 
   it("lists gangs before pengs so a first-meld caller still prefers the gang", () => {
     const hand = parseHand("1w 1w 9o");
-    const melds = wenzhouUniformMelds(hand, parseTile("1w"), joker, false);
+    const melds = wenzhouUniformMelds(hand, parseTile("1w"), joker, "real");
     expect(melds[0]).toHaveLength(4);
     expect(melds[1]).toHaveLength(3);
+  });
+
+  it("offers a discarded caishen as both its own identity and the joker's", () => {
+    const hand = parseHand("9o 9o");
+    const melds = wenzhouUniformMelds(hand, parseTile("bai"), joker, "caishen");
+    // Own identity: the two jokers stand in as White Dragon.
+    expect(melds).toContainEqual([parseTile("bai"), joker, joker]);
+    // The joker's identity: bai stands in as 9o.
+    expect(melds).toContainEqual([joker, joker, parseTile("bai")]);
+    expect(melds).toHaveLength(2);
   });
 });
 

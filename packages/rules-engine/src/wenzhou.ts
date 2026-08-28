@@ -3,12 +3,33 @@ import { TileId, canStartChi, isSuited } from "./tiles.js";
 export const WHITE_DRAGON: TileId = 33;
 
 export function isWildcard(tile: TileId, jokerTile: TileId): boolean {
-  return tile === jokerTile || tile === WHITE_DRAGON;
+  return tile === jokerTile;
+}
+
+export type WenzhouDiscardKind = "real" | "joker" | "caishen";
+
+export function wenzhouDiscardKind(tile: TileId, jokerTile: TileId): WenzhouDiscardKind {
+  if (tile === jokerTile) return "joker";
+  if (tile === WHITE_DRAGON) return "caishen";
+  return "real";
 }
 
 export function wildcardCount(counts: ArrayLike<number>, jokerTile: TileId): number {
-  if (jokerTile === WHITE_DRAGON) return counts[WHITE_DRAGON]!;
-  return counts[jokerTile]! + counts[WHITE_DRAGON]!;
+  return counts[jokerTile]!;
+}
+
+export function foldCaishen(
+  counts: ArrayLike<number>,
+  jokerTile: TileId,
+): { working: Uint8Array; wildcards: number } {
+  const working = Uint8Array.from(counts);
+  const wildcards = working[jokerTile]!;
+  working[jokerTile] = 0;
+  if (jokerTile !== WHITE_DRAGON) {
+    working[jokerTile] += working[WHITE_DRAGON]!;
+  }
+  working[WHITE_DRAGON] = 0;
+  return { working, wildcards };
 }
 
 export function canCompleteWenzhouHand(
@@ -16,10 +37,7 @@ export function canCompleteWenzhouHand(
   meldsNeeded: number,
   jokerTile: TileId,
 ): boolean {
-  const wildcards = wildcardCount(counts, jokerTile);
-  const working = Uint8Array.from(counts);
-  working[jokerTile] = 0;
-  working[WHITE_DRAGON] = 0;
+  const { working, wildcards } = foldCaishen(counts, jokerTile);
   return search(working, wildcards, meldsNeeded, true);
 }
 
@@ -43,17 +61,40 @@ function wildcardTiles(
 ): TileId[] | null {
   if (count === 0) return [];
   const tiles: TileId[] = [];
+  if (excludeTile === jokerTile) {
+    if (jokerTile === WHITE_DRAGON) return null;
+    const fromWhite = Math.min(count, concealed[WHITE_DRAGON]!);
+    for (let i = 0; i < fromWhite; i++) tiles.push(WHITE_DRAGON);
+    return fromWhite === count ? tiles : null;
+  }
   const jokerAvailable = excludeTile === jokerTile ? 0 : concealed[jokerTile]!;
   const fromJoker = Math.min(count, jokerAvailable);
   for (let i = 0; i < fromJoker; i++) tiles.push(jokerTile);
-  let remaining = count - fromJoker;
-  if (remaining > 0 && jokerTile !== WHITE_DRAGON) {
-    const whiteAvailable = excludeTile === WHITE_DRAGON ? 0 : concealed[WHITE_DRAGON]!;
-    const fromWhite = Math.min(remaining, whiteAvailable);
-    for (let i = 0; i < fromWhite; i++) tiles.push(WHITE_DRAGON);
-    remaining -= fromWhite;
+  return fromJoker === count ? tiles : null;
+}
+
+function fillChiSlots(
+  concealed: ArrayLike<number>,
+  slots: TileId[],
+  jokerTile: TileId,
+): TileId[] | null {
+  const whites = jokerTile === WHITE_DRAGON ? 0 : concealed[WHITE_DRAGON]!;
+  const jokers = concealed[jokerTile]!;
+  const result: TileId[] = [];
+  let whiteLeft = whites;
+  let jokerLeft = jokers;
+  for (const slot of slots) {
+    if (slot === jokerTile && whiteLeft > 0) {
+      result.push(WHITE_DRAGON);
+      whiteLeft--;
+    } else if (jokerLeft > 0) {
+      result.push(jokerTile);
+      jokerLeft--;
+    } else {
+      return null;
+    }
   }
-  return remaining === 0 ? tiles : null;
+  return result;
 }
 
 export function possibleWenzhouChis(
@@ -66,11 +107,11 @@ export function possibleWenzhouChis(
   for (const start of [tile - 2, tile - 1, tile]) {
     if (start < 0 || !canStartChi(start)) continue;
     const members = [start, start + 1, start + 2];
-    const missingCount = members.filter((m) => m !== tile && concealed[m]! <= 0).length;
-    const wildcards = wildcardTiles(concealed, missingCount, jokerTile, tile);
-    if (wildcards === null) continue;
-    let nextWildcard = 0;
-    const meld = members.map((m) => (m === tile || concealed[m]! > 0 ? m : wildcards[nextWildcard++]!));
+    const missing = members.filter((m) => m !== tile && concealed[m]! <= 0);
+    const fillers = fillChiSlots(concealed, missing, jokerTile);
+    if (fillers === null) continue;
+    let nextFiller = 0;
+    const meld = members.map((m) => (m === tile || concealed[m]! > 0 ? m : fillers[nextFiller++]!));
     melds.push(meld);
   }
   return melds;
@@ -93,24 +134,28 @@ export function wenzhouUniformMelds(
   concealed: ArrayLike<number>,
   tile: TileId,
   jokerTile: TileId,
-  fromWildcard: boolean,
+  kind: WenzhouDiscardKind,
 ): TileId[][] {
   const melds: TileId[][] = [];
-  const identities = fromWildcard
-    ? wenzhouUniformClaimTargets(concealed, 3, jokerTile)
-    : spendForIdentity(concealed, tile, 2, jokerTile) !== null
-      ? [tile]
-      : [];
+  const identities: { identity: TileId; discardFirst: boolean }[] =
+    kind === "real"
+      ? [{ identity: tile, discardFirst: true }]
+      : kind === "joker"
+        ? wenzhouUniformClaimTargets(concealed, 3, jokerTile).map((identity) => ({ identity, discardFirst: false }))
+        : [
+            { identity: WHITE_DRAGON, discardFirst: true },
+            { identity: jokerTile, discardFirst: false },
+          ];
 
-  for (const identity of identities) {
+  for (const { identity, discardFirst } of identities) {
     const real = concealed[identity]!;
     const gang = spendForIdentity(concealed, identity, 3, jokerTile);
     if (gang !== null) {
-      melds.push(fromWildcard ? [...gang, tile] : [tile, ...gang]);
+      melds.push(discardFirst ? [tile, ...gang] : [...gang, tile]);
     }
     const peng = spendForIdentity(concealed, identity, 2, jokerTile);
     if (peng !== null && (gang === null || 2 - Math.min(2, real) < 3 - Math.min(3, real))) {
-      melds.push(fromWildcard ? [...peng, tile] : [tile, ...peng]);
+      melds.push(discardFirst ? [tile, ...peng] : [...peng, tile]);
     }
   }
   return melds;
@@ -120,20 +165,22 @@ export function possibleWenzhouChisFromWildcard(
   concealed: ArrayLike<number>,
   discardedWildcard: TileId,
   jokerTile: TileId,
+  onlyJokerSlot = false,
 ): TileId[][] {
   const melds: TileId[][] = [];
   for (let start = 0; start < concealed.length; start++) {
     if (!canStartChi(start)) continue;
     const members = [start, start + 1, start + 2];
     for (let wildcardSlot = 0; wildcardSlot < 3; wildcardSlot++) {
+      if (onlyJokerSlot && members[wildcardSlot] !== jokerTile) continue;
       const others = members.filter((_, i) => i !== wildcardSlot);
       if (!others.some((m) => concealed[m]! > 0)) continue;
       const missing = others.filter((m) => concealed[m]! <= 0);
-      const wildcards = wildcardTiles(concealed, missing.length, jokerTile, null);
-      if (wildcards === null) continue;
-      let nextWildcard = 0;
+      const fillers = fillChiSlots(concealed, missing, jokerTile);
+      if (fillers === null) continue;
+      let nextFiller = 0;
       const meld = members.map((m, i) =>
-        i === wildcardSlot ? discardedWildcard : concealed[m]! > 0 ? m : wildcards[nextWildcard++]!,
+        i === wildcardSlot ? discardedWildcard : concealed[m]! > 0 ? m : fillers[nextFiller++]!,
       );
       melds.push(meld);
     }
