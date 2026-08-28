@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { calculateShanten } from "./shanten.js";
-import { parseHand } from "./tiles.js";
+import { calculateShanten, calculateWenzhouShanten } from "./shanten.js";
+import { parseHand, parseTile } from "./tiles.js";
 
 describe("calculateShanten", () => {
   it("is tenpai on a tanki (single-tile pair) wait: 4 melds + 1 floating tile", () => {
@@ -68,5 +68,68 @@ describe("calculateShanten", () => {
     it.each(cases)("hand %s => shanten %d", (tokens, expected) => {
       expect(calculateShanten(parseHand(tokens))).toBe(expected);
     });
+  });
+});
+
+describe("calculateWenzhouShanten", () => {
+  const joker = parseTile("9o");
+
+  it("is complete (-1) for a real 5-melds-plus-pair hand, no wildcard needed", () => {
+    const hand = parseHand(
+      "1w 1w 1w 2t 2t 2t dong dong dong zhong zhong zhong nan nan 5o 5o 5o",
+    );
+    expect(calculateWenzhouShanten(hand, joker)).toBe(-1);
+  });
+
+  it("is tenpai (0) one real tile short of the same hand, no wildcard involved", () => {
+    const hand = parseHand(
+      "1w 1w 1w 2t 2t 2t dong dong dong zhong zhong zhong nan nan 5o 5o",
+    );
+    expect(calculateWenzhouShanten(hand, joker)).toBe(0);
+  });
+
+  it("treats a held wildcard as completing the hand outright when it fills the last gap", () => {
+    // Same shape as the tenpai hand above, but with a 17th tile: a joker
+    // filling the 3rd 5o. A real 17th tile of any kind makes a 16-tile
+    // tenpai hand complete; a wildcard is no exception.
+    const hand = parseHand(
+      "1w 1w 1w 2t 2t 2t dong dong dong zhong zhong zhong nan nan 5o 5o 9o",
+    );
+    expect(calculateWenzhouShanten(hand, joker)).toBe(-1);
+  });
+
+  it("reduces shanten by exactly one per held wildcard", () => {
+    const noWildcard = parseHand(
+      "1w 1w 1w 2t 2t 2t dong dong dong zhong zhong zhong nan 1o 4o 7o",
+    );
+    const oneWildcard = parseHand(
+      "1w 1w 1w 2t 2t 2t dong dong dong zhong zhong zhong nan 1o 4o 9o",
+    );
+    const shantenNone = calculateWenzhouShanten(noWildcard, joker);
+    const shantenOne = calculateWenzhouShanten(oneWildcard, joker);
+    expect(shantenOne).toBe(shantenNone - 1);
+  });
+
+  it("never goes below -1 (already complete) even with excess wildcards", () => {
+    const hand = parseHand(
+      "1w 1w 1w 2t 2t 2t dong dong dong zhong zhong zhong nan nan 9o 9o 9o",
+    );
+    expect(calculateWenzhouShanten(hand, joker)).toBe(-1);
+  });
+
+  it("counts White Dragon as a wildcard too, same as the joker tile itself", () => {
+    const hand = parseHand(
+      "1w 1w 1w 2t 2t 2t dong dong dong zhong zhong zhong nan nan 5o 5o bai",
+    );
+    expect(calculateWenzhouShanten(hand, joker)).toBe(-1);
+  });
+
+  it("accounts for melds already called (exposedMelds reduces the target)", () => {
+    // 2 melds + pair needed in the concealed tiles, as if 3 melds were
+    // already exposed via peng/chi/gang.
+    const complete = parseHand("1w 1w 1w 2t 2t 2t dong dong");
+    expect(calculateWenzhouShanten(complete, joker, 3)).toBe(-1);
+    const oneShort = parseHand("1w 1w 1w 2t 2t dong dong");
+    expect(calculateWenzhouShanten(oneShort, joker, 3)).toBe(0);
   });
 });

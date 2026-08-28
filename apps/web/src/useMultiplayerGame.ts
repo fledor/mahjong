@@ -11,6 +11,7 @@ import {
 const SERVER_URL = import.meta.env.VITE_SERVER_URL ?? "ws://localhost:8080";
 
 const DEFAULT_CONFIG: MatchConfig = {
+  ruleset: "hongkong",
   minFan: 3,
   useFlowers: true,
   noFlowersBonus: false,

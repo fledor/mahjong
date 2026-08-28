@@ -1,10 +1,24 @@
 import { TILE_TYPE_COUNT, TileId, canStartChi, isSuited, rankOf } from "./tiles.js";
+import { WHITE_DRAGON, wildcardCount } from "./wenzhou.js";
 
 export function calculateShanten(counts: ArrayLike<number>, exposedMelds = 0): number {
   const working = Uint8Array.from(counts);
   const standard = standardFormShanten(working, 4 - exposedMelds);
   if (exposedMelds > 0) return standard;
   return Math.min(standard, sevenPairsShanten(working), thirteenOrphansShanten(working));
+}
+
+export function calculateWenzhouShanten(
+  counts: ArrayLike<number>,
+  jokerTile: TileId,
+  exposedMelds = 0,
+): number {
+  const working = Uint8Array.from(counts);
+  const wildcards = wildcardCount(working, jokerTile);
+  working[jokerTile] = 0;
+  working[WHITE_DRAGON] = 0;
+  const natural = standardFormShanten(working, 5 - exposedMelds);
+  return Math.max(-1, natural - wildcards);
 }
 
 function standardFormShanten(counts: Uint8Array, targetMelds: number): number {

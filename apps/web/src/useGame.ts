@@ -21,6 +21,7 @@ const isBotSeat = (seat: Seat) => seat !== HUMAN_SEAT;
 
 export function useGame() {
   const [config, setConfig] = useState<MatchConfig>({
+    ruleset: "hongkong",
     minFan: 3,
     useFlowers: true,
     noFlowersBonus: false,

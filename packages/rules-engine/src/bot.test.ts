@@ -23,4 +23,16 @@ describe("bestDiscard", () => {
   it("returns null for an empty hand", () => {
     expect(bestDiscard(player(""))).toBeNull();
   });
+
+  it("Wenzhou: on a shanten tie, never discards the wildcard, even at the lowest tile index", () => {
+    const joker = parseTile("2w");
+    const p = player("1t 1t 1t dong dong dong zhong zhong zhong fa fa fa nan nan 9o 9o 2w");
+    expect(bestDiscard(p, "wenzhou", joker)).not.toBe(joker);
+  });
+
+  it("Wenzhou: still discards a genuinely useless wildcard when no tie exists", () => {
+    const joker = parseTile("9o");
+    const p = player("1t 1t 1t dong dong dong zhong zhong zhong fa fa fa nan nan 5o 6t 9o");
+    expect(bestDiscard(p, "wenzhou", joker)).toBe(parseTile("6t"));
+  });
 });

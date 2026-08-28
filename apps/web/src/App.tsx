@@ -11,10 +11,10 @@ import {
   tileToString,
   tilesRemaining,
   type Action,
-  type ClaimType,
   type GameState,
   type MeldedSet,
   type PlayerState,
+  type Ruleset,
   type Seat,
   type TileId,
   type WindName,
@@ -268,7 +268,9 @@ const PATTERN_INFO: Record<string, PatternInfo> = {
   },
 };
 
-const MAX_HAND_TILES = 14;
+function maxHandTiles(ruleset: Ruleset): number {
+  return ruleset === "wenzhou" ? 17 : 14;
+}
 const HAND_TILE_W = 56;
 const HAND_GAP = 5;
 const HAND_PAD_X = 18;
@@ -571,7 +573,6 @@ function ActionOverlay({
   canFlowerWin,
   gangActions,
   myClaim,
-  claimType,
   claimActions,
   claimButtonLabel,
   passAction,
@@ -581,7 +582,6 @@ function ActionOverlay({
   canFlowerWin: boolean;
   gangActions: Action[];
   myClaim: boolean;
-  claimType: ClaimType | undefined;
   claimActions: Action[];
   claimButtonLabel: string;
   passAction: Action | undefined;
@@ -611,10 +611,11 @@ function ActionOverlay({
             </button>
           ) : null,
         )}
-        {myClaim && claimType === "chi"
-          ? claimActions.map((action, i) =>
+        {myClaim && claimActions.length > 1
+          ?
+            claimActions.map((action, i) =>
               action.type === "claim" ? (
-                <button type="button" className="btn-pixel chi-option" key={i} onClick={() => dispatch(action)}>
+                <button type="button" className="btn-pixel claim-option" key={i} onClick={() => dispatch(action)}>
                   {action.meld.map((tile, j) => (
                     <Tile face={tileFace(tile)} w={22} h={30} key={j} />
                   ))}
@@ -1136,6 +1137,21 @@ function WinBanner({
   const score = scoreWinner(game);
   const counts = fullHandCounts(game.players[game.winner]!);
   if (game.winnerType === "hu" && game.winningTile !== null) counts[game.winningTile]!++;
+  const wenzhouTally = game.ruleset === "wenzhou" && (
+    <div className="win-score">
+      <div className="win-fan">Wins so far</div>
+      <ul>
+        {[...game.scores]
+          .map((wins, seatIndex) => ({ seat: seatIndex as Seat, wins }))
+          .sort((a, b) => b.wins - a.wins)
+          .map(({ seat, wins }) => (
+            <li key={seat}>
+              {seatDisplayName(seat, mySeat, lobbySeats)} <span className="win-val">{wins}</span>
+            </li>
+          ))}
+      </ul>
+    </div>
+  );
   return (
     <div className="win-overlay">
       <div className="win-card">
@@ -1162,6 +1178,7 @@ function WinBanner({
             </ul>
           </div>
         )}
+        {!gameOver && wenzhouTally}
         {finalStandings}
         <div className="win-actions">
           {!gameOver && (
@@ -1265,12 +1282,14 @@ const TIME_BANK_INCREMENT_DEFAULT = 3;
 
 function summarizeConfig(config: MatchConfig, isOnline?: boolean): string {
   const parts: string[] = [];
-  if (config.minFan !== MIN_FAN_DEFAULT) parts.push(`min fan ${config.minFan}`);
-  if (!config.useFlowers) parts.push("no flowers");
-  if (config.useFlowers && config.noFlowersBonus) parts.push("no-flowers bonus");
+  if (config.ruleset === "hongkong") {
+    if (config.minFan !== MIN_FAN_DEFAULT) parts.push(`min fan ${config.minFan}`);
+    if (!config.useFlowers) parts.push("no flowers");
+    if (config.useFlowers && config.noFlowersBonus) parts.push("no-flowers bonus");
+    if (config.consecutiveDealerBonus) parts.push("連莊 bonus");
+  }
   const lengthIndex = gameLengthIndex(config.gameLengthRounds);
   if (lengthIndex !== GAME_LENGTH_DEFAULT_INDEX) parts.push(GAME_LENGTH_OPTIONS[lengthIndex]!.label.toLowerCase());
-  if (config.consecutiveDealerBonus) parts.push("連莊 bonus");
   if (isOnline) {
     if (!config.timersEnabled) {
       parts.push("no timer");
@@ -1297,6 +1316,7 @@ function MatchConfigFields({
   const [hovered, setHovered] = useState<string | null>(null);
   const tip = (key: string) =>
     hovered === key && SETTING_INFO[key] ? <PatternTooltip {...SETTING_INFO[key]} placement="below" /> : null;
+  const isHongKong = config.ruleset === "hongkong";
 
   if (!expanded) {
     return (
@@ -1313,31 +1333,33 @@ function MatchConfigFields({
     <div className="setup-config-expanded">
       <div className="setup-config-columns">
         <div className="setup-config-col">
-          <label
-            className="setup-field setup-field--slider"
-            onMouseEnter={() => setHovered("minFan")}
-            onMouseLeave={() => setHovered(null)}
-          >
-            <span>Minimum fan</span>
-            <span className="setup-slider-row">
-              <span className="setup-slider-track">
-                <input
-                  type="range"
-                  className="setup-slider"
-                  min={0}
-                  max={MIN_FAN_MAX}
-                  step={1}
-                  value={config.minFan}
-                  onChange={(e) => setConfig({ ...config, minFan: Number(e.target.value) })}
-                />
-                <SliderTicks count={MIN_FAN_MAX + 1} defaultIndex={MIN_FAN_DEFAULT} />
+          {isHongKong && (
+            <label
+              className="setup-field setup-field--slider"
+              onMouseEnter={() => setHovered("minFan")}
+              onMouseLeave={() => setHovered(null)}
+            >
+              <span>Minimum fan</span>
+              <span className="setup-slider-row">
+                <span className="setup-slider-track">
+                  <input
+                    type="range"
+                    className="setup-slider"
+                    min={0}
+                    max={MIN_FAN_MAX}
+                    step={1}
+                    value={config.minFan}
+                    onChange={(e) => setConfig({ ...config, minFan: Number(e.target.value) })}
+                  />
+                  <SliderTicks count={MIN_FAN_MAX + 1} defaultIndex={MIN_FAN_DEFAULT} />
+                </span>
+                <span className="setup-slider-value" style={{ minWidth: SLIDER_VALUE_WIDTH }}>
+                  {config.minFan}
+                </span>
               </span>
-              <span className="setup-slider-value" style={{ minWidth: SLIDER_VALUE_WIDTH }}>
-                {config.minFan}
-              </span>
-            </span>
-            {tip("minFan")}
-          </label>
+              {tip("minFan")}
+            </label>
+          )}
           <label
             className="setup-field setup-field--slider"
             onMouseEnter={() => setHovered("gameLength")}
@@ -1442,52 +1464,56 @@ function MatchConfigFields({
               {tip("timersEnabled")}
             </label>
           )}
-          <label
-            className="setup-field setup-field--check"
-            onMouseEnter={() => setHovered("flowers")}
-            onMouseLeave={() => setHovered(null)}
-          >
-            <input
-              type="checkbox"
-              checked={config.useFlowers}
-              onChange={(e) =>
-                setConfig({
-                  ...config,
-                  useFlowers: e.target.checked,
-                  noFlowersBonus: e.target.checked ? config.noFlowersBonus : false,
-                })
-              }
-            />
-            <span>Flowers</span>
-            {tip("flowers")}
-          </label>
-          <label
-            className="setup-field setup-field--check"
-            onMouseEnter={() => setHovered("noFlowersBonus")}
-            onMouseLeave={() => setHovered(null)}
-          >
-            <input
-              type="checkbox"
-              checked={config.noFlowersBonus}
-              disabled={!config.useFlowers}
-              onChange={(e) => setConfig({ ...config, noFlowersBonus: e.target.checked })}
-            />
-            <span>No-flowers bonus</span>
-            {tip("noFlowersBonus")}
-          </label>
-          <label
-            className="setup-field setup-field--check"
-            onMouseEnter={() => setHovered("consecutiveDealerBonus")}
-            onMouseLeave={() => setHovered(null)}
-          >
-            <input
-              type="checkbox"
-              checked={config.consecutiveDealerBonus}
-              onChange={(e) => setConfig({ ...config, consecutiveDealerBonus: e.target.checked })}
-            />
-            <span>Consecutive dealer bonus (連莊)</span>
-            {tip("consecutiveDealerBonus")}
-          </label>
+          {isHongKong && (
+            <>
+              <label
+                className="setup-field setup-field--check"
+                onMouseEnter={() => setHovered("flowers")}
+                onMouseLeave={() => setHovered(null)}
+              >
+                <input
+                  type="checkbox"
+                  checked={config.useFlowers}
+                  onChange={(e) =>
+                    setConfig({
+                      ...config,
+                      useFlowers: e.target.checked,
+                      noFlowersBonus: e.target.checked ? config.noFlowersBonus : false,
+                    })
+                  }
+                />
+                <span>Flowers</span>
+                {tip("flowers")}
+              </label>
+              <label
+                className="setup-field setup-field--check"
+                onMouseEnter={() => setHovered("noFlowersBonus")}
+                onMouseLeave={() => setHovered(null)}
+              >
+                <input
+                  type="checkbox"
+                  checked={config.noFlowersBonus}
+                  disabled={!config.useFlowers}
+                  onChange={(e) => setConfig({ ...config, noFlowersBonus: e.target.checked })}
+                />
+                <span>No-flowers bonus</span>
+                {tip("noFlowersBonus")}
+              </label>
+              <label
+                className="setup-field setup-field--check"
+                onMouseEnter={() => setHovered("consecutiveDealerBonus")}
+                onMouseLeave={() => setHovered(null)}
+              >
+                <input
+                  type="checkbox"
+                  checked={config.consecutiveDealerBonus}
+                  onChange={(e) => setConfig({ ...config, consecutiveDealerBonus: e.target.checked })}
+                />
+                <span>Consecutive dealer bonus (連莊)</span>
+                {tip("consecutiveDealerBonus")}
+              </label>
+            </>
+          )}
         </div>
       </div>
       <button type="button" className="btn-pixel btn-pixel--ghost btn-pixel--sm" onClick={() => setExpanded(false)}>
@@ -1533,8 +1559,7 @@ const RULESETS: RulesetInfo[] = [
     id: "wenzhou",
     name: "Wenzhou",
     descriptor: "Simple & Unique",
-    blurb: "Plays with a joker tile and 17-tile hands instead of 14. Coming soon.",
-    disabled: true,
+    blurb: "Plays with a joker tile and 17-tile hands instead of 14. No fan requirement — first complete hand wins.",
   },
   {
     id: "mcr",
@@ -1545,12 +1570,16 @@ const RULESETS: RulesetInfo[] = [
   },
 ];
 
+function toEngineRuleset(id: RulesetId): Ruleset {
+  return id === "wenzhou" ? "wenzhou" : "hongkong";
+}
+
 function AboutOverlay({ onClose }: { onClose: () => void }) {
   return (
     <div className="win-overlay" onClick={onClose}>
       <div className="win-card about-card" onClick={(e) => e.stopPropagation()}>
         <h2>About</h2>
-        <p>Play Hong Kong mahjong solo or online with friends. Wenzhou and MCR coming soon.</p>
+        <p>Play Hong Kong or Wenzhou mahjong solo or online with friends. MCR coming soon.</p>
         <p className="about-credit">
           Tile art: suits, winds, and dragons from{" "}
           <a href="https://github.com/fluffystuff/riichi-mahjong-tiles" target="_blank" rel="noreferrer">
@@ -1615,6 +1644,13 @@ function App() {
   }, []);
   const solo = useGame();
   const online = useMultiplayerGame();
+  useEffect(() => {
+    const engineRuleset = toEngineRuleset(ruleset);
+    const useFlowers = engineRuleset === "hongkong";
+    solo.setConfig((c) => ({ ...c, ruleset: engineRuleset, useFlowers }));
+    online.setConfig((c) => ({ ...c, ruleset: engineRuleset, useFlowers }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ruleset]);
   const active = mode === "online" ? online : solo;
   const { game, dispatch, nextHand, startGame, config, setConfig, started, gameOver } = active;
   const leaveGame =
@@ -1867,7 +1903,8 @@ function App() {
   };
   const isMyTurn = game.current === mySeat && (game.phase === "discard" || game.phase === "draw");
 
-  const handRowWidth = HAND_TILE_W * MAX_HAND_TILES + HAND_GAP * (MAX_HAND_TILES - 1) + HAND_PAD_X * 2 + DRAWN_GAP;
+  const maxHand = maxHandTiles(game.ruleset);
+  const handRowWidth = HAND_TILE_W * maxHand + HAND_GAP * (maxHand - 1) + HAND_PAD_X * 2 + DRAWN_GAP;
 
   return (
     <TileLabelContext.Provider value={showTileLabels}>
@@ -1911,6 +1948,12 @@ function App() {
             <span className="stat-value">{game.roundNumber}</span>
           </div>
         </div>
+        {game.ruleset === "wenzhou" && game.jokerTile !== null && (
+          <div className="joker-box">
+            <span className="stat-label">JOKER</span>
+            <Tile face={tileFace(game.jokerTile)} w={26} h={36} />
+          </div>
+        )}
         <div className="score-box">
           {game.scores.map((pts, seatIndex) => {
             const seat = seatIndex as Seat;
@@ -2087,7 +2130,6 @@ function App() {
                     canFlowerWin={canFlowerWin}
                     gangActions={gangActions}
                     myClaim={myClaim}
-                    claimType={claimType}
                     claimActions={claimActions}
                     claimButtonLabel={claimButtonLabel}
                     passAction={passAction}

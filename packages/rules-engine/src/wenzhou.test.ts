@@ -1,0 +1,300 @@
+import { describe, expect, it } from "vitest";
+import {
+  canCompleteWenzhouHand,
+  isWildcard,
+  possibleWenzhouChis,
+  possibleWenzhouChisFromWildcard,
+  spendForIdentity,
+  wenzhouUniformClaimTargets,
+  wildcardCount,
+  WHITE_DRAGON,
+} from "./wenzhou.js";
+import { parseHand, parseTile } from "./tiles.js";
+
+describe("isWildcard", () => {
+  it("matches the joker tile itself", () => {
+    expect(isWildcard(parseTile("4t"), parseTile("4t"))).toBe(true);
+  });
+
+  it("matches White Dragon regardless of what the joker is", () => {
+    expect(isWildcard(WHITE_DRAGON, parseTile("4t"))).toBe(true);
+  });
+
+  it("rejects every other tile", () => {
+    expect(isWildcard(parseTile("5t"), parseTile("4t"))).toBe(false);
+  });
+});
+
+describe("wildcardCount", () => {
+  it("sums joker-tile and White Dragon copies when they differ", () => {
+    const hand = parseHand("4t 4t zhong zhong bai bai bai");
+    expect(wildcardCount(hand, parseTile("4t"))).toBe(2 + 3);
+  });
+
+  it("doesn't double-count when the joker itself is White Dragon", () => {
+    const hand = parseHand("bai bai bai");
+    expect(wildcardCount(hand, WHITE_DRAGON)).toBe(3);
+  });
+});
+
+describe("canCompleteWenzhouHand", () => {
+  const joker = parseTile("9o"); // a tile absent from every hand below, so it never accidentally appears as a "real" tile too.
+
+  it("accepts a plain win shape with no wildcards at all", () => {
+    // 5 pengs + pair, 17 tiles.
+    const hand = parseHand("1w 1w 1w 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan nan");
+    expect(canCompleteWenzhouHand(hand, 5, joker)).toBe(true);
+  });
+
+  it("rejects a hand with no valid grouping and no wildcards to fix it", () => {
+    const hand = parseHand("1w 2w 4w 5w 7w 8o dong nan xi bei zhong fa fa fa fa fa");
+    expect(canCompleteWenzhouHand(hand, 5, joker)).toBe(false);
+  });
+
+  it("lets a wildcard complete the pair", () => {
+    // nan alone (no pair partner) + one joker (9o) to complete it.
+    const hand = parseHand("1w 1w 1w 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan 9o");
+    expect(canCompleteWenzhouHand(hand, 5, joker)).toBe(true);
+  });
+
+  it("lets a wildcard complete a chi at the start position", () => {
+    // Wildcard stands in for 1w; real 2w, 3w present.
+    const hand = parseHand("9o 2w 3w 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan nan");
+    expect(canCompleteWenzhouHand(hand, 5, joker)).toBe(true);
+  });
+
+  it("lets a wildcard complete a chi at the middle position", () => {
+    // Wildcard stands in for 2w; real 1w, 3w present.
+    const hand = parseHand("1w 9o 3w 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan nan");
+    expect(canCompleteWenzhouHand(hand, 5, joker)).toBe(true);
+  });
+
+  it("lets a wildcard complete a chi at the end position", () => {
+    // Wildcard stands in for 3w; real 1w, 2w present.
+    const hand = parseHand("1w 2w 9o 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan nan");
+    expect(canCompleteWenzhouHand(hand, 5, joker)).toBe(true);
+  });
+
+  it("lets a wildcard complete a peng", () => {
+    // Wildcard stands in for the 3rd 1w.
+    const hand = parseHand("1w 1w 9o 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan nan");
+    expect(canCompleteWenzhouHand(hand, 5, joker)).toBe(true);
+  });
+
+  it("uses multiple wildcards spread across separate groups", () => {
+    // Two 9o (joker) tiles: one completes a peng, one completes the pair.
+    const hand = parseHand("1w 1w 9o 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan 9o");
+    expect(canCompleteWenzhouHand(hand, 5, joker)).toBe(true);
+  });
+
+  it("forms a meld entirely from wildcards once real tiles run out", () => {
+    // 4 melds of real tiles + pair, plus 3 bare jokers as the 5th meld.
+    const hand = parseHand("1w 1w 1w 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong 9o 9o 9o");
+    expect(canCompleteWenzhouHand(hand, 5, joker)).toBe(true);
+  });
+
+  it("rejects when there aren't enough wildcards to cover the shortfall", () => {
+    // Same shape as the peng case above, but the joker only appears once,
+    // not twice — one short of completing both the peng and the pair.
+    const hand = parseHand("1w 1w 9o 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan xi");
+    expect(canCompleteWenzhouHand(hand, 5, joker)).toBe(false);
+  });
+
+  it("lets a wildcard extend a chi downward from the top of a suit block", () => {
+    // 8w 9w + a wildcard legitimately completes 7w-8w-9w, entirely within
+    // wan — this is *not* a boundary crossing (it never reaches "10w").
+    const hand = parseHand("8w 9w 9o 1t 1t 1t 2o 2o 2o dong dong dong zhong zhong zhong nan nan");
+    expect(canCompleteWenzhouHand(hand, 5, joker)).toBe(true);
+  });
+
+  it("never lets a chi cross a suit boundary, even with no wildcards involved", () => {
+    // 9w can only ever join 7w-8w-9w (same suit) — never 1t/2t next to it in
+    // raw tile-index space, which would be a different suit entirely. With
+    // no 7w/8w and no wildcards to cover them, 9w/1t/2t (adjacent in index,
+    // not in suit) have nowhere legal to go together.
+    const hand = parseHand("9w 1t 2t 3o 3o 3o 4o 4o 4o dong dong dong zhong zhong zhong nan nan");
+    expect(canCompleteWenzhouHand(hand, 5, joker)).toBe(false);
+  });
+
+  it("treats White Dragon as a wildcard when it isn't the joker", () => {
+    const hand = parseHand("1w 1w bai 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan nan");
+    expect(canCompleteWenzhouHand(hand, 5, joker)).toBe(true);
+  });
+
+  it("still works with no special-casing when the joker itself is White Dragon", () => {
+    const hand = parseHand("1w 1w bai 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan nan");
+    expect(canCompleteWenzhouHand(hand, 5, WHITE_DRAGON)).toBe(true);
+  });
+
+  it("accounts for melds already called (meldsNeeded less than 5)", () => {
+    // Only 2 melds + pair needed in the concealed tiles, as if 3 melds were
+    // already exposed via peng/chi/gang.
+    const hand = parseHand("1w 1w 1w 2t 2t 2t dong dong");
+    expect(canCompleteWenzhouHand(hand, 2, joker)).toBe(true);
+    expect(canCompleteWenzhouHand(hand, 3, joker)).toBe(false);
+  });
+});
+
+describe("spendForIdentity", () => {
+  const joker = parseTile("9o");
+
+  it("prefers real copies alone when there are enough", () => {
+    const hand = parseHand("1w 1w 1w 5o");
+    expect(spendForIdentity(hand, parseTile("1w"), 3, joker)).toEqual([
+      parseTile("1w"),
+      parseTile("1w"),
+      parseTile("1w"),
+    ]);
+  });
+
+  it("fills a shortfall with the joker tile", () => {
+    const hand = parseHand("1w 1w 9o");
+    expect(spendForIdentity(hand, parseTile("1w"), 3, joker)).toEqual([
+      parseTile("1w"),
+      parseTile("1w"),
+      joker,
+    ]);
+  });
+
+  it("falls back to White Dragon once the joker itself runs out", () => {
+    const hand = parseHand("1w 9o bai");
+    expect(spendForIdentity(hand, parseTile("1w"), 3, joker)).toEqual([
+      parseTile("1w"),
+      joker,
+      WHITE_DRAGON,
+    ]);
+  });
+
+  it("returns null when even every wildcard can't cover the count", () => {
+    const hand = parseHand("1w 9o");
+    expect(spendForIdentity(hand, parseTile("1w"), 3, joker)).toBeNull();
+  });
+
+  it("doesn't double-draw the joker's own stack when forming a meld of the joker's identity", () => {
+    // 2 real jokers + 1 White Dragon should complete a "peng of the joker" —
+    // the joker's own copies count as real here, not also as wildcard filler
+    // for themselves.
+    const hand = parseHand("9o 9o bai");
+    expect(spendForIdentity(hand, joker, 3, joker)).toEqual([joker, joker, WHITE_DRAGON]);
+  });
+
+  it("uses only counts[WHITE_DRAGON] as the pool when the joker itself is White Dragon", () => {
+    const hand = parseHand("1w 1w bai");
+    expect(spendForIdentity(hand, parseTile("1w"), 3, WHITE_DRAGON)).toEqual([
+      parseTile("1w"),
+      parseTile("1w"),
+      WHITE_DRAGON,
+    ]);
+    const short = parseHand("1w bai");
+    expect(spendForIdentity(short, parseTile("1w"), 3, WHITE_DRAGON)).toBeNull();
+  });
+});
+
+describe("possibleWenzhouChis", () => {
+  const joker = parseTile("9o");
+
+  it("returns no combos for a non-suited tile", () => {
+    expect(possibleWenzhouChis(parseHand("dong dong"), parseTile("dong"), joker)).toEqual([]);
+  });
+
+  it("matches plain possibleChis behavior when no wildcard is involved", () => {
+    // Holding 2w, 3w, 5w, and 6w around a discarded 4w supports all three
+    // windows (2w-3w-4w, 3w-4w-5w, 4w-5w-6w) with no wildcard needed at all.
+    const hand = parseHand("2w 3w 5w 6w");
+    const tile = parseTile("4w");
+    const melds = possibleWenzhouChis(hand, tile, joker).map((m) => [...m].sort((a, b) => a - b));
+    expect(melds).toContainEqual([parseTile("2w"), parseTile("3w"), parseTile("4w")]);
+    expect(melds).toContainEqual([parseTile("3w"), parseTile("4w"), parseTile("5w")]);
+    expect(melds).toContainEqual([parseTile("4w"), parseTile("5w"), parseTile("6w")]);
+    expect(melds).toHaveLength(3);
+  });
+
+  it("fills one missing slot with the joker", () => {
+    // Holds 3w only; 4w is the discard; a joker covers the missing 5w.
+    const hand = parseHand("3w 9o");
+    const tile = parseTile("4w");
+    const melds = possibleWenzhouChis(hand, tile, joker).map((m) => [...m].sort((a, b) => a - b));
+    expect(melds).toContainEqual([parseTile("3w"), parseTile("4w"), joker].sort((a, b) => a - b));
+  });
+
+  it("fills two missing slots with joker + White Dragon, trying every window independently", () => {
+    const hand = parseHand("9o bai");
+    const tile = parseTile("4w");
+    const melds = possibleWenzhouChis(hand, tile, joker).map((m) => [...m].sort((a, b) => a - b));
+    expect(melds).toHaveLength(3);
+    for (const meld of melds) {
+      expect(meld).toEqual([parseTile("4w"), joker, WHITE_DRAGON].sort((a, b) => a - b));
+    }
+  });
+
+  it("omits a window when there aren't enough wildcards to cover it", () => {
+    const hand = parseHand("9o");
+    const tile = parseTile("4w");
+    const melds = possibleWenzhouChis(hand, tile, joker);
+    // Exactly one wildcard: only a window missing at most one real tile can
+    // succeed. 2w-3w-4w and 4w-5w-6w each need 2 (no 2w/3w or 5w/6w held);
+    // 3w-4w-5w needs 2 as well (no 3w or 5w held) — every window here needs
+    // 2, so none succeed with only 1 wildcard.
+    expect(melds).toEqual([]);
+  });
+
+  it("never lets a chi cross a suit boundary even when wildcards could otherwise cover it", () => {
+    const hand = parseHand("9o bai bai");
+    const tile = parseTile("9w");
+    const melds = possibleWenzhouChis(hand, tile, joker).map((m) => [...m].sort((a, b) => a - b));
+    expect(melds).toEqual([[parseTile("9w"), joker, WHITE_DRAGON].sort((a, b) => a - b)]);
+  });
+});
+
+describe("wenzhouUniformClaimTargets", () => {
+  const joker = parseTile("9o");
+
+  it("includes every real-anchored identity a wildcard-plus-concealed peng could form", () => {
+    const hand = parseHand("1w 9o 9o");
+    const targets = wenzhouUniformClaimTargets(hand, 3, joker);
+    expect(targets).toContain(parseTile("1w"));
+    // The joker's own identity: 2 real copies already cover a peng (with
+    // the discarded 3rd) without needing any further substitution.
+    expect(targets).toContain(joker);
+  });
+
+  it("excludes an identity with zero real copies, even with wildcards to spare", () => {
+    const hand = parseHand("9o 9o 9o 9o");
+    expect(wenzhouUniformClaimTargets(hand, 3, joker)).not.toContain(parseTile("5o"));
+  });
+
+  it("requires more real+wildcard coverage for a gang than a peng", () => {
+    // 1 real 1w + 1 joker: discard + 1w + joker covers a peng (3 total),
+    // but a gang (4 total) needs one more than this hand can supply.
+    const hand = parseHand("1w 9o");
+    expect(wenzhouUniformClaimTargets(hand, 3, joker)).toContain(parseTile("1w"));
+    expect(wenzhouUniformClaimTargets(hand, 4, joker)).not.toContain(parseTile("1w"));
+  });
+});
+
+describe("possibleWenzhouChisFromWildcard", () => {
+  const joker = parseTile("9o");
+
+  it("finds a run anchored by concealed tiles unrelated to the wildcard's own rank", () => {
+    const hand = parseHand("2w 3w");
+    const melds = possibleWenzhouChisFromWildcard(hand, joker, joker).map((m) =>
+      [...m].sort((a, b) => a - b),
+    );
+    expect(melds).toContainEqual([parseTile("2w"), parseTile("3w"), joker].sort((a, b) => a - b));
+  });
+
+  it("finds nothing at all with an empty hand — no real tile anywhere to anchor any run", () => {
+    const hand = new Uint8Array(34);
+    expect(possibleWenzhouChisFromWildcard(hand, joker, joker)).toEqual([]);
+  });
+
+  it("never crosses a suit boundary", () => {
+    const hand = parseHand("9w");
+    const melds = possibleWenzhouChisFromWildcard(hand, joker, joker);
+    for (const meld of melds) {
+      if (meld.includes(parseTile("9w"))) {
+        expect(meld.every((t) => t === joker || t < 9)).toBe(true);
+      }
+    }
+  });
+});

@@ -1,8 +1,13 @@
 import { TILE_TYPE_COUNT, TileId } from "./tiles.js";
-import { calculateShanten } from "./shanten.js";
-import { Action, GameState, PlayerState, Seat, currentlyOfferedClaims, getLegalActions } from "./game.js";
+import { calculateShanten, calculateWenzhouShanten } from "./shanten.js";
+import { isWildcard } from "./wenzhou.js";
+import { Action, GameState, PlayerState, Ruleset, Seat, currentlyOfferedClaims, getLegalActions } from "./game.js";
 
-export function bestDiscard(player: PlayerState): TileId | null {
+export function bestDiscard(
+  player: PlayerState,
+  ruleset: Ruleset = "hongkong",
+  jokerTile: TileId | null = null,
+): TileId | null {
   const exposedMelds = player.melds.length;
   let best: TileId | null = null;
   let bestShanten = Infinity;
@@ -10,8 +15,17 @@ export function bestDiscard(player: PlayerState): TileId | null {
     if (player.concealed[tile]! === 0) continue;
     const reduced = Uint8Array.from(player.concealed);
     reduced[tile]!--;
-    const shanten = calculateShanten(reduced, exposedMelds);
-    if (shanten < bestShanten) {
+    const shanten =
+      ruleset === "wenzhou"
+        ? calculateWenzhouShanten(reduced, jokerTile!, exposedMelds)
+        : calculateShanten(reduced, exposedMelds);
+    const tiesButPrefersNonWildcard =
+      shanten === bestShanten &&
+      ruleset === "wenzhou" &&
+      best !== null &&
+      isWildcard(best, jokerTile!) &&
+      !isWildcard(tile, jokerTile!);
+    if (shanten < bestShanten || tiesButPrefersNonWildcard) {
       bestShanten = shanten;
       best = tile;
     }
@@ -67,7 +81,7 @@ export function autoAction(state: GameState, seat: Seat): Action {
   const draw = legal.find((a) => a.type === "draw");
   if (draw) return draw;
 
-  const best = bestDiscard(state.players[state.current]!);
+  const best = bestDiscard(state.players[state.current]!, state.ruleset, state.jokerTile);
   if (best !== null) return { type: "discard", tile: best };
 
   const discards = legal.filter((a) => a.type === "discard");

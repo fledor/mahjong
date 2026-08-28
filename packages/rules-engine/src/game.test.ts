@@ -72,6 +72,8 @@ function makeState(
     minFan: 0,
     noFlowersBonus: false,
     consecutiveDealerBonus: false,
+    ruleset: "hongkong",
+    jokerTile: null,
     ...opts,
   };
 }
@@ -420,7 +422,7 @@ describe("gang", () => {
     const after = applyAction(state, 0, gang);
 
     expect(after.phase).toBe("claim");
-    expect(after.pendingGang).toEqual({ seat: 0, tile: w9 });
+    expect(after.pendingGang).toEqual({ seat: 0, tile: w9, addedTile: w9 });
     expect(after.openClaims).toEqual([{ seat: 1, type: "hu" }]);
 
     const won = applyAction(after, 1, { type: "claim", meld: [w9, w9, w9] });
@@ -803,5 +805,305 @@ describe("seat wind", () => {
     const won = applyAction(state, 2, { type: "zimo" });
     const score = scoreWinner(won);
     expect(score!.entries.map((e) => e.name)).toContain("Seat Wind");
+  });
+});
+
+describe("wenzhou", () => {
+  it("deals 16 concealed tiles per seat and reveals a joker tile", () => {
+    const game = createGame({ ruleset: "wenzhou", seed: 1234 });
+    for (const player of game.players) {
+      expect(fullHandCounts(player).reduce((a, b) => a + b, 0)).toBe(16);
+    }
+    expect(game.jokerTile).not.toBeNull();
+    expect(game.jokerTile).toBe(game.wall[game.wall.length - 1]);
+    expect(game.ruleset).toBe("wenzhou");
+  });
+
+  it("leaves jokerTile null and deals 13 tiles for Hong Kong", () => {
+    const game = createGame({ seed: 1234 });
+    expect(game.ruleset).toBe("hongkong");
+    expect(game.jokerTile).toBeNull();
+  });
+
+  it("offers zimo on a wildcard-completed hand with no fan requirement at all", () => {
+    const joker = parseTile("9o");
+    // 4 real pengs + pair, plus a peng of 5o completed by the joker itself
+    // (2 real 5o + 1 joker) — 16 concealed + the joker as lastDraw = 17.
+    const hand = parseHand(
+      "1w 1w 1w 2t 2t 2t dong dong dong zhong zhong zhong nan nan 5o 5o 9o",
+    );
+    const state = makeState([hand, empty(), empty(), empty()], {
+      phase: "discard",
+      current: 0,
+      allowSelfDrawWin: true,
+      lastDraw: joker,
+      ruleset: "wenzhou",
+      jokerTile: joker,
+      minFan: 99,
+    });
+    const actions = getLegalActions(state, 0);
+    expect(actions.some((a) => a.type === "zimo")).toBe(true);
+
+    const won = applyAction(state, 0, { type: "zimo" });
+    expect(won.phase).toBe("won");
+    expect(won.winner).toBe(0);
+    // No fan/scoring concept in Wenzhou at all.
+    expect(scoreWinner(won)).toBeNull();
+    expect(settleScore(won)).toBeNull();
+  });
+
+  it("offers hu on a discard that wildcard-completes another seat's hand", () => {
+    const joker = parseTile("9o");
+    const discarder = parseHand("3w 4w 5w 6w 7w 8w 1o 2o 3o dong nan xi bei zhong fa bai 9o");
+    // 4 real pengs + pair, needing exactly the discarded 5o (with the
+    // joker already in hand completing the pair) to finish.
+    const claimant = parseHand("1w 1w 1w 2t 2t 2t dong dong dong zhong zhong zhong nan 9o 5o 5o");
+    const state = makeState([discarder, claimant, empty(), empty()], {
+      phase: "discard",
+      current: 0,
+      ruleset: "wenzhou",
+      jokerTile: joker,
+    });
+    const five = parseTile("5o");
+    const after = applyAction(state, 0, { type: "discard", tile: five });
+    expect(after.openClaims).toEqual([{ seat: 1, type: "hu" }]);
+
+    const won = applyAction(after, 1, { type: "claim", meld: [] });
+    expect(won.winner).toBe(1);
+    expect(won.winnerType).toBe("hu");
+    expect(scoreWinner(won)).toBeNull();
+  });
+
+  it("credits the winner's own score by one win, not fan-based points", () => {
+    const hand = parseHand(
+      "1w 1w 1w 2t 2t 2t dong dong dong zhong zhong zhong nan nan 5o 5o 5o",
+    );
+    const state = makeState([hand, empty(), empty(), empty()], {
+      phase: "discard",
+      current: 0,
+      allowSelfDrawWin: true,
+      ruleset: "wenzhou",
+      jokerTile: parseTile("9o"),
+      scores: [3, 0, 0, 0],
+    });
+    const won = applyAction(state, 0, { type: "zimo" });
+    const next = nextHandConfig(won);
+    expect(next.scores).toEqual([4, 0, 0, 0]);
+    expect(next.ruleset).toBe("wenzhou");
+  });
+
+  it("claims a peng completed by a wildcard", () => {
+    const joker = parseTile("9o");
+    const discarder = parseHand("1w 2w 3w 4w 5w 6w 7w 8w 9w 1o 1o 1o 5w 5w");
+    const claimant = parseHand("1w 9o 2t 3t 4t 5t 6t 7t 8t 9t 1o 2o 3o");
+    const state = makeState([discarder, claimant, empty(), empty()], {
+      phase: "discard",
+      current: 0,
+      ruleset: "wenzhou",
+      jokerTile: joker,
+    });
+    const one = parseTile("1w");
+    const after = applyAction(state, 0, { type: "discard", tile: one });
+    expect(after.openClaims).toEqual([{ seat: 1, type: "peng" }]);
+
+    const claimAction = getLegalActions(after, 1).find((a) => a.type === "claim")!;
+    expect(claimAction).toEqual({ type: "claim", meld: [one, one, joker] });
+
+    const claimed = applyAction(after, 1, claimAction);
+    expect(claimed.players[1]!.melds).toEqual([{ kind: "peng", tiles: [one, one, joker], exposed: true }]);
+    expect(claimed.players[1]!.concealed[one]).toBe(0);
+    expect(claimed.players[1]!.concealed[joker]).toBe(0);
+  });
+
+  it("claims a chi completed by a wildcard", () => {
+    const joker = parseTile("9o");
+    const discarder = parseHand("1w 2w 3w 4w 5w 6w 7w 8w 9w 1o 1o 1o 5t 5t");
+    // Holds 7t (not 6t) — only the 5t-6t-7t window can succeed, needing a
+    // single wildcard for the missing 6t; the other two windows would each
+    // need 2 wildcards, more than the one joker held.
+    const claimant = parseHand("7t 9o 2o 3o 4o 5o 6o 7o 8o dong nan xi bei");
+    const state = makeState([discarder, claimant, empty(), empty()], {
+      phase: "discard",
+      current: 0,
+      ruleset: "wenzhou",
+      jokerTile: joker,
+    });
+    const five = parseTile("5t");
+    const after = applyAction(state, 0, { type: "discard", tile: five });
+    expect(after.openClaims).toEqual([{ seat: 1, type: "chi" }]);
+
+    const seven = parseTile("7t");
+    const claimAction = getLegalActions(after, 1).find((a) => a.type === "claim")!;
+    expect(claimAction).toEqual({ type: "claim", meld: [five, joker, seven] });
+
+    const claimed = applyAction(after, 1, claimAction);
+    expect(claimed.players[1]!.melds).toEqual([{ kind: "chi", tiles: [five, joker, seven], exposed: true }]);
+  });
+
+  it("declares a concealed gang using wildcards, but only with at least one real anchor tile", () => {
+    const joker = parseTile("9o");
+    // 2 real 1w + 2 jokers: enough total, and the 1w anchor is real.
+    const hand = parseHand("1w 1w 9o 9o 2t 3t 4t 5t 6t 7t 8t 9t dong nan xi bei zhong");
+    const state = makeState([hand, empty(), empty(), empty()], {
+      phase: "discard",
+      current: 0,
+      ruleset: "wenzhou",
+      jokerTile: joker,
+    });
+    const one = parseTile("1w");
+    const gangAction = getLegalActions(state, 0).find((a) => a.type === "gang" && !a.added);
+    expect(gangAction).toEqual({ type: "gang", tile: one, added: false });
+
+    const after = applyAction(state, 0, gangAction!);
+    expect(after.players[0]!.melds).toEqual([
+      { kind: "gang", tiles: [one, one, joker, joker], exposed: false },
+    ]);
+    expect(after.players[0]!.concealed[one]).toBe(0);
+    expect(after.players[0]!.concealed[joker]).toBe(0);
+  });
+
+  it("never offers a concealed gang of a tile with zero real copies, even with enough wildcards to spare", () => {
+    const joker = parseTile("9o");
+    // 4 jokers give plenty of wildcard budget, but 0 real 1w anywhere in the
+    // hand — no anchor for "a gang of 1w" specifically, even though every
+    // *other* tile actually held (even a single real copy) separately
+    // qualifies using 3 of the 4 wildcards each.
+    const hand = parseHand("9o 9o 9o 9o 2t 3t 4t 5t 6t 7t 8t 9t dong nan xi bei zhong");
+    const state = makeState([hand, empty(), empty(), empty()], {
+      phase: "discard",
+      current: 0,
+      ruleset: "wenzhou",
+      jokerTile: joker,
+    });
+    const one = parseTile("1w");
+    const gangActions = getLegalActions(state, 0).filter((a) => a.type === "gang" && !a.added);
+    expect(gangActions.some((a) => a.type === "gang" && a.tile === one)).toBe(false);
+    expect(gangActions.some((a) => a.type === "gang" && a.tile === joker)).toBe(true);
+    expect(gangActions.some((a) => a.type === "gang" && a.tile === parseTile("2t"))).toBe(true);
+  });
+
+  it("upgrades a peng to a gang using a wildcard for the fourth tile", () => {
+    const joker = parseTile("9o");
+    const one = parseTile("1w");
+    const p0: PlayerState = {
+      concealed: parseHand("9o 2t 3t 4t 5t 6t 7t 8t 9t dong nan xi bei"),
+      melds: [{ kind: "peng", tiles: [one, one, one], exposed: true }],
+      discards: [],
+      flowers: [],
+    };
+    const state = makeState([empty(), empty(), empty(), empty()], {
+      players: [p0, makePlayer(empty()), makePlayer(empty()), makePlayer(empty())],
+      phase: "discard",
+      current: 0,
+      ruleset: "wenzhou",
+      jokerTile: joker,
+    });
+    const addedGang = getLegalActions(state, 0).find((a) => a.type === "gang" && a.added);
+    expect(addedGang).toEqual({ type: "gang", tile: one, added: true });
+
+    // No other seat holds anything to rob it with (all empty), so the gang
+    // completes immediately, preserving the peng's original real tiles and
+    // appending the wildcard as the fourth.
+    const after = applyAction(state, 0, addedGang!);
+    expect(after.phase).toBe("discard");
+    expect(after.players[0]!.melds).toEqual([
+      { kind: "gang", tiles: [one, one, one, joker], exposed: true },
+    ]);
+    expect(after.players[0]!.concealed[joker]).toBe(0);
+  });
+
+  it("keeps the robbing window open on an added gang, then resolves it via the stored addedTile once nobody claims it", () => {
+    const joker = parseTile("9o");
+    const one = parseTile("1w");
+    const p0: PlayerState = {
+      concealed: parseHand("9o 2t 3t 4t 5t 6t 7t 8t 9t dong nan xi bei"),
+      melds: [{ kind: "peng", tiles: [one, one, one], exposed: true }],
+      discards: [],
+      flowers: [],
+    };
+    // Seat 1 holds a hand that's one 1w away from winning, so it can rob —
+    // opening the claim window instead of resolving instantly.
+    const robber = parseHand(
+      "1w 1w 2t 2t 2t dong dong dong zhong zhong zhong nan nan 5o 5o 5o",
+    );
+    const state = makeState([empty(), empty(), empty(), empty()], {
+      players: [p0, makePlayer(robber), makePlayer(empty()), makePlayer(empty())],
+      phase: "discard",
+      current: 0,
+      ruleset: "wenzhou",
+      jokerTile: joker,
+    });
+    const addedGang = getLegalActions(state, 0).find((a) => a.type === "gang" && a.added)!;
+    const after = applyAction(state, 0, addedGang);
+    expect(after.phase).toBe("claim");
+    expect(after.pendingGang).toEqual({ seat: 0, tile: one, addedTile: joker });
+    expect(after.openClaims).toEqual([{ seat: 1, type: "hu" }]);
+
+    // Seat 1 declines — the window elapses and the gang completes for real.
+    const passed = applyAction(after, 1, { type: "pass" });
+    expect(passed.players[0]!.melds).toEqual([
+      { kind: "gang", tiles: [one, one, one, joker], exposed: true },
+    ]);
+    expect(passed.players[0]!.concealed[joker]).toBe(0);
+  });
+
+  it("claims a discarded wildcard as a peng of an unrelated identity", () => {
+    const joker = parseTile("9o");
+    const five = parseTile("5o");
+    // The discarder holds and discards one physical copy of the joker
+    // tile — a mistaken discard, unrelated to the joker's own rank.
+    const discarder = parseHand("9o 1w 2w 3w 4w 5w 6w 7w 8w 9w dong nan xi bei");
+    // The claimant holds a real 5o plus their own separate joker copy — 0
+    // of the 3 physical tiles forming this peng share an identity with the
+    // discard itself.
+    const claimant = parseHand("5o 9o 1t 2t 3t 4t 5t 6t 7t 8t dong nan xi");
+    const state = makeState([discarder, claimant, empty(), empty()], {
+      phase: "discard",
+      current: 0,
+      ruleset: "wenzhou",
+      jokerTile: joker,
+    });
+    const after = applyAction(state, 0, { type: "discard", tile: joker });
+    expect(after.openClaims).toEqual([{ seat: 1, type: "peng" }]);
+
+    const claimAction = getLegalActions(after, 1).find(
+      (a) => a.type === "claim" && a.meld.includes(five),
+    )!;
+    expect(claimAction).toEqual({ type: "claim", meld: [five, joker, joker] });
+
+    const claimed = applyAction(after, 1, claimAction);
+    expect(claimed.players[1]!.melds).toEqual([
+      { kind: "peng", tiles: [five, joker, joker], exposed: true },
+    ]);
+    expect(claimed.players[1]!.concealed[five]).toBe(0);
+    expect(claimed.players[1]!.concealed[joker]).toBe(0);
+  });
+
+  it("claims a discarded wildcard into a chi entirely unrelated to the wildcard's own suit or rank", () => {
+    const joker = parseTile("9o");
+    const two = parseTile("2w");
+    const three = parseTile("3w");
+    const discarder = parseHand("9o 1o 2o 3o 4o 5o 6o 7o 8o dong nan xi bei");
+    const claimant = parseHand("2w 3w 1t 2t 3t 4t 5t 6t 7t 8t dong nan xi");
+    const state = makeState([discarder, claimant, empty(), empty()], {
+      phase: "discard",
+      current: 0,
+      ruleset: "wenzhou",
+      jokerTile: joker,
+    });
+    const after = applyAction(state, 0, { type: "discard", tile: joker });
+    expect(after.openClaims).toEqual([{ seat: 1, type: "chi" }]);
+
+    const claimAction = getLegalActions(after, 1).find(
+      (a) => a.type === "claim" && a.meld.includes(two) && a.meld.includes(three),
+    )!;
+    expect(claimAction.type).toBe("claim");
+    if (claimAction.type === "claim") {
+      expect([...claimAction.meld].sort((a, b) => a - b)).toEqual([two, three, joker].sort((a, b) => a - b));
+    }
+
+    const claimed = applyAction(after, 1, claimAction);
+    expect(claimed.players[1]!.melds).toHaveLength(1);
+    expect(claimed.players[1]!.melds[0]!.kind).toBe("chi");
   });
 });
