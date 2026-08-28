@@ -402,6 +402,25 @@
   white-space: normal;
 }
 
+.rules-row--wildcard {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: default;
+}
+
+.rules-wildcard-text {
+  font-family: "Silkscreen", monospace;
+  font-size: 11px;
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+  color: #c7a874;
+}
+
+.rules-wildcard-name {
+  color: #f0cf90;
+}
+
 .pattern-tooltip {
   position: absolute;
   right: 100%;

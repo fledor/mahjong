@@ -89,6 +89,33 @@ export function wenzhouUniformClaimTargets(
   return targets;
 }
 
+export function wenzhouUniformMelds(
+  concealed: ArrayLike<number>,
+  tile: TileId,
+  jokerTile: TileId,
+  fromWildcard: boolean,
+): TileId[][] {
+  const melds: TileId[][] = [];
+  const identities = fromWildcard
+    ? wenzhouUniformClaimTargets(concealed, 3, jokerTile)
+    : spendForIdentity(concealed, tile, 2, jokerTile) !== null
+      ? [tile]
+      : [];
+
+  for (const identity of identities) {
+    const real = concealed[identity]!;
+    const gang = spendForIdentity(concealed, identity, 3, jokerTile);
+    if (gang !== null) {
+      melds.push(fromWildcard ? [...gang, tile] : [tile, ...gang]);
+    }
+    const peng = spendForIdentity(concealed, identity, 2, jokerTile);
+    if (peng !== null && (gang === null || 2 - Math.min(2, real) < 3 - Math.min(3, real))) {
+      melds.push(fromWildcard ? [...peng, tile] : [tile, ...peng]);
+    }
+  }
+  return melds;
+}
+
 export function possibleWenzhouChisFromWildcard(
   concealed: ArrayLike<number>,
   discardedWildcard: TileId,

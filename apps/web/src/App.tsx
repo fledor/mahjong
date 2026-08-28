@@ -105,6 +105,8 @@ const LIMIT_HANDS = [...LIMIT_HAND_NAMES, "Eight Immortals"];
 const SEASON_TILE_IDS: TileId[] = [34, 35, 36, 37];
 const FLOWER_TILE_IDS: TileId[] = [38, 39, 40, 41];
 
+const CAISHEN_TILE: TileId = parseTile("bai");
+
 function t(...tokens: string[]): TileId[] {
   return tokens.map(parseTile);
 }
@@ -1701,7 +1703,7 @@ function App() {
   useTableScale(tableRef, started);
   const [hoveredTile, setHoveredTile] = useState<TileId | null>(null);
   const [hoverIndex, setHoverIndex] = useState(-1);
-  const [openReferencePanel, setOpenReferencePanel] = useState<"fan" | "turnOrder" | null>(null);
+  const [openReferencePanel, setOpenReferencePanel] = useState<"fan" | "joker" | "turnOrder" | null>(null);
   const [hoveredPattern, setHoveredPattern] = useState<string | null>(null);
   const [pinnedPattern, setPinnedPattern] = useState<string | null>(null);
   const togglePattern = (name: string) => setPinnedPattern((p) => (p === name ? null : name));
@@ -1976,6 +1978,39 @@ function App() {
       </div>
 
       <div className={`corner corner--right${cornerVisibility}`}>
+        {game.ruleset === "wenzhou" ? (
+          <div className="rules-box">
+            <button
+              type="button"
+              className="rules-header"
+              onClick={() => setOpenReferencePanel((p) => (p === "joker" ? null : "joker"))}
+              aria-label={openReferencePanel === "joker" ? "Collapse joker and caishen" : "Expand joker and caishen"}
+            >
+              <span className="rules-title">JOKER &amp; CAISHEN</span>
+              <span className="rules-toggle">{openReferencePanel === "joker" ? "−" : "+"}</span>
+            </button>
+            {openReferencePanel === "joker" && (
+              <ul className="rules-list rules-list--text">
+                <li className="rules-row rules-row--wildcard">
+                  <Tile face={tileFace(game.jokerTile!)} w={22} h={30} style={{ flex: "none" }} />
+                  <span className="rules-wildcard-text">
+                    <span className="rules-wildcard-name">Joker</span>: the
+                    revealed wildcard. It fills in for any tile in any meld or
+                    the pair. You can hold more than one.
+                  </span>
+                </li>
+                <li className="rules-row rules-row--wildcard">
+                  <Tile face={tileFace(CAISHEN_TILE)} w={22} h={30} style={{ flex: "none" }} />
+                  <span className="rules-wildcard-text">
+                    <span className="rules-wildcard-name">Caishen</span> (White
+                    Dragon): also wild, but only in place of the joker tile
+                    specifically, whatever that is this hand.
+                  </span>
+                </li>
+              </ul>
+            )}
+          </div>
+        ) : (
         <div className="rules-box">
           <button
             type="button"
@@ -2028,6 +2063,7 @@ function App() {
             </>
           )}
         </div>
+        )}
         <div className="rules-box">
           <button
             type="button"
@@ -2041,22 +2077,21 @@ function App() {
           {openReferencePanel === "turnOrder" && (
             <ul className="rules-list rules-list--text">
               <li className="rules-row rules-row--text">
-                Dealer is always East (dong); the other 3 seats follow in turn order.
+                Dealer is East (dong); the other three seats follow in order.
               </li>
               <li className="rules-row rules-row--text">
-                Dealer's own win or a draw keeps the deal. Any other seat winning
-                passes the deal to the fixed next seat — not to the winner.
+                Dealer keeps the deal on a win or a draw. Otherwise it passes
+                to the next seat, not the winner.
               </li>
               <li className="rules-row rules-row--text">
-                One round = all 4 seats have dealt once — a dealer who keeps
-                retaining the deal still only counts as one term, so a round
-                can span more than 4 hands. The prevalent wind advances after
-                each round; a full game is 4 rounds (16 dealer terms, not
-                necessarily 16 hands).
+                A round is four dealer terms, each seat dealing once. Holding
+                the deal still counts as one term, so a round can run past
+                four hands. Wind moves on after each round; a full game is
+                four rounds.
               </li>
               <li className="rules-row rules-row--text">
-                With "Consecutive dealer bonus" on, each hand a dealer keeps the
-                deal beyond the first adds +1 fan to whoever wins that hand.
+                With the consecutive-dealer bonus on, each extra hand a dealer
+                holds the deal adds +1 fan to the winner.
               </li>
             </ul>
           )}

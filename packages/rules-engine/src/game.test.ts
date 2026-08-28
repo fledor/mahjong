@@ -1106,4 +1106,84 @@ describe("wenzhou", () => {
     expect(claimed.players[1]!.melds).toHaveLength(1);
     expect(claimed.players[1]!.melds[0]!.kind).toBe("chi");
   });
+
+  it("offers both a peng and a gang for 2 real copies + a joker, and a peng leaves the joker in hand", () => {
+    const joker = parseTile("9o");
+    const one = parseTile("1w");
+    const discarder = parseHand("1w 2w 3w 4w 5w 6w 7w 8w 9w 1o 2o 3o 4o");
+    const claimant = parseHand("1w 1w 9o 2t 3t 4t 5t 6t 7t 8t 9t dong nan");
+    const state = makeState([discarder, claimant, empty(), empty()], {
+      phase: "discard",
+      current: 0,
+      ruleset: "wenzhou",
+      jokerTile: joker,
+    });
+    const after = applyAction(state, 0, { type: "discard", tile: one });
+    // One tier-1 entry ("gang", since a gang is formable) — but the offered
+    // actions enumerate both a peng and a gang.
+    expect(after.openClaims).toEqual([{ seat: 1, type: "gang" }]);
+
+    const claims = getLegalActions(after, 1).filter((a) => a.type === "claim");
+    const peng = claims.find((a) => a.type === "claim" && a.meld.length === 3);
+    const gang = claims.find((a) => a.type === "claim" && a.meld.length === 4);
+    expect(peng).toEqual({ type: "claim", meld: [one, one, one] });
+    expect(gang).toEqual({ type: "claim", meld: [one, one, one, joker] });
+
+    // The peng spends only the 2 real 1w + the discard; the joker stays in
+    // hand, and it's a peng (no replacement draw), straight back to discard.
+    const pengClaimed = applyAction(after, 1, peng!);
+    expect(pengClaimed.players[1]!.melds).toEqual([
+      { kind: "peng", tiles: [one, one, one], exposed: true },
+    ]);
+    expect(pengClaimed.players[1]!.concealed[joker]).toBe(1);
+    expect(pengClaimed.players[1]!.concealed[one]).toBe(0);
+    expect(pengClaimed.phase).toBe("discard");
+    expect(pengClaimed.current).toBe(1);
+  });
+
+  it("offers only a gang (no peng) for 3 real copies, since a peng spends nothing less", () => {
+    const joker = parseTile("9o");
+    const one = parseTile("1w");
+    const discarder = parseHand("1w 2w 3w 4w 5w 6w 7w 8w 9w 1o 2o 3o 4o");
+    const claimant = parseHand("1w 1w 1w 2t 3t 4t 5t 6t 7t 8t 9t dong nan");
+    const state = makeState([discarder, claimant, empty(), empty()], {
+      phase: "discard",
+      current: 0,
+      ruleset: "wenzhou",
+      jokerTile: joker,
+    });
+    const after = applyAction(state, 0, { type: "discard", tile: one });
+    expect(after.openClaims).toEqual([{ seat: 1, type: "gang" }]);
+    const claims = getLegalActions(after, 1).filter((a) => a.type === "claim");
+    expect(claims).toEqual([{ type: "claim", meld: [one, one, one, one] }]);
+  });
+
+  it("offers both a peng and a gang when a discarded wildcard completes a 2-real-copy identity", () => {
+    const joker = parseTile("9o");
+    const one = parseTile("1w");
+    const discarder = parseHand("9o 1o 2o 3o 4o 5o 6o 7o 8o dong nan xi bei");
+    const claimant = parseHand("1w 1w 9o");
+    const state = makeState([discarder, claimant, empty(), empty()], {
+      phase: "discard",
+      current: 0,
+      ruleset: "wenzhou",
+      jokerTile: joker,
+    });
+    const after = applyAction(state, 0, { type: "discard", tile: joker });
+    expect(after.openClaims).toEqual([{ seat: 1, type: "gang" }]);
+    const claims = getLegalActions(after, 1).filter((a) => a.type === "claim");
+    expect(claims).toContainEqual({ type: "claim", meld: [one, one, joker] });
+    expect(claims).toContainEqual({ type: "claim", meld: [one, one, joker, joker] });
+    expect(claims).toHaveLength(2);
+
+    // The peng spends only the 2 real 1w + the discarded wildcard; the
+    // claimant's own joker stays in hand.
+    const peng = claims.find((a) => a.type === "claim" && a.meld.length === 3)!;
+    const pengClaimed = applyAction(after, 1, peng);
+    expect(pengClaimed.players[1]!.melds).toEqual([
+      { kind: "peng", tiles: [one, one, joker], exposed: true },
+    ]);
+    expect(pengClaimed.players[1]!.concealed[joker]).toBe(1);
+    expect(pengClaimed.players[1]!.concealed[one]).toBe(0);
+  });
 });

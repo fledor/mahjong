@@ -6,6 +6,7 @@ import {
   possibleWenzhouChisFromWildcard,
   spendForIdentity,
   wenzhouUniformClaimTargets,
+  wenzhouUniformMelds,
   wildcardCount,
   WHITE_DRAGON,
 } from "./wenzhou.js";
@@ -269,6 +270,39 @@ describe("wenzhouUniformClaimTargets", () => {
     const hand = parseHand("1w 9o");
     expect(wenzhouUniformClaimTargets(hand, 3, joker)).toContain(parseTile("1w"));
     expect(wenzhouUniformClaimTargets(hand, 4, joker)).not.toContain(parseTile("1w"));
+  });
+});
+
+describe("wenzhouUniformMelds", () => {
+  const joker = parseTile("9o");
+
+  it("offers a gang and a wildcard-free peng for 2 real copies + a joker (real discard)", () => {
+    const hand = parseHand("1w 1w 9o");
+    const melds = wenzhouUniformMelds(hand, parseTile("1w"), joker, false);
+    expect(melds).toContainEqual([parseTile("1w"), parseTile("1w"), parseTile("1w")]);
+    expect(melds).toContainEqual([parseTile("1w"), parseTile("1w"), parseTile("1w"), joker]);
+    expect(melds).toHaveLength(2);
+  });
+
+  it("offers only a gang for 3 real copies (a peng would spend nothing less)", () => {
+    const hand = parseHand("1w 1w 1w");
+    const melds = wenzhouUniformMelds(hand, parseTile("1w"), joker, false);
+    expect(melds).toEqual([[parseTile("1w"), parseTile("1w"), parseTile("1w"), parseTile("1w")]]);
+  });
+
+  it("offers a gang and a cheaper peng for 1 real copy + 2 jokers (real discard)", () => {
+    const hand = parseHand("1w 9o 9o");
+    const melds = wenzhouUniformMelds(hand, parseTile("1w"), joker, false);
+    expect(melds).toContainEqual([parseTile("1w"), parseTile("1w"), joker]);
+    expect(melds).toContainEqual([parseTile("1w"), parseTile("1w"), joker, joker]);
+    expect(melds).toHaveLength(2);
+  });
+
+  it("lists gangs before pengs so a first-meld caller still prefers the gang", () => {
+    const hand = parseHand("1w 1w 9o");
+    const melds = wenzhouUniformMelds(hand, parseTile("1w"), joker, false);
+    expect(melds[0]).toHaveLength(4);
+    expect(melds[1]).toHaveLength(3);
   });
 });
 

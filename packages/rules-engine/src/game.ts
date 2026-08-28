@@ -16,7 +16,7 @@ import {
   possibleWenzhouChis,
   possibleWenzhouChisFromWildcard,
   spendForIdentity,
-  wenzhouUniformClaimTargets,
+  wenzhouUniformMelds,
 } from "./wenzhou.js";
 
 
@@ -390,18 +390,13 @@ export function getLegalActions(state: GameState, seat: Seat): Action[] {
             ? possibleWenzhouChis(claimant.concealed, tile, state.jokerTile!)
             : possibleChis(claimant, tile);
         for (const meld of chis) actions.push({ type: "claim", meld });
+      } else if (state.ruleset === "wenzhou") {
+        const melds = wenzhouUniformMelds(claimant.concealed, tile, state.jokerTile!, fromWildcard);
+        for (const meld of melds) actions.push({ type: "claim", meld });
       } else if (own.type === "gang") {
-        const melds =
-          state.ruleset === "wenzhou"
-            ? uniformClaimMelds(claimant.concealed, tile, 4, state.jokerTile!, fromWildcard)
-            : [[tile, tile, tile, tile]];
-        for (const meld of melds) actions.push({ type: "claim", meld });
+        actions.push({ type: "claim", meld: [tile, tile, tile, tile] });
       } else {
-        const melds =
-          state.ruleset === "wenzhou"
-            ? uniformClaimMelds(claimant.concealed, tile, 3, state.jokerTile!, fromWildcard)
-            : [[tile, tile, tile]];
-        for (const meld of melds) actions.push({ type: "claim", meld });
+        actions.push({ type: "claim", meld: [tile, tile, tile] });
       }
       actions.push({ type: "pass" });
       return actions;
@@ -577,22 +572,6 @@ function applyAddedGang(state: GameState, tile: TileId): GameState {
   return drawReplacement(state, players);
 }
 
-function uniformClaimMelds(
-  concealed: Uint8Array,
-  tile: TileId,
-  count: number,
-  jokerTile: TileId,
-  fromWildcard: boolean,
-): TileId[][] {
-  if (!fromWildcard) {
-    return [[tile, ...spendForIdentity(concealed, tile, count - 1, jokerTile)!]];
-  }
-  return wenzhouUniformClaimTargets(concealed, count, jokerTile).map((x) => [
-    ...spendForIdentity(concealed, x, count - 1, jokerTile)!,
-    tile,
-  ]);
-}
-
 function computeOpenClaims(
   state: GameState,
   discarder: Seat,
@@ -611,17 +590,11 @@ function computeOpenClaims(
     const seat = ((discarder + step) % 4) as Seat;
     if (hasEntry(seat)) continue;
     const concealed = players[seat]!.concealed;
-    if (state.ruleset === "wenzhou" && isWildcard(tile, state.jokerTile!)) {
-      if (wenzhouUniformClaimTargets(concealed, 4, state.jokerTile!).length > 0) {
-        claims.push({ seat, type: "gang" });
-      } else if (wenzhouUniformClaimTargets(concealed, 3, state.jokerTile!).length > 0) {
-        claims.push({ seat, type: "peng" });
-      }
-    } else if (state.ruleset === "wenzhou") {
-      if (spendForIdentity(concealed, tile, 3, state.jokerTile!) !== null) {
-        claims.push({ seat, type: "gang" });
-      } else if (spendForIdentity(concealed, tile, 2, state.jokerTile!) !== null) {
-        claims.push({ seat, type: "peng" });
+    if (state.ruleset === "wenzhou") {
+      const fromWildcard = isWildcard(tile, state.jokerTile!);
+      const melds = wenzhouUniformMelds(concealed, tile, state.jokerTile!, fromWildcard);
+      if (melds.length > 0) {
+        claims.push({ seat, type: melds.some((m) => m.length === 4) ? "gang" : "peng" });
       }
     } else if (concealed[tile]! >= 3) {
       claims.push({ seat, type: "gang" });
@@ -690,8 +663,9 @@ function finalizeClaim(state: GameState, claim: Claim, meld: TileId[]): GameStat
     claimant.concealed[tile]! -= toRemove[tile]!;
   }
 
+  const isGang = meld.length === 4;
   claimant.melds.push({
-    kind: claim.type === "chi" ? "chi" : claim.type === "gang" ? "gang" : "peng",
+    kind: claim.type === "chi" ? "chi" : isGang ? "gang" : "peng",
     tiles: [...meld],
     exposed: true,
   });
@@ -708,7 +682,7 @@ function finalizeClaim(state: GameState, claim: Claim, meld: TileId[]): GameStat
     pendingGang: null,
   };
 
-  if (claim.type === "gang") {
+  if (isGang) {
     return drawReplacement(base, players);
   }
   return { ...base, gangStreak: 0, phase: "discard", allowSelfDrawWin: false };
