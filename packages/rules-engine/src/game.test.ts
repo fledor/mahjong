@@ -434,6 +434,33 @@ describe("gang", () => {
     expect(score!.entries.map((e) => e.name)).toContain("Robbing the Kong");
   });
 
+  it("respects the minimum fan when offering a gang to rob", () => {
+    const w9 = parseTile("9w");
+    const robber: PlayerState = {
+      concealed: parseHand("1w 1w 1w 2w 3w 4w 5w 6w 7w 8w 8w 8w 9w"),
+      melds: [],
+      discards: [],
+      flowers: [],
+    };
+    const konger: PlayerState = {
+      concealed: parseHand("9w 2w 3w 4w 5w 6w 7w 1w 2w 3w 4w 5w 6w"),
+      melds: [{ kind: "peng", tiles: [w9, w9, w9], exposed: true }],
+      discards: [],
+      flowers: [],
+    };
+    const state = withPlayers([konger, robber, emptyPlayer(), emptyPlayer()], {
+      phase: "discard",
+      current: 0,
+      minFan: 99,
+    });
+    const gang = getLegalActions(state, 0).find((a) => a.type === "gang" && a.added)!;
+    const after = applyAction(state, 0, gang);
+
+    // Below the (absurdly high) minimum fan, so the rob isn't offered at all.
+    expect(after.phase).toBe("discard");
+    expect(after.openClaims).toEqual([]);
+  });
+
   it("claims a gang from a discard (large gang)", () => {
     const w1 = parseTile("1w");
     const discarder: PlayerState = {
@@ -779,6 +806,7 @@ describe("minimum fan", () => {
       current: 0,
       allowSelfDrawWin: true,
       minFan: 0,
+      discards: 1,
     });
     expect(getLegalActions(noMin, 0).some((a) => a.type === "zimo")).toBe(true);
 
@@ -787,8 +815,22 @@ describe("minimum fan", () => {
       current: 0,
       allowSelfDrawWin: true,
       minFan: 3,
+      discards: 1,
     });
     expect(getLegalActions(withMin, 0).some((a) => a.type === "zimo")).toBe(false);
+  });
+
+  it("counts the no-flowers bonus toward the minimum fan", () => {
+    const winning = parseHand("1w 2w 3w 4w 5w 6w 7t 7t 7t 8t 8t 8t 9o 9o");
+    const state = makeState([winning, empty(), empty(), empty()], {
+      phase: "discard",
+      current: 0,
+      allowSelfDrawWin: true,
+      minFan: 3,
+      discards: 1,
+      noFlowersBonus: true,
+    });
+    expect(getLegalActions(state, 0).some((a) => a.type === "zimo")).toBe(true);
   });
 });
 

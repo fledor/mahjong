@@ -145,7 +145,8 @@ function winningFan(
   state: GameState,
   seat: Seat,
   selfDrawn: boolean,
-  extraTile?: TileId,
+  extraTile: TileId | undefined,
+  robbingGang: boolean,
 ): number | "limit" | null {
   const player = state.players[seat]!;
   if (!hasConcealedWinShape(player, extraTile)) return null;
@@ -158,8 +159,15 @@ function winningFan(
     fullyConcealed: player.melds.every((m) => !m.exposed),
     gangCount: player.melds.filter((m) => m.kind === "gang").length,
     winByGang: selfDrawn && state.gangStreak >= 1,
+    robbingGang,
     winByDoubleGang: selfDrawn && state.gangStreak >= 2,
+    winByLastCatch: state.wallExhausted,
+    heavenlyHand: selfDrawn && state.discards === 0 && state.gangStreak === 0,
+    earthlyHand: !selfDrawn && !robbingGang && state.discards === 0 && !state.dealerKongedBeforeFirstDiscard,
     flowers: player.flowers,
+    noFlowersBonus: state.noFlowersBonus,
+    consecutiveDealerBonus: state.consecutiveDealerBonus,
+    dealerStreak: state.dealerStreak,
   });
   return result ? result.fan : null;
 }
@@ -190,10 +198,11 @@ function meetsWinRequirement(
   player: PlayerState,
   selfDrawn: boolean,
   extraTile?: TileId,
+  robbingGang = false,
 ): boolean {
   if (!canPlayerWin(state, player, extraTile)) return false;
   if (state.ruleset === "wenzhou") return true;
-  return meetsMinFan(winningFan(state, seat, selfDrawn, extraTile), state.minFan);
+  return meetsMinFan(winningFan(state, seat, selfDrawn, extraTile, robbingGang), state.minFan);
 }
 
 export function possibleChis(player: PlayerState, tile: TileId): TileId[][] {
@@ -546,7 +555,9 @@ function computeRobbers(state: GameState, tile: TileId): Claim[] {
   const claims: Claim[] = [];
   for (let step = 1; step <= 3; step++) {
     const seat = ((state.current + step) % 4) as Seat;
-    if (canPlayerWin(state, state.players[seat]!, tile)) claims.push({ seat, type: "hu" });
+    if (meetsWinRequirement(state, seat, state.players[seat]!, false, tile, true)) {
+      claims.push({ seat, type: "hu" });
+    }
   }
   return claims;
 }
@@ -779,7 +790,11 @@ function finishWin(
     flowerHand: flags.flowerHand ?? false,
     eightImmortals: flags.eightImmortals ?? false,
     heavenlyHand: type === "zimo" && state.discards === 0 && state.gangStreak === 0,
-    earthlyHand: type === "hu" && state.discards === 1 && !state.dealerKongedBeforeFirstDiscard,
+    earthlyHand:
+      type === "hu" &&
+      !(flags.robbingGang ?? false) &&
+      state.discards === 1 &&
+      !state.dealerKongedBeforeFirstDiscard,
     winByLastCatch: state.wallExhausted,
     phase: "won",
     openClaims: [],
