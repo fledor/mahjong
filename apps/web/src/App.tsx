@@ -33,9 +33,12 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -84,20 +87,119 @@ function seatDisplayName(seat: Seat, mySeat: Seat, lobbySeats?: (LobbySeat | nul
 }
 
 const SHELL_VERTICAL_PADDING = 10 + 16;
+const SHELL_HORIZONTAL_PADDING = 34 + 34;
 
-function useTableScale(tableRef: RefObject<HTMLDivElement | null>, started: boolean): void {
+const MAX_BOARD_SCALE = 1.7;
+
+const MIN_BOARD_SCALE = 0.3;
+
+const CORNER_RESERVE_WIDTH = 240 + 20 + 20;
+
+const MOBILE_HAND_MIN_SCALE = 0.55;
+
+function useBoardScale(
+  scaleRef: RefObject<HTMLDivElement | null>,
+  mounted: boolean,
+  chromeReserve: { width: number; height: number },
+  handMinScale: number | null,
+): void {
   useEffect(() => {
     const update = () => {
-      const table = tableRef.current;
-      if (!table) return;
-      const available = (window.visualViewport?.height ?? window.innerHeight) - SHELL_VERTICAL_PADDING;
-      const scale = Math.min(1, available / table.offsetHeight);
-      document.documentElement.style.setProperty("--table-scale", String(scale));
+      const el = scaleRef.current;
+      if (!el) return;
+      const availableHeight = Math.max(
+        1,
+        (window.visualViewport?.height ?? window.innerHeight) - SHELL_VERTICAL_PADDING - chromeReserve.height,
+      );
+      let scale = Math.max(availableHeight / el.offsetHeight, MIN_BOARD_SCALE);
+      if (scale > 1) {
+        const availableWidth = Math.max(
+          1,
+          (window.visualViewport?.width ?? window.innerWidth) - SHELL_HORIZONTAL_PADDING - chromeReserve.width,
+        );
+        scale = Math.min(scale, Math.max(availableWidth / el.offsetWidth, 1));
+      }
+      scale = Math.min(scale, MAX_BOARD_SCALE);
+      document.documentElement.style.setProperty("--board-scale", String(scale));
+      const handRatio = handMinScale === null ? 1 : Math.max(handMinScale, scale) / scale;
+      document.documentElement.style.setProperty("--hand-scale-ratio", String(handRatio));
     };
     update();
-    window.addEventListener("resize", update);
-    return () => window.removeEventListener("resize", update);
-  }, [tableRef, started]);
+    const resizeObserver = new ResizeObserver(update);
+    resizeObserver.observe(document.documentElement);
+    window.visualViewport?.addEventListener("resize", update);
+    window.addEventListener("orientationchange", update);
+    return () => {
+      resizeObserver.disconnect();
+      window.visualViewport?.removeEventListener("resize", update);
+      window.removeEventListener("orientationchange", update);
+    };
+  }, [scaleRef, mounted, chromeReserve.width, chromeReserve.height, handMinScale]);
+}
+
+const MOBILE_BREAKPOINT_QUERY = "(max-width: 840px), (max-device-height: 500px) and (pointer: coarse)";
+
+function useIsMobile(): boolean {
+  const [isMobile, setIsMobile] = useState(
+    () => typeof window !== "undefined" && window.matchMedia(MOBILE_BREAKPOINT_QUERY).matches,
+  );
+  useEffect(() => {
+    const mql = window.matchMedia(MOBILE_BREAKPOINT_QUERY);
+    const update = () => setIsMobile(mql.matches);
+    update();
+    mql.addEventListener("change", update);
+    return () => mql.removeEventListener("change", update);
+  }, []);
+  return isMobile;
+}
+
+function useFullscreen(): { isFullscreen: boolean; isSupported: boolean; toggleFullscreen: () => void } {
+  const isSupported =
+    typeof document !== "undefined" &&
+    typeof document.documentElement.requestFullscreen === "function" &&
+    document.fullscreenEnabled !== false;
+  const [isFullscreen, setIsFullscreen] = useState(() => isSupported && document.fullscreenElement !== null);
+  useEffect(() => {
+    if (!isSupported) return;
+    const resync = () => setIsFullscreen(document.fullscreenElement !== null);
+    document.addEventListener("fullscreenchange", resync);
+    document.addEventListener("visibilitychange", resync);
+    return () => {
+      document.removeEventListener("fullscreenchange", resync);
+      document.removeEventListener("visibilitychange", resync);
+    };
+  }, [isSupported]);
+  const togglePending = useRef(false);
+  const toggleFullscreen = () => {
+    if (!isSupported || togglePending.current) return;
+    togglePending.current = true;
+    const settle = () => {
+      togglePending.current = false;
+      setIsFullscreen(document.fullscreenElement !== null);
+    };
+    try {
+      const action = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+      action.then(settle, settle);
+    } catch {
+      settle();
+    }
+  };
+  useEffect(() => {
+    const probe = document.createElement("div");
+    probe.style.cssText =
+      "position:fixed;top:0;left:0;width:0;height:0;visibility:hidden;" +
+      "padding-top:env(safe-area-inset-top);padding-right:env(safe-area-inset-right);" +
+      "padding-left:env(safe-area-inset-left);padding-bottom:env(safe-area-inset-bottom);";
+    document.body.appendChild(probe);
+    const cs = getComputedStyle(probe);
+    const root = document.documentElement.style;
+    root.setProperty("--safe-top", cs.paddingTop || "0px");
+    root.setProperty("--safe-right", cs.paddingRight || "0px");
+    root.setProperty("--safe-left", cs.paddingLeft || "0px");
+    root.setProperty("--safe-bottom", cs.paddingBottom || "0px");
+    document.body.removeChild(probe);
+  }, []);
+  return { isFullscreen, isSupported, toggleFullscreen };
 }
 
 const FAN_VALUES: { name: string; fan: number }[] = [
@@ -729,16 +831,66 @@ function DiscardFlash({ zone, tile, dx, dy }: { zone: Side; tile: TileId; dx: nu
 
 const PATTERN_FILLER_STYLE: CSSProperties = { filter: "grayscale(1) brightness(0.6)", opacity: 0.7 };
 
+function useTooltipFit(
+  ref: RefObject<HTMLDivElement | null>,
+  flippable: boolean,
+): { flipped: boolean; shiftX: number } {
+  const [flipped, setFlipped] = useState(false);
+  const [shiftX, setShiftX] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const margin = 8;
+    if (flippable) {
+      let boundaryBottom = window.innerHeight;
+      let node = el.parentElement;
+      while (node) {
+        const style = getComputedStyle(node);
+        if (style.overflowY === "auto" || style.overflowY === "scroll") {
+          boundaryBottom = Math.min(boundaryBottom, node.getBoundingClientRect().bottom);
+          break;
+        }
+        node = node.parentElement;
+      }
+      if (rect.bottom > boundaryBottom - margin) setFlipped(true);
+    }
+    if (rect.left < margin) setShiftX(margin - rect.left);
+    else if (rect.right > window.innerWidth - margin) setShiftX(window.innerWidth - margin - rect.right);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return { flipped, shiftX };
+}
+
 function PatternTooltip({
   tiles,
   fillerTiles = [],
   description,
   placement = "left",
 }: PatternInfo & { placement?: "left" | "below" | "below-center" }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const { flipped, shiftX } = useTooltipFit(ref, placement === "below" || placement === "below-center");
+  const effectivePlacement = flipped
+    ? placement === "below"
+      ? "above"
+      : "above-center"
+    : placement;
   const placementClass =
-    placement === "below" ? " pattern-tooltip--below" : placement === "below-center" ? " pattern-tooltip--below-center" : "";
+    effectivePlacement === "below"
+      ? " pattern-tooltip--below"
+      : effectivePlacement === "below-center"
+        ? " pattern-tooltip--below-center"
+        : effectivePlacement === "above"
+          ? " pattern-tooltip--above"
+          : effectivePlacement === "above-center"
+            ? " pattern-tooltip--above-center"
+            : "";
   return (
-    <div className={`pattern-tooltip${placementClass}`}>
+    <div
+      ref={ref}
+      className={`pattern-tooltip${placementClass}`}
+      style={shiftX ? { marginLeft: shiftX } : undefined}
+    >
       {tiles.length > 0 && (
         <div className="pattern-tooltip-tiles">
           {tiles.map((tile, i) => (
@@ -774,16 +926,38 @@ function WaitsTooltip({ waits }: { waits: WaitInfo[] }) {
   );
 }
 
+function copyText(text: string): boolean {
+  if (navigator.clipboard?.writeText) {
+    navigator.clipboard.writeText(text).catch(() => {});
+    return true;
+  }
+  const textarea = document.createElement("textarea");
+  textarea.value = text;
+  textarea.style.position = "fixed";
+  textarea.style.opacity = "0";
+  document.body.appendChild(textarea);
+  textarea.focus();
+  textarea.select();
+  let ok = false;
+  try {
+    ok = document.execCommand("copy");
+  } catch {
+    ok = false;
+  }
+  document.body.removeChild(textarea);
+  return ok;
+}
+
 function RoomCodeDisplay({ roomCode, autoCopy }: { roomCode: string; autoCopy: boolean }) {
   const [copied, setCopied] = useState(false);
   const autoCopyRanFor = useRef<string | null>(null);
 
   const copy = () => {
     const base = import.meta.env.VITE_PUBLIC_URL ?? `${window.location.origin}${window.location.pathname}`;
-    navigator.clipboard?.writeText(`${base}?room=${roomCode}`).then(() => {
+    if (copyText(`${base}?room=${roomCode}`)) {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
-    });
+    }
   };
 
   useEffect(() => {
@@ -1301,7 +1475,11 @@ const GAME_LENGTH_DEFAULT_INDEX = gameLengthIndex(4);
 
 const SLIDER_THUMB_WIDTH = 14;
 
-const SLIDER_VALUE_WIDTH = "34px";
+const SLIDER_VALUE_WIDTH = "58px";
+
+const LONG_PRESS_MS = 350;
+const LONG_PRESS_MOVE_PX = 8;
+const TOOLTIP_LINGER_MS = 1500;
 
 function SliderTicks({ count, defaultIndex }: { count: number; defaultIndex: number }) {
   return (
@@ -1414,10 +1592,10 @@ const WENZHOU_RULE_ROWS_LEFT: { key: keyof Omit<WenzhouRules, "simplified">; lab
   { key: "niuPairRestriction", label: "Pair restriction (牛)" },
   { key: "deadWall", label: "Dead wall (留牌)" },
   { key: "noDiscardingWildcards", label: "No discarding wildcards" },
-  { key: "noWildcardClaims", label: "No wildcard claims" },
-  { key: "discardPriority", label: "Discard priority (honors first)" },
 ];
 const WENZHOU_RULE_ROWS_RIGHT: { key: keyof Omit<WenzhouRules, "simplified">; label: string }[] = [
+  { key: "noWildcardClaims", label: "No wildcard claims" },
+  { key: "discardPriority", label: "Discard priority (honors first)" },
   { key: "threeWildcardAutowin", label: "3-wildcard autowin" },
   { key: "scoringTiers", label: "Scoring tiers (记盘)" },
   { key: "caishenQian", label: "Caishen Qian (财神钱)" },
@@ -1562,9 +1740,72 @@ function MatchConfigFields({
   isOnline?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const isMobile = useIsMobile();
   const [hovered, setHovered] = useState<string | null>(null);
   const tip = (key: string) =>
     hovered === key && SETTING_INFO[key] ? <PatternTooltip {...SETTING_INFO[key]} placement="below" /> : null;
+  const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lingerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const longPressFired = useRef(false);
+  const longPressStart = useRef<{ x: number; y: number } | null>(null);
+  const clearLongPress = () => {
+    if (longPressTimer.current !== null) {
+      clearTimeout(longPressTimer.current);
+      longPressTimer.current = null;
+    }
+  };
+  const clearLinger = () => {
+    if (lingerTimer.current !== null) {
+      clearTimeout(lingerTimer.current);
+      lingerTimer.current = null;
+    }
+  };
+  const rowTip = (key: string) =>
+    isMobile
+      ? {
+          onPointerDown: (e: ReactPointerEvent<HTMLLabelElement>) => {
+            if (e.pointerType === "mouse") return;
+            longPressFired.current = false;
+            longPressStart.current = { x: e.clientX, y: e.clientY };
+            clearLongPress();
+            clearLinger();
+            longPressTimer.current = setTimeout(() => {
+              longPressFired.current = true;
+              setHovered(key);
+            }, LONG_PRESS_MS);
+          },
+          onPointerMove: (e: ReactPointerEvent<HTMLLabelElement>) => {
+            const start = longPressStart.current;
+            if (!start) return;
+            if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > LONG_PRESS_MOVE_PX) clearLongPress();
+          },
+          onPointerUp: () => {
+            clearLongPress();
+            if (longPressFired.current) {
+              clearLinger();
+              lingerTimer.current = setTimeout(() => setHovered((h) => (h === key ? null : h)), TOOLTIP_LINGER_MS);
+            }
+          },
+          onPointerLeave: clearLongPress,
+          onPointerCancel: () => {
+            clearLongPress();
+            if (longPressFired.current) {
+              clearLinger();
+              lingerTimer.current = setTimeout(() => setHovered((h) => (h === key ? null : h)), TOOLTIP_LINGER_MS);
+            }
+          },
+          onClickCapture: (e: ReactMouseEvent<HTMLLabelElement>) => {
+            if (longPressFired.current) {
+              e.preventDefault();
+              e.stopPropagation();
+            }
+            longPressFired.current = false;
+          },
+        }
+      : {
+          onMouseEnter: () => setHovered(key),
+          onMouseLeave: () => setHovered(null),
+        };
   const wenzhouRuleRow = ({ key, label }: { key: keyof Omit<WenzhouRules, "simplified">; label: string }) => {
     const needsScoringTiers = key === "caishenQian" || key === "sanBei" || key === "maidiDingdi";
     const disabled = needsScoringTiers && !config.wenzhouRules.scoringTiers;
@@ -1572,8 +1813,7 @@ function MatchConfigFields({
       <label
         key={key}
         className="setup-field setup-field--check"
-        onMouseEnter={() => setHovered(key)}
-        onMouseLeave={() => setHovered(null)}
+        {...rowTip(key)}
       >
         <input
           type="checkbox"
@@ -1604,15 +1844,13 @@ function MatchConfigFields({
     );
   }
 
-  return (
-    <div className="setup-config-expanded">
-      <div className="setup-config-columns">
+  const columns = (
+    <div className="setup-config-columns">
         <div className="setup-config-col">
           {isHongKong && (
             <label
               className="setup-field setup-field--slider"
-              onMouseEnter={() => setHovered("minFan")}
-              onMouseLeave={() => setHovered(null)}
+              {...rowTip("minFan")}
             >
               <span>Minimum fan</span>
               <span className="setup-slider-row">
@@ -1628,7 +1866,7 @@ function MatchConfigFields({
                   />
                   <SliderTicks count={MIN_FAN_MAX + 1} defaultIndex={MIN_FAN_DEFAULT} />
                 </span>
-                <span className="setup-slider-value" style={{ minWidth: SLIDER_VALUE_WIDTH }}>
+                <span className="setup-slider-value" style={{ width: SLIDER_VALUE_WIDTH }}>
                   {config.minFan}
                 </span>
               </span>
@@ -1637,8 +1875,7 @@ function MatchConfigFields({
           )}
           <label
             className="setup-field setup-field--slider"
-            onMouseEnter={() => setHovered("gameLength")}
-            onMouseLeave={() => setHovered(null)}
+            {...rowTip("gameLength")}
           >
             <span>Game length</span>
             <span className="setup-slider-row">
@@ -1656,7 +1893,7 @@ function MatchConfigFields({
                 />
                 <SliderTicks count={GAME_LENGTH_OPTIONS.length} defaultIndex={GAME_LENGTH_DEFAULT_INDEX} />
               </span>
-              <span className="setup-slider-value" style={{ minWidth: SLIDER_VALUE_WIDTH }}>
+              <span className="setup-slider-value" style={{ width: SLIDER_VALUE_WIDTH }}>
                 {GAME_LENGTH_OPTIONS[gameLengthIndex(config.gameLengthRounds)]!.shortLabel}
               </span>
             </span>
@@ -1666,8 +1903,7 @@ function MatchConfigFields({
             <>
               <label
                 className="setup-field setup-field--slider"
-                onMouseEnter={() => setHovered("timeBank")}
-                onMouseLeave={() => setHovered(null)}
+                {...rowTip("timeBank")}
               >
                 <span>Time bank</span>
                 <span className="setup-slider-row">
@@ -1690,7 +1926,7 @@ function MatchConfigFields({
                       }
                     />
                   </span>
-                  <span className="setup-slider-value" style={{ minWidth: SLIDER_VALUE_WIDTH }}>
+                  <span className="setup-slider-value" style={{ width: SLIDER_VALUE_WIDTH }}>
                     {config.timeBankSeconds}s
                   </span>
                 </span>
@@ -1698,8 +1934,7 @@ function MatchConfigFields({
               </label>
               <label
                 className="setup-field setup-field--slider"
-                onMouseEnter={() => setHovered("timeBankIncrement")}
-                onMouseLeave={() => setHovered(null)}
+                {...rowTip("timeBankIncrement")}
               >
                 <span>+ per turn</span>
                 <span className="setup-slider-row">
@@ -1721,7 +1956,7 @@ function MatchConfigFields({
                       }
                     />
                   </span>
-                  <span className="setup-slider-value" style={{ minWidth: SLIDER_VALUE_WIDTH }}>
+                  <span className="setup-slider-value" style={{ width: SLIDER_VALUE_WIDTH }}>
                     {config.timeBankIncrementSeconds}s
                   </span>
                 </span>
@@ -1733,8 +1968,7 @@ function MatchConfigFields({
             <>
               <label
                 className="setup-field setup-field--check"
-                onMouseEnter={() => setHovered("wenzhouSimplified")}
-                onMouseLeave={() => setHovered(null)}
+                {...rowTip("wenzhouSimplified")}
               >
                 <input
                   type="checkbox"
@@ -1758,8 +1992,7 @@ function MatchConfigFields({
           {isOnline && (
             <label
               className="setup-field setup-field--check"
-              onMouseEnter={() => setHovered("timersEnabled")}
-              onMouseLeave={() => setHovered(null)}
+              {...rowTip("timersEnabled")}
             >
               <input
                 type="checkbox"
@@ -1774,8 +2007,7 @@ function MatchConfigFields({
             <>
               <label
                 className="setup-field setup-field--check"
-                onMouseEnter={() => setHovered("flowers")}
-                onMouseLeave={() => setHovered(null)}
+                {...rowTip("flowers")}
               >
                 <input
                   type="checkbox"
@@ -1793,8 +2025,7 @@ function MatchConfigFields({
               </label>
               <label
                 className="setup-field setup-field--check"
-                onMouseEnter={() => setHovered("noFlowersBonus")}
-                onMouseLeave={() => setHovered(null)}
+                {...rowTip("noFlowersBonus")}
               >
                 <input
                   type="checkbox"
@@ -1807,8 +2038,7 @@ function MatchConfigFields({
               </label>
               <label
                 className="setup-field setup-field--check"
-                onMouseEnter={() => setHovered("consecutiveDealerBonus")}
-                onMouseLeave={() => setHovered(null)}
+                {...rowTip("consecutiveDealerBonus")}
               >
                 <input
                   type="checkbox"
@@ -1822,7 +2052,28 @@ function MatchConfigFields({
           )}
           {!isHongKong && WENZHOU_RULE_ROWS_RIGHT.map(wenzhouRuleRow)}
         </div>
+    </div>
+  );
+
+  if (isMobile) {
+    return (
+      <div className="win-overlay" onClick={() => setExpanded(false)}>
+        <div className="info-card" onClick={(e) => e.stopPropagation()}>
+          <div className="info-card-header">
+            <span className="info-card-title">Settings</span>
+            <button type="button" className="info-close" onClick={() => setExpanded(false)} aria-label="Close">
+              <span className="info-close-x" />
+            </button>
+          </div>
+          <div className="info-card-body">{columns}</div>
+        </div>
       </div>
+    );
+  }
+
+  return (
+    <div className="setup-config-expanded">
+      {columns}
       <button type="button" className="btn-pixel btn-pixel--ghost btn-pixel--sm" onClick={() => setExpanded(false)}>
         Done
       </button>
@@ -1931,6 +2182,74 @@ function ConfirmLeaveOverlay({ onConfirm, onCancel }: { onConfirm: () => void; o
   );
 }
 
+function InfoOverlay({
+  topics,
+  openTopic,
+  onOpenTopic,
+  onClose,
+}: {
+  topics: { key: string; title: string; content: () => ReactNode }[];
+  openTopic: string | null;
+  onOpenTopic: (key: string | null) => void;
+  onClose: () => void;
+}) {
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (openTopic !== null) onOpenTopic(null);
+      else onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [openTopic, onOpenTopic, onClose]);
+
+  const active = topics.find((t) => t.key === openTopic) ?? null;
+
+  return (
+    <div className="win-overlay" onClick={onClose}>
+      <div className="info-card" onClick={(e) => e.stopPropagation()}>
+        {active === null ? (
+          <>
+            <div className="info-card-header">
+              <span className="info-card-title">Reference</span>
+              <button type="button" className="info-close" onClick={onClose} aria-label="Close">
+                <span className="info-close-x" />
+              </button>
+            </div>
+            <ul className="info-topic-list">
+              {topics.map((topic) => (
+                <li key={topic.key}>
+                  <button type="button" className="info-topic-row" onClick={() => onOpenTopic(topic.key)}>
+                    {topic.title}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <>
+            <div className="info-card-header">
+              <button
+                type="button"
+                className="info-back"
+                onClick={() => onOpenTopic(null)}
+                aria-label="Back to reference topics"
+              >
+                ‹ Back
+              </button>
+              <span className="info-card-title">{active.title}</span>
+              <button type="button" className="info-close" onClick={onClose} aria-label="Close">
+                <span className="info-close-x" />
+              </button>
+            </div>
+            <div className="info-card-body">{active.content()}</div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function App() {
   const [mode, setMode] = useState<"solo" | "online" | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -1939,6 +2258,40 @@ function App() {
   const [hoveredRuleset, setHoveredRuleset] = useState<RulesetId | null>(null);
   const rulesetName = RULESETS.find((r) => r.id === ruleset)!.name.toUpperCase();
   const menuContentRef = useRef<HTMLDivElement>(null);
+  const brandBoxElRef = useRef<HTMLDivElement | null>(null);
+  const brandBoxObserverRef = useRef<ResizeObserver | null>(null);
+  const updateBrandLeft = useCallback(() => {
+    const el = brandBoxElRef.current;
+    if (!el) return;
+    document.documentElement.style.setProperty("--brand-left", `${el.getBoundingClientRect().left}px`);
+  }, []);
+  const setBrandBoxRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      brandBoxObserverRef.current?.disconnect();
+      brandBoxObserverRef.current = null;
+      brandBoxElRef.current = el;
+      if (!el) return;
+      updateBrandLeft();
+      const ro = new ResizeObserver(updateBrandLeft);
+      ro.observe(el);
+      brandBoxObserverRef.current = ro;
+    },
+    [updateBrandLeft],
+  );
+  useEffect(() => {
+    window.addEventListener("resize", updateBrandLeft);
+    return () => window.removeEventListener("resize", updateBrandLeft);
+  }, [updateBrandLeft]);
+  const setSoloSettingsCardRef = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const cardHeight = el.getBoundingClientRect().height;
+    const brandEl = brandBoxElRef.current;
+    const stackEl = brandEl?.parentElement;
+    const brandHeight = brandEl?.getBoundingClientRect().height ?? 0;
+    const gap = stackEl ? parseFloat(getComputedStyle(stackEl).rowGap || "0") : 0;
+    const statusHeight = Math.max(0, cardHeight - brandHeight - gap);
+    document.documentElement.style.setProperty("--status-box-height", `${statusHeight}px`);
+  }, []);
   const [inviteRoomCode, setInviteRoomCode] = useState<string | null>(null);
   useEffect(() => {
     const room = new URLSearchParams(window.location.search).get("room");
@@ -1980,6 +2333,16 @@ function App() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [started]);
+  useEffect(() => {
+    if (!started) return;
+    window.history.pushState({ mahjongGame: true }, "");
+    const onPopState = () => {
+      setConfirmLeaveOpen((open) => !open);
+      window.history.pushState({ mahjongGame: true }, "");
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [started]);
   const leaveGame =
     mode === "online"
       ? online.newGame
@@ -1999,10 +2362,13 @@ function App() {
     startedRef.current = started;
   }, [started]);
   const startTransitionIdRef = useRef(0);
-  const beginStartTransition = useCallback((doStart: () => void) => {
+  const beginStartTransition = useCallback((doStart: () => void, animate: boolean) => {
     const id = ++startTransitionIdRef.current;
     const stillCurrent = () => startTransitionIdRef.current === id;
     doStart();
+    if (!animate) {
+      return;
+    }
     setStartPhase("despawning");
     (async () => {
       await delay(START_TILE_DESPAWN_MS);
@@ -2024,8 +2390,14 @@ function App() {
   const onlineRealCount = online.lobbySeats.filter((s) => s !== null).length;
   const onlineBotCount = 4 - onlineRealCount;
   const onlineLobbySeats = mode === "online" ? online.lobbySeats : undefined;
+  const isMobile = useIsMobile();
   const tableRef = useRef<HTMLDivElement>(null);
-  useTableScale(tableRef, started);
+  useBoardScale(
+    tableRef,
+    !showMenu,
+    { width: CORNER_RESERVE_WIDTH * 2, height: 0 },
+    isMobile ? MOBILE_HAND_MIN_SCALE : null,
+  );
   const [hoveredTile, setHoveredTile] = useState<TileId | null>(null);
   const [hoverIndex, setHoverIndex] = useState(-1);
   const suppressHoverRef = useRef(false);
@@ -2033,6 +2405,19 @@ function App() {
   const [hoveredPattern, setHoveredPattern] = useState<string | null>(null);
   const [pinnedPattern, setPinnedPattern] = useState<string | null>(null);
   const togglePattern = (name: string) => setPinnedPattern((p) => (p === name ? null : name));
+  const [infoOverlayOpen, setInfoOverlayOpen] = useState(false);
+  const { isFullscreen, isSupported: fullscreenSupported, toggleFullscreen } = useFullscreen();
+  const fullscreenButton = isMobile && fullscreenSupported && (
+    <button
+      type="button"
+      className={`fullscreen-button${isFullscreen ? " fullscreen-button--active" : ""}`}
+      onClick={toggleFullscreen}
+      aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+    >
+      <span className="fullscreen-bracket fullscreen-bracket--tl" />
+      <span className="fullscreen-bracket fullscreen-bracket--br" />
+    </button>
+  );
   const [showTileLabels, setShowTileLabels] = useState(false);
 
   const [flash, setFlash] = useState<{
@@ -2066,16 +2451,18 @@ function App() {
       <div className="app-shell">
         <div className="crt-overlay" />
         <div className="vignette-overlay" />
-        <AmbientTileLayer forceDespawn={startPhase === "despawning"} avoidRef={menuContentRef} />
+        {!isMobile && <AmbientTileLayer forceDespawn={startPhase === "despawning"} avoidRef={menuContentRef} />}
         {mode === null && (
           <button type="button" className="about-button" onClick={() => setAboutOpen(true)}>
             About
           </button>
         )}
         {aboutOpen && <AboutOverlay onClose={() => setAboutOpen(false)} />}
+        {fullscreenButton}
         <div className={`setup-shell${menuHidden ? " setup-shell--hidden" : ""}`}>
           <div className="setup-shell-content" ref={menuContentRef}>
-          <div className="brand-box">
+          <div className="setup-shell-stack">
+          <div className="brand-box" ref={setBrandBoxRef}>
             <button
               type="button"
               className={`brand-title${mode === null ? " brand-title--hero" : ""}`}
@@ -2120,8 +2507,9 @@ function App() {
               <RoomCodeDisplay roomCode={online.roomCode} autoCopy={online.mySeat === 0} />
             </div>
           )}
+          </div>
           {mode === null && (
-            <>
+            <div className="setup-shell-stack">
               <div className="setup-card ruleset-picker">
                 {RULESETS.map((r, i) => (
                   <Fragment key={r.id}>
@@ -2158,20 +2546,20 @@ function App() {
                   Play online
                 </button>
               </div>
-            </>
+            </div>
           )}
           {mode === "online" && (
             <OnlineLobby
               online={online}
               onBack={() => setMode(null)}
-              onStartGame={() => beginStartTransition(online.startGame)}
+              onStartGame={() => beginStartTransition(online.startGame, !isMobile)}
               initialJoinCode={inviteRoomCode}
             />
           )}
           {mode === "solo" && (
-            <div className="setup-card setup-card--settings">
+            <div className="setup-card setup-card--settings" ref={setSoloSettingsCardRef}>
               <MatchConfigFields config={config} setConfig={setConfig} />
-              <button type="button" className="btn-pixel" onClick={() => beginStartTransition(startGame)}>
+              <button type="button" className="btn-pixel" onClick={() => beginStartTransition(startGame, !isMobile)}>
                 Start game
               </button>
               <button type="button" className="btn-pixel btn-pixel--ghost" onClick={() => setMode(null)}>
@@ -2254,13 +2642,125 @@ function App() {
   const maxHand = maxHandTiles(game.ruleset);
   const handRowWidth = HAND_TILE_W * maxHand + HAND_GAP * (maxHand - 1) + HAND_PAD_X * 2 + DRAWN_GAP;
 
+  const renderFanValuesContent = () => (
+    <>
+      <ul className="rules-list">
+        {FAN_VALUES_SORTED.filter((entry) => entry.name !== "No Flowers" || game.noFlowersBonus).map((entry) => (
+          <li
+            className="rules-row"
+            key={entry.name}
+            onMouseEnter={() => setHoveredPattern(entry.name)}
+            onMouseLeave={() => setHoveredPattern(null)}
+            onClick={() => togglePattern(entry.name)}
+          >
+            <span className="rules-name">{entry.name}</span>
+            <span className="rules-fan">{entry.fan}</span>
+            {(hoveredPattern === entry.name || pinnedPattern === entry.name) && PATTERN_INFO[entry.name] && (
+              <PatternTooltip {...PATTERN_INFO[entry.name]!} />
+            )}
+          </li>
+        ))}
+      </ul>
+      <div className="rules-divider" />
+      <div className="rules-title">LIMIT HANDS</div>
+      <ul className="rules-list">
+        {LIMIT_HANDS.map((name) => (
+          <li
+            className="rules-row"
+            key={name}
+            onMouseEnter={() => setHoveredPattern(name)}
+            onMouseLeave={() => setHoveredPattern(null)}
+            onClick={() => togglePattern(name)}
+          >
+            <span className="rules-name rules-name--limit">{name}</span>
+            {(hoveredPattern === name || pinnedPattern === name) && PATTERN_INFO[name] && (
+              <PatternTooltip {...PATTERN_INFO[name]!} />
+            )}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+
+  const renderJokerCaishenContent = () => (
+    <ul className="rules-list rules-list--text">
+      <li className="rules-row rules-row--wildcard">
+        <Tile face={tileFace(game.jokerTile!)} w={22} h={30} style={{ flex: "none" }} />
+        <span className="rules-wildcard-text">
+          <span className="rules-wildcard-name">Joker</span>: the revealed wildcard. It fills in for any tile in any
+          meld or the pair. You can hold more than one.
+          {game.wenzhouRules?.noDiscardingWildcards
+            ? " It can't be discarded — unless it's the only tile left in your hand."
+            : " It can be discarded like any other tile."}
+          {game.wenzhouRules?.noWildcardClaims &&
+            " A held joker can't fund a claimed peng/chi/gang or an upgrade from peng to gang — only your own concealed hand or the final win."}
+        </span>
+      </li>
+      <li className="rules-row rules-row--wildcard">
+        <Tile face={tileFace(CAISHEN_TILE)} w={22} h={30} style={{ flex: "none" }} />
+        <span className="rules-wildcard-text">
+          <span className="rules-wildcard-name">Caishen</span> (White Dragon): also wild, but only in place of the
+          joker tile specifically, whatever that is this hand.
+          {game.wenzhouRules?.noDiscardingWildcards
+            ? " Standing in for the joker, the same discard restriction applies to it."
+            : " It can be discarded like any other tile."}
+          {game.wenzhouRules?.noWildcardClaims &&
+            " The same claim restriction applies to it as to the joker — no funding an exposed meld."}
+        </span>
+      </li>
+    </ul>
+  );
+
+  const renderTurnOrderContent = () => (
+    <ul className="rules-list rules-list--text">
+      <li className="rules-row rules-row--text">Dealer is East (dong); the other three seats follow in order.</li>
+      <li className="rules-row rules-row--text">
+        Dealer keeps the deal on a win or a draw. Otherwise it passes to the next seat, not the winner.
+      </li>
+      <li className="rules-row rules-row--text">
+        A round is four dealer terms, each seat dealing once. Holding the deal still counts as one term, so a round
+        can run past four hands. Wind moves on after each round; a full game is four rounds.
+      </li>
+      <li className="rules-row rules-row--text">
+        With the consecutive-dealer bonus on, each extra hand a dealer holds the deal adds +1 fan to the winner.
+      </li>
+    </ul>
+  );
+
+  const renderRuleGroupContent = (group: (typeof WENZHOU_RULE_GROUPS)[number]) => {
+    const active = group.rules.filter((rule) => game.wenzhouRules?.[rule.key]);
+    return (
+      <ul className="rules-list rules-list--text">
+        {active.map((rule) => (
+          <li className="rules-row rules-row--text" key={rule.key}>
+            <span className="rules-wildcard-name">{rule.label}</span>: {rule.description}
+          </li>
+        ))}
+      </ul>
+    );
+  };
+
+  const activeRuleGroups =
+    game.ruleset === "wenzhou" ? WENZHOU_RULE_GROUPS.filter((g) => g.rules.some((r) => game.wenzhouRules?.[r.key])) : [];
+
+  const infoTopics: { key: string; title: string; content: () => ReactNode }[] = [
+    game.ruleset === "wenzhou"
+      ? { key: "joker", title: "JOKER & CAISHEN", content: renderJokerCaishenContent }
+      : { key: "fan", title: "FAN VALUES", content: renderFanValuesContent },
+    ...activeRuleGroups.map((group) => ({
+      key: group.groupKey,
+      title: group.title,
+      content: () => renderRuleGroupContent(group),
+    })),
+    { key: "turnOrder", title: "TURN ORDER", content: renderTurnOrderContent },
+  ];
+
   return (
     <TileLabelContext.Provider value={showTileLabels}>
     <div className="app-shell">
       <div className="crt-overlay" />
       <div className="vignette-overlay" />
       {startPhase === "sweeping" && <div className="crt-sweep-line" />}
-      <div className="rotate-hint">Rotate your device for the best view</div>
 
       <div className={`corner corner--left${cornerVisibility}`}>
         <div className="brand-box">
@@ -2321,170 +2821,6 @@ function App() {
         <button type="button" className="btn-pixel btn-pixel--danger" onClick={leaveGame}>
           Leave game
         </button>
-      </div>
-
-      <div className={`corner corner--right${cornerVisibility}`}>
-        {game.ruleset === "wenzhou" ? (
-          <div className="rules-box">
-            <button
-              type="button"
-              className="rules-header"
-              onClick={() => setOpenReferencePanel((p) => (p === "joker" ? null : "joker"))}
-              aria-label={openReferencePanel === "joker" ? "Collapse joker and caishen" : "Expand joker and caishen"}
-            >
-              <span className="rules-title">JOKER &amp; CAISHEN</span>
-              <span className="rules-toggle">{openReferencePanel === "joker" ? "−" : "+"}</span>
-            </button>
-            {openReferencePanel === "joker" && (
-              <ul className="rules-list rules-list--text">
-                <li className="rules-row rules-row--wildcard">
-                  <Tile face={tileFace(game.jokerTile!)} w={22} h={30} style={{ flex: "none" }} />
-                  <span className="rules-wildcard-text">
-                    <span className="rules-wildcard-name">Joker</span>: the
-                    revealed wildcard. It fills in for any tile in any meld or
-                    the pair. You can hold more than one.
-                    {game.wenzhouRules?.noDiscardingWildcards
-                      ? " It can't be discarded — unless it's the only tile left in your hand."
-                      : " It can be discarded like any other tile."}
-                    {game.wenzhouRules?.noWildcardClaims &&
-                      " A held joker can't fund a claimed peng/chi/gang or an upgrade from peng to gang — only your own concealed hand or the final win."}
-                  </span>
-                </li>
-                <li className="rules-row rules-row--wildcard">
-                  <Tile face={tileFace(CAISHEN_TILE)} w={22} h={30} style={{ flex: "none" }} />
-                  <span className="rules-wildcard-text">
-                    <span className="rules-wildcard-name">Caishen</span> (White
-                    Dragon): also wild, but only in place of the joker tile
-                    specifically, whatever that is this hand.
-                    {game.wenzhouRules?.noDiscardingWildcards
-                      ? " Standing in for the joker, the same discard restriction applies to it."
-                      : " It can be discarded like any other tile."}
-                    {game.wenzhouRules?.noWildcardClaims &&
-                      " The same claim restriction applies to it as to the joker — no funding an exposed meld."}
-                  </span>
-                </li>
-              </ul>
-            )}
-          </div>
-        ) : (
-        <div className="rules-box">
-          <button
-            type="button"
-            className="rules-header"
-            onClick={() => setOpenReferencePanel((p) => (p === "fan" ? null : "fan"))}
-            aria-label={openReferencePanel === "fan" ? "Collapse fan values" : "Expand fan values"}
-          >
-            <span className="rules-title">FAN VALUES</span>
-            <span className="rules-toggle">{openReferencePanel === "fan" ? "−" : "+"}</span>
-          </button>
-          {openReferencePanel === "fan" && (
-            <>
-              <ul className="rules-list">
-                {FAN_VALUES_SORTED.filter(
-                  (entry) => entry.name !== "No Flowers" || game.noFlowersBonus,
-                ).map((entry) => (
-                  <li
-                    className="rules-row"
-                    key={entry.name}
-                    onMouseEnter={() => setHoveredPattern(entry.name)}
-                    onMouseLeave={() => setHoveredPattern(null)}
-                    onClick={() => togglePattern(entry.name)}
-                  >
-                    <span className="rules-name">{entry.name}</span>
-                    <span className="rules-fan">{entry.fan}</span>
-                    {(hoveredPattern === entry.name || pinnedPattern === entry.name) && PATTERN_INFO[entry.name] && (
-                      <PatternTooltip {...PATTERN_INFO[entry.name]!} />
-                    )}
-                  </li>
-                ))}
-              </ul>
-              <div className="rules-divider" />
-              <div className="rules-title">LIMIT HANDS</div>
-              <ul className="rules-list">
-                {LIMIT_HANDS.map((name) => (
-                  <li
-                    className="rules-row"
-                    key={name}
-                    onMouseEnter={() => setHoveredPattern(name)}
-                    onMouseLeave={() => setHoveredPattern(null)}
-                    onClick={() => togglePattern(name)}
-                  >
-                    <span className="rules-name rules-name--limit">{name}</span>
-                    {(hoveredPattern === name || pinnedPattern === name) && PATTERN_INFO[name] && (
-                      <PatternTooltip {...PATTERN_INFO[name]!} />
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </div>
-        )}
-        {game.ruleset === "wenzhou" &&
-          WENZHOU_RULE_GROUPS.map((group) => {
-            const active = group.rules.filter((rule) => game.wenzhouRules?.[rule.key]);
-            if (active.length === 0) return null;
-            return (
-              <div className="rules-box" key={group.groupKey}>
-                <button
-                  type="button"
-                  className="rules-header"
-                  onClick={() => setOpenReferencePanel((p) => (p === group.groupKey ? null : group.groupKey))}
-                  aria-label={
-                    openReferencePanel === group.groupKey ? `Collapse ${group.title}` : `Expand ${group.title}`
-                  }
-                >
-                  <span className="rules-title">{group.title}</span>
-                  <span className="rules-toggle">{openReferencePanel === group.groupKey ? "−" : "+"}</span>
-                </button>
-                {openReferencePanel === group.groupKey && (
-                  <ul className="rules-list rules-list--text">
-                    {active.map((rule) => (
-                      <li className="rules-row rules-row--text" key={rule.key}>
-                        <span className="rules-wildcard-name">{rule.label}</span>: {rule.description}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            );
-          })}
-        <div className="rules-box">
-          <button
-            type="button"
-            className="rules-header"
-            onClick={() => setOpenReferencePanel((p) => (p === "turnOrder" ? null : "turnOrder"))}
-            aria-label={openReferencePanel === "turnOrder" ? "Collapse turn order" : "Expand turn order"}
-          >
-            <span className="rules-title">TURN ORDER</span>
-            <span className="rules-toggle">{openReferencePanel === "turnOrder" ? "−" : "+"}</span>
-          </button>
-          {openReferencePanel === "turnOrder" && (
-            <ul className="rules-list rules-list--text">
-              <li className="rules-row rules-row--text">
-                Dealer is East (dong); the other three seats follow in order.
-              </li>
-              <li className="rules-row rules-row--text">
-                Dealer keeps the deal on a win or a draw. Otherwise it passes
-                to the next seat, not the winner.
-              </li>
-              <li className="rules-row rules-row--text">
-                A round is four dealer terms, each seat dealing once. Holding
-                the deal still counts as one term, so a round can run past
-                four hands. Wind moves on after each round; a full game is
-                four rounds.
-              </li>
-              <li className="rules-row rules-row--text">
-                With the consecutive-dealer bonus on, each extra hand a dealer
-                holds the deal adds +1 fan to the winner.
-              </li>
-            </ul>
-          )}
-        </div>
-        <label className="corner-toggle">
-          <span>Tile labels</span>
-          <input type="checkbox" checked={showTileLabels} onChange={(e) => setShowTileLabels(e.target.checked)} />
-        </label>
       </div>
 
       <div className={`table-scale${startPhase === "sweeping" ? " table-scale--sweeping" : ""}`} ref={tableRef}>
@@ -2626,6 +2962,99 @@ function App() {
         </div>
       </footer>
       </div>
+
+      {isMobile ? (
+        <>
+          <button
+            type="button"
+            className="info-button"
+            onClick={() => setInfoOverlayOpen(true)}
+            aria-label="Rules & reference"
+          >
+            i
+          </button>
+          {fullscreenButton}
+          <label className="info-tile-labels-toggle">
+            <span>Aa</span>
+            <input type="checkbox" checked={showTileLabels} onChange={(e) => setShowTileLabels(e.target.checked)} />
+          </label>
+          {infoOverlayOpen && (
+            <InfoOverlay
+              topics={infoTopics}
+              openTopic={openReferencePanel}
+              onOpenTopic={setOpenReferencePanel}
+              onClose={() => {
+                setInfoOverlayOpen(false);
+                setOpenReferencePanel(null);
+              }}
+            />
+          )}
+        </>
+      ) : (
+        <div className={`corner corner--right${cornerVisibility}`}>
+          {game.ruleset === "wenzhou" ? (
+            <div className="rules-box">
+              <button
+                type="button"
+                className="rules-header"
+                onClick={() => setOpenReferencePanel((p) => (p === "joker" ? null : "joker"))}
+                aria-label={
+                  openReferencePanel === "joker" ? "Collapse joker and caishen" : "Expand joker and caishen"
+                }
+              >
+                <span className="rules-title">JOKER &amp; CAISHEN</span>
+                <span className="rules-toggle">{openReferencePanel === "joker" ? "−" : "+"}</span>
+              </button>
+              {openReferencePanel === "joker" && renderJokerCaishenContent()}
+            </div>
+          ) : (
+            <div className="rules-box">
+              <button
+                type="button"
+                className="rules-header"
+                onClick={() => setOpenReferencePanel((p) => (p === "fan" ? null : "fan"))}
+                aria-label={openReferencePanel === "fan" ? "Collapse fan values" : "Expand fan values"}
+              >
+                <span className="rules-title">FAN VALUES</span>
+                <span className="rules-toggle">{openReferencePanel === "fan" ? "−" : "+"}</span>
+              </button>
+              {openReferencePanel === "fan" && renderFanValuesContent()}
+            </div>
+          )}
+          {activeRuleGroups.map((group) => (
+            <div className="rules-box" key={group.groupKey}>
+              <button
+                type="button"
+                className="rules-header"
+                onClick={() => setOpenReferencePanel((p) => (p === group.groupKey ? null : group.groupKey))}
+                aria-label={
+                  openReferencePanel === group.groupKey ? `Collapse ${group.title}` : `Expand ${group.title}`
+                }
+              >
+                <span className="rules-title">{group.title}</span>
+                <span className="rules-toggle">{openReferencePanel === group.groupKey ? "−" : "+"}</span>
+              </button>
+              {openReferencePanel === group.groupKey && renderRuleGroupContent(group)}
+            </div>
+          ))}
+          <div className="rules-box">
+            <button
+              type="button"
+              className="rules-header"
+              onClick={() => setOpenReferencePanel((p) => (p === "turnOrder" ? null : "turnOrder"))}
+              aria-label={openReferencePanel === "turnOrder" ? "Collapse turn order" : "Expand turn order"}
+            >
+              <span className="rules-title">TURN ORDER</span>
+              <span className="rules-toggle">{openReferencePanel === "turnOrder" ? "−" : "+"}</span>
+            </button>
+            {openReferencePanel === "turnOrder" && renderTurnOrderContent()}
+          </div>
+          <label className="corner-toggle">
+            <span>Tile labels</span>
+            <input type="checkbox" checked={showTileLabels} onChange={(e) => setShowTileLabels(e.target.checked)} />
+          </label>
+        </div>
+      )}
 
       <WinBanner
         game={game}
