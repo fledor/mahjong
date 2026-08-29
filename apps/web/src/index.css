@@ -13,6 +13,8 @@ body {
   margin: 0;
   padding: 0;
   background: #1c130d;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
 }
 
 body {
