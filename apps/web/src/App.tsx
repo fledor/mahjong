@@ -188,7 +188,7 @@ const PATTERN_INFO: Record<string, PatternInfo> = {
   Flower: {
     tiles: [SEASON_TILE_IDS[0]!],
     description:
-      "A flower or season matching your own seat wind: 1 fan each. A non-matching one scores nothing on its own. All 4 seasons or all 4 flowers is a separate +2 fan bonus.",
+      "Each season/flower tile is printed with a fixed number 1-4 (春/梅=1, 夏/蘭=2, 秋/菊=3, 冬/竹=4), matching seat order (East/South/West/North). Holding the one numbered for your own seat: 1 fan each. Any other number scores nothing on its own. All 4 seasons or all 4 flowers is a separate +2 fan bonus.",
   },
   "All Chow": {
     tiles: t("1w", "2w", "3w", "4t", "5t", "6t", "1o", "2o", "3o", "7o", "8o", "9o"),
@@ -1330,7 +1330,7 @@ const SETTING_INFO: Record<string, PatternInfo> = {
   flowers: {
     tiles: [SEASON_TILE_IDS[0]!, FLOWER_TILE_IDS[0]!],
     description:
-      "Adds the 8 flower/season tiles (春夏秋冬 梅蘭菊竹). Matching your own seat wind scores 1 fan each; a non-matching one scores nothing. All 4 seasons or all 4 flowers is a separate +2 fan bonus.",
+      "Adds the 8 flower/season tiles (春夏秋冬 梅蘭菊竹), each numbered 1-4 in that fixed printed order. The one numbered for your own seat (East/South/West/North = 1-4) scores 1 fan; any other number scores nothing. All 4 seasons or all 4 flowers is a separate +2 fan bonus.",
   },
   noFlowersBonus: {
     tiles: [],
