@@ -46,6 +46,10 @@ function loadStoredSession(): StoredSession | null {
   }
 }
 
+export function hasStoredOnlineSession(): boolean {
+  return loadStoredSession() !== null;
+}
+
 export function useMultiplayerGame() {
   const [config, setConfig] = useState<MatchConfig>(DEFAULT_CONFIG);
   const [game, setGame] = useState<GameState>(() => createGame({}));
@@ -60,6 +64,7 @@ export function useMultiplayerGame() {
   const wsRef = useRef<WebSocket | null>(null);
   const sessionRef = useRef<StoredSession | null>(null);
   const reconnectingRef = useRef(false);
+  const resumeEvenIfSoloRef = useRef(false);
 
   const resetToFreshMenu = useCallback(() => {
     wsRef.current?.close();
@@ -101,7 +106,7 @@ export function useMultiplayerGame() {
           reconnectingRef.current = false;
           const mySeatNow = sessionRef.current?.seat;
           const hasOtherRealSeat = message.seats.some((s, i) => i !== mySeatNow && s !== null);
-          if (!hasOtherRealSeat) {
+          if (!hasOtherRealSeat && !resumeEvenIfSoloRef.current) {
             resetToFreshMenu();
             return;
           }
@@ -167,11 +172,12 @@ export function useMultiplayerGame() {
     [connect],
   );
 
-  const reconnect = useCallback(() => {
+  const reconnect = useCallback((options?: { resumeEvenIfSolo?: boolean }) => {
     const session = sessionRef.current ?? loadStoredSession();
     if (!session) return;
     sessionRef.current = session;
     reconnectingRef.current = true;
+    resumeEvenIfSoloRef.current = options?.resumeEvenIfSolo ?? false;
     connect((s) => s({ type: "reconnect", code: session.code, seat: session.seat, token: session.token }));
   }, [connect]);
 

@@ -10,9 +10,41 @@ import {
   type GameState,
   type Seat,
 } from "@mahjong/rules-engine";
-import type { MatchConfig } from "@mahjong/protocol";
+import { jsonReplacer, reviveGameState, type MatchConfig } from "@mahjong/protocol";
 
 export const HUMAN_SEAT: Seat = 0;
+
+const DEFAULT_CONFIG: MatchConfig = {
+  ruleset: "hongkong",
+  minFan: 3,
+  useFlowers: true,
+  noFlowersBonus: false,
+  gameLengthRounds: 4,
+  consecutiveDealerBonus: false,
+  timersEnabled: true,
+  timeBankSeconds: 20,
+  timeBankIncrementSeconds: 3,
+  wenzhouRules: SIMPLIFIED_WENZHOU_RULES,
+};
+
+interface StoredSoloSession {
+  config: MatchConfig;
+  game: GameState;
+  started: boolean;
+}
+
+const SOLO_SESSION_KEY = "mahjong-solo-session";
+
+export function loadStoredSolo(): StoredSoloSession | null {
+  try {
+    const raw = sessionStorage.getItem(SOLO_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as StoredSoloSession;
+    return { ...parsed, game: reviveGameState(parsed.game) };
+  } catch {
+    return null;
+  }
+}
 
 const AUTO_DELAY_MS = 600;
 const DRAW_DELAY_MS = 220;
@@ -21,20 +53,21 @@ const OVERRIDE_DELAY_MS = 1400;
 const isBotSeat = (seat: Seat) => seat !== HUMAN_SEAT;
 
 export function useGame() {
-  const [config, setConfig] = useState<MatchConfig>({
-    ruleset: "hongkong",
-    minFan: 3,
-    useFlowers: true,
-    noFlowersBonus: false,
-    gameLengthRounds: 4,
-    consecutiveDealerBonus: false,
-    timersEnabled: true,
-    timeBankSeconds: 20,
-    timeBankIncrementSeconds: 3,
-    wenzhouRules: SIMPLIFIED_WENZHOU_RULES,
-  });
-  const [game, setGame] = useState<GameState>(() => createGame(config));
-  const [started, setStarted] = useState(false);
+  const [stored] = useState(loadStoredSolo);
+  const [config, setConfig] = useState<MatchConfig>(() => stored?.config ?? DEFAULT_CONFIG);
+  const [game, setGame] = useState<GameState>(() => stored?.game ?? createGame(config));
+  const [started, setStarted] = useState(() => stored?.started ?? false);
+
+  useEffect(() => {
+    if (!started) {
+      sessionStorage.removeItem(SOLO_SESSION_KEY);
+      return;
+    }
+    try {
+      sessionStorage.setItem(SOLO_SESSION_KEY, JSON.stringify({ config, game, started }, jsonReplacer));
+    } catch {
+    }
+  }, [config, game, started]);
 
   const gameOver =
     config.gameLengthRounds > 0 &&

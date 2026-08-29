@@ -43,8 +43,8 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
-import { HUMAN_SEAT, useGame } from "./useGame";
-import { useMultiplayerGame } from "./useMultiplayerGame";
+import { HUMAN_SEAT, loadStoredSolo, useGame } from "./useGame";
+import { hasStoredOnlineSession, useMultiplayerGame } from "./useMultiplayerGame";
 import { Tile } from "./Tile";
 import { TileLabelContext } from "./TileLabelContext";
 import { tileFace } from "./tileArt";
@@ -1212,11 +1212,13 @@ function OnlineLobby({
   onBack,
   onStartGame,
   initialJoinCode,
+  resumeEvenIfSolo,
 }: {
   online: ReturnType<typeof useMultiplayerGame>;
   onBack: () => void;
   onStartGame: () => void;
   initialJoinCode: string | null;
+  resumeEvenIfSolo: boolean;
 }) {
   const [name, setName] = useState(() => localStorage.getItem(LAST_NAME_KEY) ?? "");
   const [joinCode, setJoinCode] = useState(initialJoinCode ?? "");
@@ -1231,7 +1233,7 @@ function OnlineLobby({
   };
 
   useEffect(() => {
-    if (hasStoredSession) reconnect();
+    if (hasStoredSession) reconnect({ resumeEvenIfSolo });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -2377,10 +2379,15 @@ function InfoOverlay({
 }
 
 function App() {
-  const [mode, setMode] = useState<"solo" | "online" | null>(null);
+  const [mode, setMode] = useState<"solo" | "online" | null>(() => {
+    if (hasStoredOnlineSession()) return "online";
+    if (loadStoredSolo()?.started) return "solo";
+    return null;
+  });
+  const isInitialOnlineResume = useRef(mode === "online");
   const [aboutOpen, setAboutOpen] = useState(false);
   const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
-  const [ruleset, setRuleset] = useState<RulesetId>("hk");
+  const [ruleset, setRuleset] = useState<RulesetId>(() => (loadStoredSolo()?.config.ruleset === "wenzhou" ? "wenzhou" : "hk"));
   const [hoveredRuleset, setHoveredRuleset] = useState<RulesetId | null>(null);
   const rulesetName = RULESETS.find((r) => r.id === ruleset)!.name.toUpperCase();
   const menuContentRef = useRef<HTMLDivElement>(null);
@@ -2685,6 +2692,7 @@ function App() {
               onBack={() => setMode(null)}
               onStartGame={() => beginStartTransition(online.startGame, !isMobile)}
               initialJoinCode={inviteRoomCode}
+              resumeEvenIfSolo={isInitialOnlineResume.current}
             />
           )}
           {mode === "solo" && (
@@ -2897,7 +2905,7 @@ function App() {
         <div className="brand-box">
           <button type="button" className="brand-title" onClick={() => setConfirmLeaveOpen(true)}>MAHJONG</button>
           <div className="brand-rule" />
-          <div className="brand-ruleset">{rulesetName}</div>
+          <div className="brand-ruleset">{game.ruleset === "wenzhou" ? "WENZHOU" : "HONG KONG"}</div>
         </div>
         <div className="status-box">
           {mode === "online" ? (
