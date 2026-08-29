@@ -42,6 +42,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { createPortal } from "react-dom";
 import { HUMAN_SEAT, useGame } from "./useGame";
 import { useMultiplayerGame } from "./useMultiplayerGame";
 import { Tile } from "./Tile";
@@ -200,6 +201,19 @@ function useFullscreen(): { isFullscreen: boolean; isSupported: boolean; toggleF
     document.body.removeChild(probe);
   }, []);
   return { isFullscreen, isSupported, toggleFullscreen };
+}
+
+function useOrientationLock(): { isSupported: boolean; toggleOrientation: () => void } {
+  const isSupported =
+    typeof screen !== "undefined" &&
+    typeof screen.orientation !== "undefined" &&
+    typeof screen.orientation.lock === "function";
+  const toggleOrientation = () => {
+    if (!isSupported) return;
+    const isLandscape = screen.orientation.type.startsWith("landscape");
+    screen.orientation.lock(isLandscape ? "portrait" : "landscape").catch(() => {});
+  };
+  return { isSupported, toggleOrientation };
 }
 
 const FAN_VALUES: { name: string; fan: number }[] = [
@@ -1741,6 +1755,26 @@ function MatchConfigFields({
 }) {
   const [expanded, setExpanded] = useState(false);
   const isMobile = useIsMobile();
+  const isWenzhou = config.ruleset === "wenzhou";
+  const defaultTimeBankSeconds = isWenzhou ? TIME_BANK_DEFAULT_WENZHOU : TIME_BANK_DEFAULT;
+  const defaultTimeBankIncrementSeconds = isWenzhou
+    ? TIME_BANK_INCREMENT_DEFAULT_WENZHOU
+    : TIME_BANK_INCREMENT_DEFAULT;
+  const resetToDefaults = () => {
+    setConfig({
+      ...config,
+      minFan: MIN_FAN_DEFAULT,
+      gameLengthRounds: GAME_LENGTH_OPTIONS[GAME_LENGTH_DEFAULT_INDEX]!.value,
+      useFlowers: true,
+      noFlowersBonus: false,
+      consecutiveDealerBonus: false,
+      wenzhouRules: SIMPLIFIED_WENZHOU_RULES,
+      timersEnabled: true,
+      timeBankSeconds: defaultTimeBankSeconds,
+      timeBankIncrementSeconds: defaultTimeBankIncrementSeconds,
+    });
+  };
+  const isAtDefaults = summarizeConfig(config, isOnline) === "default settings";
   const [hovered, setHovered] = useState<string | null>(null);
   const tip = (key: string) =>
     hovered === key && SETTING_INFO[key] ? <PatternTooltip {...SETTING_INFO[key]} placement="below" /> : null;
@@ -1837,9 +1871,21 @@ function MatchConfigFields({
     return (
       <div className="setup-config-summary">
         <span className="setup-config-summary-text">{summarizeConfig(config, isOnline)}</span>
-        <button type="button" className="btn-pixel btn-pixel--ghost btn-pixel--sm" onClick={() => setExpanded(true)}>
-          Edit settings
-        </button>
+        <div className="setup-config-actions">
+          {!isAtDefaults && (
+            <button
+              type="button"
+              className="reset-button"
+              onClick={resetToDefaults}
+              aria-label="Reset settings to default"
+            >
+              <span className="info-close-x" />
+            </button>
+          )}
+          <button type="button" className="btn-pixel btn-pixel--ghost btn-pixel--sm" onClick={() => setExpanded(true)}>
+            Edit settings
+          </button>
+        </div>
       </div>
     );
   }
@@ -2056,7 +2102,7 @@ function MatchConfigFields({
   );
 
   if (isMobile) {
-    return (
+    return createPortal(
       <div className="win-overlay" onClick={() => setExpanded(false)}>
         <div className="info-card" onClick={(e) => e.stopPropagation()}>
           <div className="info-card-header">
@@ -2067,7 +2113,8 @@ function MatchConfigFields({
           </div>
           <div className="info-card-body">{columns}</div>
         </div>
-      </div>
+      </div>,
+      document.body,
     );
   }
 
@@ -2132,32 +2179,111 @@ function toEngineRuleset(id: RulesetId): Ruleset {
   return id === "wenzhou" ? "wenzhou" : "hongkong";
 }
 
-function AboutOverlay({ onClose }: { onClose: () => void }) {
-  return (
-    <div className="win-overlay" onClick={onClose}>
-      <div className="win-card about-card" onClick={(e) => e.stopPropagation()}>
-        <h2>About</h2>
-        <p>Play Hong Kong or Wenzhou mahjong solo or online with friends. MCR coming soon.</p>
+const ABOUT_SUB_TOPICS: { key: string; title: string; content: () => ReactNode }[] = [
+  {
+    key: "credits",
+    title: "Credits",
+    content: () => (
+      <>
         <p className="about-credit">
           Tile art: suits, winds, and dragons from{" "}
           <a href="https://github.com/fluffystuff/riichi-mahjong-tiles" target="_blank" rel="noreferrer">
             FluffyStuff/riichi-mahjong-tiles
           </a>{" "}
-          (public domain, CC0). Flowers and seasons from{" "}
+          (public domain, CC0).
+        </p>
+        <p className="about-credit">
+          Flowers and seasons: from{" "}
           <a href="https://demching.itch.io/mahjong" target="_blank" rel="noreferrer">
             Cangjie6 (Dewclouds)
           </a>
           , CC BY-SA 4.0.
         </p>
+      </>
+    ),
+  },
+  {
+    key: "privacy",
+    title: "Privacy Policy",
+    content: () => (
+      <>
+        <p className="about-credit">No accounts. Solo games run entirely on your device and never send anything anywhere.</p>
         <p className="about-credit">
-          Built by{" "}
-          <a href="https://fledor.com" target="_blank" rel="noreferrer">
-            Fedor
-          </a>
+          Online games send your name and moves to the game server so it can run your match. That
+          stays in memory only, is never written to a database, and disappears once the room
+          closes.
         </p>
-        <button type="button" className="btn-pixel btn-pixel--ghost" onClick={onClose}>
-          Close
-        </button>
+        <p className="about-credit">
+          Your browser remembers your last name, and while a match is running, how to reconnect to
+          it. Both stay on your device.
+        </p>
+        <p className="about-credit">No cookies, no analytics, no tracking.</p>
+      </>
+    ),
+  },
+];
+
+function AboutOverlay({ onClose }: { onClose: () => void }) {
+  const [openTopic, setOpenTopic] = useState<string | null>(null);
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (openTopic !== null) setOpenTopic(null);
+      else onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [openTopic, onClose]);
+
+  const active = ABOUT_SUB_TOPICS.find((t) => t.key === openTopic) ?? null;
+
+  return (
+    <div className="win-overlay" onClick={onClose}>
+      <div className="info-card" onClick={(e) => e.stopPropagation()}>
+        {active === null ? (
+          <>
+            <div className="info-card-header">
+              <span className="info-card-title">About</span>
+              <button type="button" className="info-close" onClick={onClose} aria-label="Close">
+                <span className="info-close-x" />
+              </button>
+            </div>
+            <div className="info-card-body">
+              <p>Play Hong Kong or Wenzhou mahjong solo or online with friends. MCR coming soon.</p>
+              <p className="about-credit">
+                Built by{" "}
+                <a href="https://fledor.com" target="_blank" rel="noreferrer">
+                  Fedor
+                </a>
+              </p>
+              <div className="about-topic-list">
+                {ABOUT_SUB_TOPICS.map((topic) => (
+                  <button
+                    key={topic.key}
+                    type="button"
+                    className="info-topic-row"
+                    onClick={() => setOpenTopic(topic.key)}
+                  >
+                    {topic.title}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="info-card-header">
+              <button type="button" className="info-back" onClick={() => setOpenTopic(null)} aria-label="Back to about">
+                ‹ Back
+              </button>
+              <span className="info-card-title">{active.title}</span>
+              <button type="button" className="info-close" onClick={onClose} aria-label="Close">
+                <span className="info-close-x" />
+              </button>
+            </div>
+            <div className="info-card-body">{active.content()}</div>
+          </>
+        )}
       </div>
     </div>
   );
@@ -2407,6 +2533,7 @@ function App() {
   const togglePattern = (name: string) => setPinnedPattern((p) => (p === name ? null : name));
   const [infoOverlayOpen, setInfoOverlayOpen] = useState(false);
   const { isFullscreen, isSupported: fullscreenSupported, toggleFullscreen } = useFullscreen();
+  const { isSupported: orientationLockSupported, toggleOrientation } = useOrientationLock();
   const fullscreenButton = isMobile && fullscreenSupported && (
     <button
       type="button"
@@ -2416,6 +2543,11 @@ function App() {
     >
       <span className="fullscreen-bracket fullscreen-bracket--tl" />
       <span className="fullscreen-bracket fullscreen-bracket--br" />
+    </button>
+  );
+  const rotateButton = isMobile && orientationLockSupported && isFullscreen && (
+    <button type="button" className="rotate-button" onClick={toggleOrientation} aria-label="Rotate screen">
+      <span className="pixel-rotate-icon" />
     </button>
   );
   const [showTileLabels, setShowTileLabels] = useState(false);
@@ -2452,13 +2584,12 @@ function App() {
         <div className="crt-overlay" />
         <div className="vignette-overlay" />
         {!isMobile && <AmbientTileLayer forceDespawn={startPhase === "despawning"} avoidRef={menuContentRef} />}
-        {mode === null && (
-          <button type="button" className="about-button" onClick={() => setAboutOpen(true)}>
-            About
-          </button>
-        )}
+        <button type="button" className="about-button" onClick={() => setAboutOpen(true)}>
+          About
+        </button>
         {aboutOpen && <AboutOverlay onClose={() => setAboutOpen(false)} />}
         {fullscreenButton}
+        {rotateButton}
         <div className={`setup-shell${menuHidden ? " setup-shell--hidden" : ""}`}>
           <div className="setup-shell-content" ref={menuContentRef}>
           <div className="setup-shell-stack">
@@ -2974,6 +3105,7 @@ function App() {
             i
           </button>
           {fullscreenButton}
+          {rotateButton}
           <label className="info-tile-labels-toggle">
             <span>Aa</span>
             <input type="checkbox" checked={showTileLabels} onChange={(e) => setShowTileLabels(e.target.checked)} />
