@@ -7,12 +7,14 @@ export function bestDiscard(
   player: PlayerState,
   ruleset: Ruleset = "hongkong",
   jokerTile: TileId | null = null,
+  legalTiles?: readonly TileId[],
 ): TileId | null {
   const exposedMelds = player.melds.length;
   let best: TileId | null = null;
   let bestShanten = Infinity;
   for (let tile = 0; tile < TILE_TYPE_COUNT; tile++) {
     if (player.concealed[tile]! === 0) continue;
+    if (legalTiles && !legalTiles.includes(tile)) continue;
     const reduced = Uint8Array.from(player.concealed);
     reduced[tile]!--;
     const shanten =
@@ -37,6 +39,11 @@ const BOT_CLAIM_CHANCE = 0.5;
 
 export function autoActingSeats(state: GameState, isBotSeat: (seat: Seat) => boolean): Seat[] {
   switch (state.phase) {
+    case "maidi":
+      if (state.maidiActive === null) {
+        return isBotSeat(state.dealer) ? [state.dealer] : [];
+      }
+      return state.dingdiPending.filter(isBotSeat);
     case "draw":
       return [state.current];
     case "discard":
@@ -51,8 +58,18 @@ export function autoActingSeats(state: GameState, isBotSeat: (seat: Seat) => boo
   }
 }
 
+const BOT_MAIDI_CHANCE = 0.3;
+const BOT_DINGDI_CHANCE = 0.5;
+
 export function autoAction(state: GameState, seat: Seat): Action {
   const legal = getLegalActions(state, seat);
+
+  if (state.phase === "maidi") {
+    if (state.maidiActive === null) {
+      return Math.random() < BOT_MAIDI_CHANCE ? { type: "maidi" } : { type: "skip-maidi" };
+    }
+    return Math.random() < BOT_DINGDI_CHANCE ? { type: "dingdi" } : { type: "skip-dingdi" };
+  }
 
   if (state.phase === "discard") {
     const zimo = legal.find((a) => a.type === "zimo");
@@ -81,9 +98,9 @@ export function autoAction(state: GameState, seat: Seat): Action {
   const draw = legal.find((a) => a.type === "draw");
   if (draw) return draw;
 
-  const best = bestDiscard(state.players[state.current]!, state.ruleset, state.jokerTile);
+  const discardTiles = legal.filter((a) => a.type === "discard").map((a) => a.tile);
+  const best = bestDiscard(state.players[state.current]!, state.ruleset, state.jokerTile, discardTiles);
   if (best !== null) return { type: "discard", tile: best };
 
-  const discards = legal.filter((a) => a.type === "discard");
-  return discards[Math.floor(Math.random() * discards.length)]!;
+  return { type: "discard", tile: discardTiles[Math.floor(Math.random() * discardTiles.length)]! };
 }

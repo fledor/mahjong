@@ -455,6 +455,16 @@
   margin-top: 10px;
 }
 
+.pattern-tooltip--above-center {
+  right: auto;
+  left: 50%;
+  top: auto;
+  bottom: 100%;
+  transform: translateX(-50%);
+  margin-right: 0;
+  margin-bottom: 12px;
+}
+
 .pattern-tooltip-tiles {
   display: flex;
   flex-wrap: nowrap;
@@ -471,6 +481,42 @@
   letter-spacing: 0.02em;
   color: #e9d8b8;
   white-space: pre-line;
+}
+
+.waits-tooltip-title {
+  margin-bottom: 6px;
+  max-width: none;
+  white-space: nowrap;
+}
+
+.waits-tooltip-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.waits-tooltip-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.waits-tooltip-remaining {
+  font-family: "Silkscreen", monospace;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  color: #c7a874;
+  white-space: nowrap;
+}
+
+.waits-tooltip-fan {
+  margin-left: auto;
+  font-family: "Silkscreen", monospace;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: #f0cf90;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 /* --- Buttons (shared pixel style) --- */
@@ -839,8 +885,16 @@
 
 .claim-option {
   display: flex;
+  align-items: center;
   gap: 2px;
   padding: 4px;
+}
+
+.claim-option-label {
+  font-family: "Silkscreen", monospace;
+  font-size: 14px;
+  color: #f0cf90;
+  margin-right: 2px;
 }
 
 .discard-flash {
@@ -974,6 +1028,7 @@
 }
 
 .hand-tile-wrap {
+  position: relative;
   display: flex;
   cursor: pointer;
   transition: transform 0.08s ease-out;
@@ -981,6 +1036,10 @@
 
 .hand-tile-wrap--hover {
   transform: translateY(-12px);
+}
+
+.hand-tile-wrap--disabled {
+  cursor: default;
 }
 
 /* --- Setup screen --- */

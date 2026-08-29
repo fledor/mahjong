@@ -2,12 +2,17 @@ import { describe, expect, it } from "vitest";
 import { parseHand, parseTile, buildFullWall, TILE_TYPE_COUNT, type TileId } from "./tiles.js";
 import {
   Action,
+  CANONICAL_WENZHOU_RULES,
   GameState,
   MeldedSet,
   PlayerState,
+  SIMPLIFIED_WENZHOU_RULES,
+  WENZHOU_DEAD_WALL_SIZE,
+  WenzhouRules,
   applyAction,
   canWin,
   createGame,
+  currentHandFan,
   fanToPoints,
   fullHandCounts,
   getLegalActions,
@@ -16,6 +21,7 @@ import {
   scoreWinner,
   settleScore,
   tilesRemaining,
+  waitsAfterDiscard,
 } from "./game.js";
 
 function makePlayer(concealed: Uint8Array): PlayerState {
@@ -74,12 +80,22 @@ function makeState(
     consecutiveDealerBonus: false,
     ruleset: "hongkong",
     jokerTile: null,
+    wenzhouRules: null,
+    maidiActive: null,
+    dingdiPending: [],
+    dingdiSeats: [],
+    sanBeiStreak: [0, 0, 0, 0],
+    sanBeiTriggered: [false, false, false, false],
     ...opts,
   };
 }
 
 function empty(): Uint8Array {
   return new Uint8Array(TILE_TYPE_COUNT);
+}
+
+function withRule(flag: keyof Omit<WenzhouRules, "simplified">): WenzhouRules {
+  return { ...SIMPLIFIED_WENZHOU_RULES, [flag]: true };
 }
 
 describe("createGame", () => {
@@ -1299,5 +1315,936 @@ describe("wenzhou", () => {
     ]);
     expect(pengClaimed.players[1]!.concealed[joker]).toBe(1);
     expect(pengClaimed.players[1]!.concealed[one]).toBe(0);
+  });
+});
+
+describe("wenzhou canonical rules", () => {
+  it("SIMPLIFIED_WENZHOU_RULES and CANONICAL_WENZHOU_RULES cover every flag, opposite of each other", () => {
+    const flags = Object.keys(SIMPLIFIED_WENZHOU_RULES).filter((k) => k !== "simplified") as (keyof WenzhouRules)[];
+    expect(SIMPLIFIED_WENZHOU_RULES.simplified).toBe(true);
+    expect(CANONICAL_WENZHOU_RULES.simplified).toBe(false);
+    for (const flag of flags) {
+      expect(SIMPLIFIED_WENZHOU_RULES[flag]).toBe(false);
+      expect(CANONICAL_WENZHOU_RULES[flag]).toBe(true);
+    }
+  });
+
+  describe("niuPairRestriction", () => {
+    const joker = parseTile("9o");
+    // Pair is nan + the joker — no real partner for nan at all.
+    const claimantHand = "1w 1w 1w 2t 2t 2t dong dong dong zhong zhong zhong nan 9o";
+
+    it("blocks a discard-claimed win whose only pair is wildcard-completed", () => {
+      const discarder = parseHand("3w 4w 5w 6w 7w 8w 1o 2o 3o dong nan xi bei zhong fa bai");
+      const claimant = parseHand(`${claimantHand} 5o 5o`);
+      const state = makeState([discarder, claimant, empty(), empty()], {
+        phase: "discard",
+        current: 0,
+        ruleset: "wenzhou",
+        jokerTile: joker,
+        wenzhouRules: withRule("niuPairRestriction"),
+      });
+      const after = applyAction(state, 0, { type: "discard", tile: parseTile("5o") });
+      // The two real 5o still make an ordinary gang/peng claim available —
+      // it's specifically the *hu* that Niu takes off the table.
+      expect(after.openClaims).not.toContainEqual({ seat: 1, type: "hu" });
+      expect(after.openClaims).toContainEqual({ seat: 1, type: "gang" });
+    });
+
+    it("still offers that same hu without the restriction", () => {
+      const discarder = parseHand("3w 4w 5w 6w 7w 8w 1o 2o 3o dong nan xi bei zhong fa bai");
+      const claimant = parseHand(`${claimantHand} 5o 5o`);
+      const state = makeState([discarder, claimant, empty(), empty()], {
+        phase: "discard",
+        current: 0,
+        ruleset: "wenzhou",
+        jokerTile: joker,
+        wenzhouRules: SIMPLIFIED_WENZHOU_RULES,
+      });
+      const after = applyAction(state, 0, { type: "discard", tile: parseTile("5o") });
+      expect(after.openClaims).toEqual([{ seat: 1, type: "hu" }]);
+    });
+
+    it("still allows self-drawing the same hand shape", () => {
+      const hand = parseHand(`${claimantHand} 5o 5o 5o`);
+      const state = makeState([hand, empty(), empty(), empty()], {
+        phase: "discard",
+        current: 0,
+        allowSelfDrawWin: true,
+        lastDraw: parseTile("5o"),
+        ruleset: "wenzhou",
+        jokerTile: joker,
+        wenzhouRules: withRule("niuPairRestriction"),
+      });
+      expect(getLegalActions(state, 0).some((a) => a.type === "zimo")).toBe(true);
+    });
+  });
+
+  describe("deadWall", () => {
+    it("shortens tilesRemaining by the reserved 16 tiles", () => {
+      const wall = buildFullWall(false);
+      const state = makeState([empty(), empty(), empty(), empty()], {
+        ruleset: "wenzhou",
+        jokerTile: wall[wall.length - 1]!,
+        wenzhouRules: withRule("deadWall"),
+        wall,
+      });
+      expect(tilesRemaining(state)).toBe(wall.length - WENZHOU_DEAD_WALL_SIZE);
+    });
+
+    it("triggers an exhaustive draw 16 tiles before the whole wall is gone", () => {
+      const wall = buildFullWall(false);
+      const state = makeState([empty(), empty(), empty(), empty()], {
+        phase: "draw",
+        current: 0,
+        ruleset: "wenzhou",
+        jokerTile: wall[wall.length - 1]!,
+        wenzhouRules: withRule("deadWall"),
+        wall,
+        wallIndex: wall.length - WENZHOU_DEAD_WALL_SIZE,
+      });
+      expect(applyAction(state, 0, { type: "draw" }).phase).toBe("draw-game");
+    });
+
+    it("would still draw normally at that same point without the dead wall", () => {
+      const wall = buildFullWall(false);
+      const state = makeState([empty(), empty(), empty(), empty()], {
+        phase: "draw",
+        current: 0,
+        ruleset: "wenzhou",
+        jokerTile: wall[wall.length - 1]!,
+        wenzhouRules: SIMPLIFIED_WENZHOU_RULES,
+        wall,
+        wallIndex: wall.length - WENZHOU_DEAD_WALL_SIZE,
+      });
+      expect(applyAction(state, 0, { type: "draw" }).phase).toBe("discard");
+    });
+  });
+
+  describe("noDiscardingWildcards", () => {
+    it("excludes the wildcard from legal discards when another tile is available", () => {
+      const joker = parseTile("9o");
+      const hand = parseHand("1w 2w 9o");
+      const state = makeState([hand, empty(), empty(), empty()], {
+        phase: "discard",
+        current: 0,
+        ruleset: "wenzhou",
+        jokerTile: joker,
+        wenzhouRules: withRule("noDiscardingWildcards"),
+      });
+      const discards = getLegalActions(state, 0)
+        .filter((a) => a.type === "discard")
+        .map((a) => a.tile);
+      expect(discards.sort((a, b) => a - b)).toEqual([parseTile("1w"), parseTile("2w")].sort((a, b) => a - b));
+    });
+
+    it("allows discarding the wildcard when it's the only tile left (the narrow exception)", () => {
+      const joker = parseTile("9o");
+      const hand = parseHand("9o");
+      const state = makeState([hand, empty(), empty(), empty()], {
+        phase: "discard",
+        current: 0,
+        ruleset: "wenzhou",
+        jokerTile: joker,
+        wenzhouRules: withRule("noDiscardingWildcards"),
+      });
+      const discards = getLegalActions(state, 0)
+        .filter((a) => a.type === "discard")
+        .map((a) => a.tile);
+      expect(discards).toEqual([joker]);
+    });
+  });
+
+  describe("noWildcardClaims", () => {
+    const joker = parseTile("9o");
+    const one = parseTile("1w");
+
+    it("stops a held wildcard from funding a claimed peng off a real discard", () => {
+      const discarder = parseHand("1w 1o 2o 3o 4o 5o 6o 7o 8o dong nan xi bei");
+      const claimant = parseHand("1w 9o");
+      const state = makeState([discarder, claimant, empty(), empty()], {
+        phase: "discard",
+        current: 0,
+        ruleset: "wenzhou",
+        jokerTile: joker,
+        wenzhouRules: withRule("noWildcardClaims"),
+      });
+      const after = applyAction(state, 0, { type: "discard", tile: one });
+      expect(after.openClaims).toEqual([]);
+    });
+
+    it("still allows claiming a discarded wildcard itself to complete a real-anchored peng", () => {
+      const discarder = parseHand("9o 1o 2o 3o 4o 5o 6o 7o 8o dong nan xi bei");
+      const claimant = parseHand("1w 1w");
+      const state = makeState([discarder, claimant, empty(), empty()], {
+        phase: "discard",
+        current: 0,
+        ruleset: "wenzhou",
+        jokerTile: joker,
+        wenzhouRules: withRule("noWildcardClaims"),
+      });
+      const after = applyAction(state, 0, { type: "discard", tile: joker });
+      expect(after.openClaims).toEqual([{ seat: 1, type: "peng" }]);
+    });
+
+    it("stops a held wildcard from upgrading an already-exposed peng to a gang", () => {
+      const player: PlayerState = {
+        concealed: parseHand("9o"),
+        melds: [{ kind: "peng", tiles: [one, one, one], exposed: true }],
+        discards: [],
+        flowers: [],
+      };
+      const state = makeState([empty(), empty(), empty(), empty()], {
+        phase: "discard",
+        current: 0,
+        ruleset: "wenzhou",
+        jokerTile: joker,
+        wenzhouRules: withRule("noWildcardClaims"),
+        players: [player, makePlayer(empty()), makePlayer(empty()), makePlayer(empty())],
+      });
+      expect(getLegalActions(state, 0).filter((a) => a.type === "gang")).toEqual([]);
+    });
+
+    it("still allows that same added-gang upgrade without the restriction", () => {
+      const player: PlayerState = {
+        concealed: parseHand("9o"),
+        melds: [{ kind: "peng", tiles: [one, one, one], exposed: true }],
+        discards: [],
+        flowers: [],
+      };
+      const state = makeState([empty(), empty(), empty(), empty()], {
+        phase: "discard",
+        current: 0,
+        ruleset: "wenzhou",
+        jokerTile: joker,
+        wenzhouRules: SIMPLIFIED_WENZHOU_RULES,
+        players: [player, makePlayer(empty()), makePlayer(empty()), makePlayer(empty())],
+      });
+      expect(getLegalActions(state, 0).filter((a) => a.type === "gang")).toEqual([
+        { type: "gang", tile: one, added: true },
+      ]);
+    });
+  });
+
+  describe("discardPriority", () => {
+    it("excludes suited tiles while any honor tile remains in hand", () => {
+      const hand = parseHand("1w 2w dong");
+      const state = makeState([hand, empty(), empty(), empty()], {
+        phase: "discard",
+        current: 0,
+        ruleset: "wenzhou",
+        jokerTile: parseTile("9o"),
+        wenzhouRules: withRule("discardPriority"),
+      });
+      const discards = getLegalActions(state, 0)
+        .filter((a) => a.type === "discard")
+        .map((a) => a.tile);
+      expect(discards).toEqual([parseTile("dong")]);
+    });
+
+    it("allows any tile once no honor remains", () => {
+      const hand = parseHand("1w 2w");
+      const state = makeState([hand, empty(), empty(), empty()], {
+        phase: "discard",
+        current: 0,
+        ruleset: "wenzhou",
+        jokerTile: parseTile("9o"),
+        wenzhouRules: withRule("discardPriority"),
+      });
+      const discards = getLegalActions(state, 0)
+        .filter((a) => a.type === "discard")
+        .map((a) => a.tile);
+      expect(discards.sort((a, b) => a - b)).toEqual([parseTile("1w"), parseTile("2w")].sort((a, b) => a - b));
+    });
+  });
+
+  describe("threeWildcardAutowin", () => {
+    it("wins immediately once a draw brings a 3rd wildcard into hand", () => {
+      const joker = parseTile("9o");
+      const hand = parseHand("9o 9o");
+      const wall: TileId[] = [joker, ...buildFullWall(false)];
+      const state = makeState([hand, empty(), empty(), empty()], {
+        phase: "draw",
+        current: 0,
+        ruleset: "wenzhou",
+        jokerTile: joker,
+        wenzhouRules: withRule("threeWildcardAutowin"),
+        wall,
+        wallIndex: 0,
+      });
+      const after = applyAction(state, 0, { type: "draw" });
+      expect(after.phase).toBe("won");
+      expect(after.winner).toBe(0);
+      expect(after.winnerType).toBe("zimo");
+    });
+
+    it("does not trigger on only 2 wildcards", () => {
+      const joker = parseTile("9o");
+      const hand = parseHand("9o");
+      const one = parseTile("1w");
+      const wall: TileId[] = [one, ...buildFullWall(false)];
+      const state = makeState([hand, empty(), empty(), empty()], {
+        phase: "draw",
+        current: 0,
+        ruleset: "wenzhou",
+        jokerTile: joker,
+        wenzhouRules: withRule("threeWildcardAutowin"),
+        wall,
+        wallIndex: 0,
+      });
+      const after = applyAction(state, 0, { type: "draw" });
+      expect(after.phase).toBe("discard");
+    });
+
+    it("does not trigger without the flag on", () => {
+      const joker = parseTile("9o");
+      const hand = parseHand("9o 9o");
+      const wall: TileId[] = [joker, ...buildFullWall(false)];
+      const state = makeState([hand, empty(), empty(), empty()], {
+        phase: "draw",
+        current: 0,
+        ruleset: "wenzhou",
+        jokerTile: joker,
+        wenzhouRules: SIMPLIFIED_WENZHOU_RULES,
+        wall,
+        wallIndex: 0,
+      });
+      const after = applyAction(state, 0, { type: "draw" });
+      expect(after.phase).toBe("discard");
+    });
+  });
+});
+
+describe("wenzhou scoringTiers", () => {
+  const joker = parseTile("9o");
+  const scoringTiersRules = { ...SIMPLIFIED_WENZHOU_RULES, scoringTiers: true };
+  const hardHand = () => parseHand("1w 2w 3w 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan nan");
+
+  it("scores a non-dealer's self-draw on their own very first turn (人和) as Double-Limit — Wenzhou's own broader Earthly Hand", () => {
+    const nan = parseTile("nan");
+    const dealerHand = parseHand("1o");
+    const seat1Hand = parseHand("1w 1w 1w 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan");
+    const wall: TileId[] = [nan, ...buildFullWall(false)];
+    let state = makeState([dealerHand, seat1Hand, empty(), empty()], {
+      phase: "discard",
+      current: 0,
+      dealer: 0,
+      dealerStreak: 1,
+      discards: 0,
+      wall,
+      wallIndex: 0,
+      ruleset: "wenzhou",
+      jokerTile: joker,
+      wenzhouRules: scoringTiersRules,
+    });
+    state = applyAction(state, 0, { type: "discard", tile: parseTile("1o") });
+    expect(state.phase).toBe("draw");
+    expect(state.current).toBe(1);
+    state = applyAction(state, 1, { type: "draw" });
+    expect(getLegalActions(state, 1).some((a) => a.type === "zimo")).toBe(true);
+    state = applyAction(state, 1, { type: "zimo" });
+    expect(state.winner).toBe(1);
+    expect(state.heavenlyHand).toBe(false);
+    expect(state.earthlyHand).toBe(true);
+
+    const next = nextHandConfig(state, 1);
+    // Double-Limit (4x) at baseStake 2 = amount 8; zimo: winner +24, others -8 each.
+    expect(next.scores).toEqual([-8, 24, -8, -8]);
+  });
+
+  it("does not extend Earthly Hand to a self-draw outside the dealer's own opening discard window", () => {
+    const state = makeState([hardHand(), empty(), empty(), empty()], {
+      phase: "won",
+      winner: 0,
+      winnerType: "zimo",
+      dealer: 0,
+      discards: 4,
+      ruleset: "wenzhou",
+      jokerTile: joker,
+      wenzhouRules: scoringTiersRules,
+      earthlyHand: false,
+      heavenlyHand: false,
+    });
+    const next = nextHandConfig(state, 1);
+    expect(next.scores).toEqual([12, -4, -4, -4]); // Hard (2x), not Double-Limit
+  });
+
+  it("scores a natural self-draw as Hard (2x) at the base stake for dealerStreak 1", () => {
+    const state = makeState([hardHand(), empty(), empty(), empty()], {
+      phase: "won",
+      winner: 0,
+      winnerType: "zimo",
+      dealer: 0,
+      dealerStreak: 1,
+      discards: 5,
+      ruleset: "wenzhou",
+      jokerTile: joker,
+      wenzhouRules: scoringTiersRules,
+    });
+    const next = nextHandConfig(state, 1);
+    // baseStake=2, multiplier=2 (Hard) -> amount=4; zimo: winner +12, others -4 each.
+    expect(next.scores).toEqual([12, -4, -4, -4]);
+  });
+
+  it("uses the progressed base stake once the dealer has retained the deal", () => {
+    const state = makeState([hardHand(), empty(), empty(), empty()], {
+      phase: "won",
+      winner: 0,
+      winnerType: "zimo",
+      dealer: 0,
+      dealerStreak: 3,
+      discards: 5,
+      ruleset: "wenzhou",
+      jokerTile: joker,
+      wenzhouRules: scoringTiersRules,
+    });
+    const next = nextHandConfig(state, 1);
+    // amount = 6*2 = 12; zimo: winner +36, others -12 each.
+    expect(next.scores).toEqual([36, -12, -12, -12]);
+  });
+
+  it("caps the base stake at 8 past the 4th dealer term", () => {
+    const state = makeState([hardHand(), empty(), empty(), empty()], {
+      phase: "won",
+      winner: 0,
+      winnerType: "zimo",
+      dealer: 0,
+      dealerStreak: 10,
+      discards: 5,
+      ruleset: "wenzhou",
+      jokerTile: joker,
+      wenzhouRules: scoringTiersRules,
+    });
+    const next = nextHandConfig(state, 1);
+    // baseStake capped at 8, amount = 16; zimo: winner +48, others -16 each.
+    expect(next.scores).toEqual([48, -16, -16, -16]);
+  });
+
+  it("scores a claimed win completed by a wildcard as Soft (1x), paid only by the discarder", () => {
+    // Pair is nan + the discarded joker itself — needs a physical wildcard,
+    // so this is Soft, not Hard.
+    const claimant = parseHand("1w 2w 3w 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan");
+    const state = makeState([empty(), claimant, empty(), empty()], {
+      phase: "won",
+      winner: 1,
+      winnerType: "hu",
+      winningTile: joker,
+      discarderSeat: 2,
+      dealer: 0,
+      dealerStreak: 1,
+      discards: 5,
+      ruleset: "wenzhou",
+      jokerTile: joker,
+      wenzhouRules: scoringTiersRules,
+    });
+    const next = nextHandConfig(state, 1);
+    // amount = 2*1 = 2; winner +2, discarder (seat 2) -2, seat 0 (dealer, not involved) unaffected.
+    expect(next.scores).toEqual([0, 2, -2, 0]);
+  });
+
+  it("scores a self-drawn All Triplets hand as Double-Limit (4x), not merely Hard", () => {
+    const allTriplets = parseHand("1w 1w 1w 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan nan");
+    const state = makeState([allTriplets, empty(), empty(), empty()], {
+      phase: "won",
+      winner: 0,
+      winnerType: "zimo",
+      dealer: 0,
+      dealerStreak: 1,
+      discards: 5,
+      ruleset: "wenzhou",
+      jokerTile: joker,
+      wenzhouRules: scoringTiersRules,
+    });
+    const next = nextHandConfig(state, 1);
+    // amount = 2*4 = 8; zimo: winner +24, others -8 each.
+    expect(next.scores).toEqual([24, -8, -8, -8]);
+  });
+
+  it("scores Hard 8 Pairs (no wildcards) as Double-Limit (4x)", () => {
+    const eightPairs = parseHand("dong dong nan nan xi xi bei bei zhong zhong fa fa 1o 1o 1t 1t 1t");
+    const state = makeState([eightPairs, empty(), empty(), empty()], {
+      phase: "won",
+      winner: 0,
+      winnerType: "zimo",
+      dealer: 0,
+      dealerStreak: 1,
+      discards: 5,
+      ruleset: "wenzhou",
+      jokerTile: joker,
+      wenzhouRules: scoringTiersRules,
+    });
+    const next = nextHandConfig(state, 1);
+    expect(next.scores).toEqual([24, -8, -8, -8]);
+  });
+
+  it("scores a claimed Soft 8 Pairs (wildcard used) as 1x", () => {
+    const eightPairs = parseHand("1w 1w 2w 2w 3w 3w 4w 4w 5w 5w 6w 6w 7w 8w 8w 8w");
+    const state = makeState([empty(), eightPairs, empty(), empty()], {
+      phase: "won",
+      winner: 1,
+      winnerType: "hu",
+      winningTile: joker,
+      discarderSeat: 2,
+      dealer: 0,
+      dealerStreak: 1,
+      discards: 5,
+      ruleset: "wenzhou",
+      jokerTile: joker,
+      wenzhouRules: scoringTiersRules,
+    });
+    const next = nextHandConfig(state, 1);
+    expect(next.scores).toEqual([0, 2, -2, 0]);
+  });
+
+  it("scores Heavenly Hand as Double-Limit (4x) regardless of shape", () => {
+    const state = makeState([hardHand(), empty(), empty(), empty()], {
+      phase: "won",
+      winner: 0,
+      winnerType: "zimo",
+      dealer: 0,
+      dealerStreak: 1,
+      discards: 5,
+      heavenlyHand: true,
+      ruleset: "wenzhou",
+      jokerTile: joker,
+      wenzhouRules: scoringTiersRules,
+    });
+    const next = nextHandConfig(state, 1);
+    expect(next.scores).toEqual([24, -8, -8, -8]);
+  });
+
+  it("does not retain the dealer on an exhaustive draw if any gang was exposed this hand", () => {
+    const w5 = parseTile("5w");
+    const gangPlayer = makePlayer(empty());
+    gangPlayer.melds = [{ kind: "gang", tiles: [w5, w5, w5, w5], exposed: true }];
+    const state = makeState([empty(), empty(), empty(), empty()], {
+      players: [makePlayer(empty()), gangPlayer, makePlayer(empty()), makePlayer(empty())],
+      phase: "draw-game",
+      dealer: 0,
+      dealerStreak: 3,
+      ruleset: "wenzhou",
+      jokerTile: joker,
+      wenzhouRules: scoringTiersRules,
+    });
+    const next = nextHandConfig(state, 1);
+    expect(next.dealer).toBe(1); // nextSeat(0)
+  });
+
+  it("still retains the dealer on a gang-free exhaustive draw", () => {
+    const state = makeState([empty(), empty(), empty(), empty()], {
+      phase: "draw-game",
+      dealer: 0,
+      dealerStreak: 3,
+      ruleset: "wenzhou",
+      jokerTile: joker,
+      wenzhouRules: scoringTiersRules,
+    });
+    const next = nextHandConfig(state, 1);
+    expect(next.dealer).toBe(0);
+  });
+
+  it("retains the dealer on any exhaustive draw in the simplified baseline, gangs or not", () => {
+    const w5 = parseTile("5w");
+    const gangPlayer = makePlayer(empty());
+    gangPlayer.melds = [{ kind: "gang", tiles: [w5, w5, w5, w5], exposed: true }];
+    const state = makeState([empty(), empty(), empty(), empty()], {
+      players: [makePlayer(empty()), gangPlayer, makePlayer(empty()), makePlayer(empty())],
+      phase: "draw-game",
+      dealer: 0,
+      dealerStreak: 3,
+      ruleset: "wenzhou",
+      jokerTile: joker,
+      wenzhouRules: SIMPLIFIED_WENZHOU_RULES,
+    });
+    const next = nextHandConfig(state, 1);
+    expect(next.dealer).toBe(0);
+  });
+});
+
+describe("wenzhou caishenQian", () => {
+  const joker = parseTile("9o");
+  const rules = { ...SIMPLIFIED_WENZHOU_RULES, scoringTiers: true, caishenQian: true };
+  const hardHand = () => parseHand("1w 2w 3w 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan nan");
+
+  it("pays each Caishen holder baseStake x held from every other seat", () => {
+    const holder = makePlayer(empty());
+    holder.concealed[joker] = 2;
+    const state = makeState([hardHand(), empty(), empty(), empty()], {
+      players: [
+        makePlayer(hardHand()),
+        holder,
+        makePlayer(empty()),
+        makePlayer(empty()),
+      ],
+      phase: "won",
+      winner: 0,
+      winnerType: "zimo",
+      dealer: 0,
+      dealerStreak: 1,
+      discards: 5,
+      ruleset: "wenzhou",
+      jokerTile: joker,
+      wenzhouRules: rules,
+    });
+    const next = nextHandConfig(state, 1);
+    // Hand: baseStake 2 x Hard(2) = 4/seat, zimo -> [12,-4,-4,-4].
+    // Caishen: seat 1 holds 2 jokers, payout = 2 * 2(baseStake) = 4 from
+    // each other seat -> seat1 +12, seats 0/2/3 -4 each.
+    expect(next.scores).toEqual([12 - 4, -4 + 12, -4 - 4, -4 - 4]);
+  });
+
+  it("doubles the Caishen payout on a Double-Limit win", () => {
+    const allTriplets = parseHand("1w 1w 1w 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan nan");
+    const holder = makePlayer(empty());
+    holder.concealed[joker] = 1;
+    const state = makeState([empty(), empty(), empty(), empty()], {
+      players: [makePlayer(allTriplets), holder, makePlayer(empty()), makePlayer(empty())],
+      phase: "won",
+      winner: 0,
+      winnerType: "zimo",
+      dealer: 0,
+      dealerStreak: 1,
+      discards: 5,
+      ruleset: "wenzhou",
+      jokerTile: joker,
+      wenzhouRules: rules,
+    });
+    const next = nextHandConfig(state, 1);
+    // Hand: Double-Limit(4) x baseStake(2) = 8/seat, zimo -> [24,-8,-8,-8].
+    // Caishen: seat1 holds 1 joker, doubled on Double-Limit -> 1*2*2=4 from
+    // each other seat -> seat1 +12, seats 0/2/3 -4 each.
+    expect(next.scores).toEqual([24 - 4, -8 + 12, -8 - 4, -8 - 4]);
+  });
+
+  it("has no effect without scoringTiers, even if caishenQian is on", () => {
+    const holder = makePlayer(empty());
+    holder.concealed[joker] = 2;
+    const state = makeState([hardHand(), empty(), empty(), empty()], {
+      players: [makePlayer(hardHand()), holder, makePlayer(empty()), makePlayer(empty())],
+      phase: "won",
+      winner: 0,
+      winnerType: "zimo",
+      dealer: 0,
+      dealerStreak: 1,
+      discards: 5,
+      ruleset: "wenzhou",
+      jokerTile: joker,
+      wenzhouRules: { ...SIMPLIFIED_WENZHOU_RULES, caishenQian: true },
+    });
+    const next = nextHandConfig(state, 1);
+    expect(next.scores).toEqual([1, 0, 0, 0]); // flat win-count, Caishen Qian inert
+  });
+
+  it("pays out on an exhaustive draw too, never doubled", () => {
+    const holder = makePlayer(empty());
+    holder.concealed[joker] = 1;
+    const state = makeState([empty(), empty(), empty(), empty()], {
+      players: [makePlayer(empty()), holder, makePlayer(empty()), makePlayer(empty())],
+      phase: "draw-game",
+      dealer: 0,
+      dealerStreak: 1,
+      ruleset: "wenzhou",
+      jokerTile: joker,
+      wenzhouRules: rules,
+    });
+    const next = nextHandConfig(state, 1);
+    // baseStake 2, 1 joker held, never doubled on a draw -> payout 2 from
+    // each other seat.
+    expect(next.scores).toEqual([-2, 6, -2, -2]);
+  });
+});
+
+describe("wenzhou maidiDingdi", () => {
+  const maidiRules = { ...SIMPLIFIED_WENZHOU_RULES, scoringTiers: true, maidiDingdi: true };
+
+  it("starts the hand in the maidi phase, offering only the dealer a decision", () => {
+    const game = createGame({ ruleset: "wenzhou", seed: 1, dealer: 1, wenzhouRules: maidiRules });
+    expect(game.phase).toBe("maidi");
+    expect(game.maidiActive).toBeNull();
+    expect(getLegalActions(game, 1)).toEqual([{ type: "maidi" }, { type: "skip-maidi" }]);
+    expect(getLegalActions(game, 0)).toEqual([]);
+    expect(getLegalActions(game, 2)).toEqual([]);
+  });
+
+  it("moves straight to the draw phase if the dealer skips", () => {
+    const game = createGame({ ruleset: "wenzhou", seed: 1, dealer: 0, wenzhouRules: maidiRules });
+    const after = applyAction(game, 0, { type: "skip-maidi" });
+    expect(after.phase).toBe("draw");
+    expect(after.maidiActive).toBe(false);
+  });
+
+  it("offers every non-dealer a dingdi decision once the dealer raises, resolving once all three answer", () => {
+    const game = createGame({ ruleset: "wenzhou", seed: 1, dealer: 0, wenzhouRules: maidiRules });
+    let state = applyAction(game, 0, { type: "maidi" });
+    expect(state.phase).toBe("maidi");
+    expect(state.maidiActive).toBe(true);
+    expect(state.dingdiPending.slice().sort()).toEqual([1, 2, 3]);
+    expect(getLegalActions(state, 0)).toEqual([]);
+    expect(getLegalActions(state, 1)).toEqual([{ type: "dingdi" }, { type: "skip-dingdi" }]);
+
+    state = applyAction(state, 1, { type: "dingdi" });
+    expect(state.phase).toBe("maidi");
+    expect(state.dingdiSeats).toEqual([1]);
+    state = applyAction(state, 2, { type: "skip-dingdi" });
+    expect(state.phase).toBe("maidi");
+    state = applyAction(state, 3, { type: "dingdi" });
+    expect(state.phase).toBe("draw");
+    expect(state.dingdiSeats.slice().sort()).toEqual([1, 3]);
+  });
+
+  it("skips the maidi phase entirely when the flag is off", () => {
+    const game = createGame({ ruleset: "wenzhou", seed: 1, dealer: 0, wenzhouRules: SIMPLIFIED_WENZHOU_RULES });
+    expect(game.phase).toBe("draw");
+  });
+
+  describe("settlement", () => {
+    const joker = parseTile("9o");
+    const hardHand = () => parseHand("1w 2w 3w 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan nan");
+
+    it("raises the base stake for the whole hand once the dealer takes Maidi", () => {
+      const state = makeState([hardHand(), empty(), empty(), empty()], {
+        phase: "won",
+        winner: 0,
+        winnerType: "zimo",
+        dealer: 0,
+        dealerStreak: 1,
+        discards: 5,
+        ruleset: "wenzhou",
+        jokerTile: joker,
+        wenzhouRules: maidiRules,
+        maidiActive: true,
+      });
+      const next = nextHandConfig(state, 1);
+      // baseStake 2 + Maidi's own +2 step = 4, x Hard(2) = amount 8; zimo:
+      // winner +24, others -8 each.
+      expect(next.scores).toEqual([24, -8, -8, -8]);
+    });
+
+    it("leaves the base stake alone when Maidi was skipped", () => {
+      const state = makeState([hardHand(), empty(), empty(), empty()], {
+        phase: "won",
+        winner: 0,
+        winnerType: "zimo",
+        dealer: 0,
+        dealerStreak: 1,
+        discards: 5,
+        ruleset: "wenzhou",
+        jokerTile: joker,
+        wenzhouRules: maidiRules,
+        maidiActive: false,
+      });
+      const next = nextHandConfig(state, 1);
+      expect(next.scores).toEqual([12, -4, -4, -4]); // plain baseStake 2 x Hard(2)
+    });
+
+    it("pays each Dingdi-countering seat from the dealer once the dealer loses", () => {
+      const claimant = parseHand("1w 2w 3w 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan nan");
+      const state = makeState([empty(), claimant, empty(), empty()], {
+        phase: "won",
+        winner: 1,
+        winnerType: "zimo",
+        dealer: 0,
+        dealerStreak: 1,
+        discards: 5,
+        ruleset: "wenzhou",
+        jokerTile: joker,
+        wenzhouRules: maidiRules,
+        maidiActive: true,
+        dingdiSeats: [2, 3],
+      });
+      const next = nextHandConfig(state, 1);
+      expect(next.scores).toEqual([-8 - 4, 24, -8 + 2, -8 + 2]);
+    });
+
+    it("does not pay Dingdi when the dealer wins the hand", () => {
+      const state = makeState([hardHand(), empty(), empty(), empty()], {
+        phase: "won",
+        winner: 0,
+        winnerType: "zimo",
+        dealer: 0,
+        dealerStreak: 1,
+        discards: 5,
+        ruleset: "wenzhou",
+        jokerTile: joker,
+        wenzhouRules: maidiRules,
+        maidiActive: true,
+        dingdiSeats: [1, 2],
+      });
+      const next = nextHandConfig(state, 1);
+      expect(next.scores).toEqual([24, -8, -8, -8]);
+    });
+
+    it("does not pay Dingdi on an exhaustive draw — not a loss", () => {
+      const state = makeState([empty(), empty(), empty(), empty()], {
+        phase: "draw-game",
+        dealer: 0,
+        dealerStreak: 1,
+        ruleset: "wenzhou",
+        jokerTile: joker,
+        wenzhouRules: maidiRules,
+        maidiActive: true,
+        dingdiSeats: [1],
+      });
+      const next = nextHandConfig(state, 1);
+      expect(next.scores).toEqual([0, 0, 0, 0]);
+    });
+  });
+});
+
+describe("wenzhou sanBei", () => {
+  const joker = parseTile("9o");
+  const sanBeiRules = { ...SIMPLIFIED_WENZHOU_RULES, scoringTiers: true, sanBei: true };
+
+  it("triggers after 3 consecutive pengs the dealer takes off the same seat's discards, via real play", () => {
+    const dealerHand = parseHand("1w 1w 2w 2w 3w 3w 4o 5o 6o");
+    const feederHand = parseHand("1w 2w 3w");
+    let state = makeState([dealerHand, feederHand, empty(), empty()], {
+      phase: "discard",
+      current: 1,
+      dealer: 0,
+      ruleset: "wenzhou",
+      jokerTile: joker,
+      wenzhouRules: sanBeiRules,
+    });
+    const tiles = [parseTile("1w"), parseTile("2w"), parseTile("3w")];
+    const fillers = [parseTile("4o"), parseTile("5o"), parseTile("6o")];
+    for (let i = 0; i < 3; i++) {
+      state = applyAction(state, 1, { type: "discard", tile: tiles[i]! });
+      expect(state.openClaims).toContainEqual({ seat: 0, type: "peng" });
+      state = applyAction(state, 0, { type: "claim", meld: [tiles[i]!, tiles[i]!, tiles[i]!] });
+      expect(state.current).toBe(0);
+      state = applyAction(state, 0, { type: "discard", tile: fillers[i]! });
+      expect(state.openClaims).toEqual([]); // nobody else can claim a bare honor-suit filler
+    }
+    expect(state.current).toBe(1);
+    expect(state.sanBeiStreak[1]).toBe(3);
+    expect(state.sanBeiTriggered[1]).toBe(true);
+  });
+
+  it("resets the streak once a discard isn't claimed by the dealer as a peng/gang", () => {
+    const dealerHand = parseHand("1w 1w 4o");
+    const feederHand = parseHand("1w 2w");
+    let state = makeState([dealerHand, feederHand, empty(), empty()], {
+      phase: "discard",
+      current: 1,
+      dealer: 0,
+      ruleset: "wenzhou",
+      jokerTile: joker,
+      wenzhouRules: sanBeiRules,
+    });
+    state = applyAction(state, 1, { type: "discard", tile: parseTile("1w") });
+    state = applyAction(state, 0, { type: "claim", meld: [parseTile("1w"), parseTile("1w"), parseTile("1w")] });
+    state = applyAction(state, 0, { type: "discard", tile: parseTile("4o") });
+    expect(state.sanBeiStreak[1]).toBe(1);
+
+    state = applyAction(state, 1, { type: "discard", tile: parseTile("2w") });
+    expect(state.openClaims).toEqual([]);
+    expect(state.sanBeiStreak[1]).toBe(0);
+    expect(state.sanBeiTriggered[1]).toBe(false);
+  });
+
+  describe("settlement", () => {
+    const hardHand = () => parseHand("1w 2w 3w 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan nan");
+
+    it("makes the triggered seat alone cover the full loss when the dealer wins", () => {
+      const state = makeState([hardHand(), empty(), empty(), empty()], {
+        phase: "won",
+        winner: 0,
+        winnerType: "zimo",
+        dealer: 0,
+        dealerStreak: 1,
+        discards: 5,
+        ruleset: "wenzhou",
+        jokerTile: joker,
+        wenzhouRules: sanBeiRules,
+        sanBeiTriggered: [false, true, false, false],
+      });
+      const next = nextHandConfig(state, 1);
+      expect(next.scores).toEqual([12, -12, 0, 0]);
+    });
+
+    it("does not override settlement when the dealer isn't the winner", () => {
+      const claimant = parseHand("1w 2w 3w 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan nan");
+      const state = makeState([empty(), claimant, empty(), empty()], {
+        phase: "won",
+        winner: 1,
+        winnerType: "zimo",
+        dealer: 0,
+        dealerStreak: 1,
+        discards: 5,
+        ruleset: "wenzhou",
+        jokerTile: joker,
+        wenzhouRules: sanBeiRules,
+        sanBeiTriggered: [false, false, true, false],
+      });
+      const next = nextHandConfig(state, 1);
+      expect(next.scores).toEqual([-4, 12, -4, -4]); // ordinary zimo split
+    });
+  });
+});
+
+describe("currentHandFan", () => {
+  it("previews the fan a self-drawn win would score right now", () => {
+    const hand = parseHand("1w 1w 1w 2w 2w 2w 3w 4w 5w 6w 7w 8w 9w 9w");
+    const state = makeState([hand, empty(), empty(), empty()], { discards: 4 });
+    expect(currentHandFan(state, 0, true)).toBe(9);
+    expect(currentHandFan(state, 0, false)).toBe(8);
+  });
+
+  it("is null when the hand isn't actually complete", () => {
+    const hand = parseHand("1w 1w 1w 2w 2w 2w 3w 3w 3w 4w 4w 4w 5w");
+    const state = makeState([hand, empty(), empty(), empty()], { discards: 4 });
+    expect(currentHandFan(state, 0, true)).toBeNull();
+  });
+
+  it("is null outside Hong Kong", () => {
+    const hand = parseHand("1w 1w 1w 2w 2w 2w 3w 4w 5w 6w 7w 8w 9w 9w");
+    const state = makeState([hand, empty(), empty(), empty()], { discards: 4, ruleset: "wenzhou" });
+    expect(currentHandFan(state, 0, true)).toBeNull();
+  });
+});
+
+describe("waitsAfterDiscard", () => {
+  it("lists the completing tiles, remaining copies, and fan after a tenpai discard", () => {
+    const hand = parseHand("1w 1w 1w 2w 2w 2w 3w 3w 3w 4w 4w 6w 7w 9w");
+    const state = makeState([hand, empty(), empty(), empty()], { discards: 4 });
+    const nine = parseTile("9w");
+    const five = parseTile("5w");
+    const eight = parseTile("8w");
+
+    const waits = waitsAfterDiscard(state, 0, nine);
+    expect(waits.map((w) => w.tile).sort((a, b) => a - b)).toEqual([five, eight].sort((a, b) => a - b));
+    for (const wait of waits) {
+      expect(wait.remaining).toBe(4);
+      expect(wait.fan).toBe(9);
+    }
+  });
+
+  it("subtracts copies already visible in discards and melds", () => {
+    const hand = parseHand("1w 1w 1w 2w 2w 2w 3w 3w 3w 4w 4w 6w 7w 9w");
+    const state = makeState([hand, empty(), empty(), empty()], {
+      discards: 4,
+      players: [
+        { concealed: hand, melds: [], discards: [], flowers: [] },
+        { concealed: empty(), melds: [], discards: [parseTile("5w")], flowers: [] },
+        { concealed: empty(), melds: [], discards: [], flowers: [] },
+        { concealed: empty(), melds: [], discards: [], flowers: [] },
+      ],
+    });
+    const waits = waitsAfterDiscard(state, 0, parseTile("9w"));
+    const five = waits.find((w) => w.tile === parseTile("5w"))!;
+    expect(five.remaining).toBe(3);
+  });
+
+  it("is empty when the discard doesn't reach tenpai", () => {
+    const hand = parseHand("1w 2w 4w 5w 7w 8w dong nan xi bei zhong fa bai");
+    const state = makeState([hand, empty(), empty(), empty()], { discards: 4 });
+    expect(waitsAfterDiscard(state, 0, parseTile("1w"))).toEqual([]);
+  });
+
+  it("is empty outside Hong Kong", () => {
+    const hand = parseHand("1w 1w 1w 2w 2w 2w 3w 3w 3w 4w 4w 6w 7w 9w");
+    const state = makeState([hand, empty(), empty(), empty()], { discards: 4, ruleset: "wenzhou" });
+    expect(waitsAfterDiscard(state, 0, parseTile("9w"))).toEqual([]);
   });
 });

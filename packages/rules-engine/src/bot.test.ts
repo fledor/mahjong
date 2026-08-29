@@ -35,4 +35,14 @@ describe("bestDiscard", () => {
     const p = player("1t 1t 1t dong dong dong zhong zhong zhong fa fa fa nan nan 5o 6t 9o");
     expect(bestDiscard(p, "wenzhou", joker)).toBe(parseTile("6t"));
   });
+
+  it("restricts candidates to legalTiles when given, even over a lower-shanten tile", () => {
+    const p = player("1w 1w 1w 2w 3w 4w 5w 6w 7w dong dong 9o 9o 1t");
+    expect(bestDiscard(p, "hongkong", null, [parseTile("dong")])).toBe(parseTile("dong"));
+  });
+
+  it("returns null when legalTiles excludes every held tile", () => {
+    const p = player("1w 2w 3w");
+    expect(bestDiscard(p, "hongkong", null, [])).toBeNull();
+  });
 });

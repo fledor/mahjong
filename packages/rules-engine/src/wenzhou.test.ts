@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  canCompleteWenzhouEightPairs,
   canCompleteWenzhouHand,
+  eightPairsUsesPhysicalWildcard,
+  isWenzhouAllTriplets,
   isWildcard,
   possibleWenzhouChis,
   possibleWenzhouChisFromWildcard,
   spendForIdentity,
+  usesPhysicalWildcard,
   wenzhouUniformClaimTargets,
   wenzhouUniformMelds,
   wildcardCount,
@@ -142,6 +146,141 @@ describe("canCompleteWenzhouHand", () => {
     const hand = parseHand("1w 1w 1w 2t 2t 2t dong dong");
     expect(canCompleteWenzhouHand(hand, 2, joker)).toBe(true);
     expect(canCompleteWenzhouHand(hand, 3, joker)).toBe(false);
+  });
+
+  describe("allowWildcardPair: false (Niu pair restriction)", () => {
+    it("still accepts a hand whose pair is two real tiles", () => {
+      const hand = parseHand("1w 1w 1w 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan nan");
+      expect(canCompleteWenzhouHand(hand, 5, joker, false)).toBe(true);
+    });
+
+    it("rejects a hand that can only pair via a wildcard", () => {
+      // Same shape as "lets a wildcard complete the pair" above — nan has no
+      // real partner, only the joker.
+      const hand = parseHand("1w 1w 1w 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan 9o");
+      expect(canCompleteWenzhouHand(hand, 5, joker, false)).toBe(false);
+      // The same hand is still a valid win with wildcard pairs allowed
+      // (self-drawn, or the Niu restriction off) — confirms the rejection
+      // above is specifically about the pair, not the hand shape.
+      expect(canCompleteWenzhouHand(hand, 5, joker, true)).toBe(true);
+    });
+
+    it("still lets a wildcard complete a meld, just not the pair", () => {
+      // The pair (zhong zhong) is real; the joker instead completes the 1w
+      // peng's third copy.
+      const hand = parseHand("1w 1w 9o 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong nan nan nan");
+      expect(canCompleteWenzhouHand(hand, 5, joker, false)).toBe(true);
+    });
+
+    it("picks a real-paired decomposition over a wildcard-paired one when both exist", () => {
+      // 9o could either complete zhong zhong into a peng (leaving nan nan as
+      // a real pair) or fill the pair itself alongside a lone nan — only the
+      // first decomposition has a real pair, and that's the one this must
+      // find.
+      const hand = parseHand("1w 1w 1w 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong nan nan 9o");
+      expect(canCompleteWenzhouHand(hand, 5, joker, false)).toBe(true);
+    });
+  });
+});
+
+describe("usesPhysicalWildcard", () => {
+  const joker = parseTile("9o");
+
+  it("is false for a hand with no wildcards at all", () => {
+    const hand = parseHand("1w 1w 1w 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan nan");
+    expect(usesPhysicalWildcard(hand, 5, joker)).toBe(false);
+  });
+
+  it("is true when a physical joker completes a meld", () => {
+    const hand = parseHand("1w 1w 9o 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan nan");
+    expect(usesPhysicalWildcard(hand, 5, joker)).toBe(true);
+  });
+
+  it("is true when a physical joker completes the pair", () => {
+    const hand = parseHand("1w 1w 1w 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan 9o");
+    expect(usesPhysicalWildcard(hand, 5, joker)).toBe(true);
+  });
+
+  it("is false when White Dragon alone fills the joker's own identity — no physical joker copy present at all", () => {
+    const hand = parseHand("bai bai bai 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan nan");
+    expect(usesPhysicalWildcard(hand, 5, joker)).toBe(false);
+  });
+});
+
+describe("canCompleteWenzhouEightPairs", () => {
+  const joker = parseTile("9o");
+
+  it("accepts 7 pairs plus one triplet standing in for the 8th pair", () => {
+    const hand = parseHand("1w 1w 2w 2w 3w 3w 4w 4w 5w 5w 6w 6w 7w 7w 8w 8w 8w");
+    expect(canCompleteWenzhouEightPairs(hand, joker)).toBe(true);
+  });
+
+  it("rejects a standard 5-triplets-plus-pair hand — that's not 8 groups", () => {
+    const hand = parseHand("1w 1w 1w 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan nan");
+    expect(canCompleteWenzhouEightPairs(hand, joker)).toBe(false);
+  });
+
+  it("rejects 8 clean pairs with no triplet at all — this ruleset's own resolution requires exactly one", () => {
+    const hand = parseHand("1w 1w 2w 2w 3w 3w 4w 4w 5w 5w 6w 6w 7w 7w 8w 8w");
+    expect(canCompleteWenzhouEightPairs(hand, joker)).toBe(false);
+  });
+
+  it("lets a wildcard complete a pair", () => {
+    const hand = parseHand("1w 1w 2w 2w 3w 3w 4w 4w 5w 5w 6w 6w 7w 8w 8w 8w 9o");
+    expect(canCompleteWenzhouEightPairs(hand, joker)).toBe(true);
+  });
+
+  it("lets a wildcard complete the triplet", () => {
+    const hand = parseHand("1w 1w 2w 2w 3w 3w 4w 4w 5w 5w 6w 6w 7w 7w 8w 9o 9o");
+    expect(canCompleteWenzhouEightPairs(hand, joker)).toBe(true);
+  });
+});
+
+describe("eightPairsUsesPhysicalWildcard", () => {
+  const joker = parseTile("9o");
+
+  it("is false for an all-natural 8-pairs hand", () => {
+    const hand = parseHand("1w 1w 2w 2w 3w 3w 4w 4w 5w 5w 6w 6w 7w 7w 8w 8w 8w");
+    expect(eightPairsUsesPhysicalWildcard(hand, joker)).toBe(false);
+  });
+
+  it("is true once a physical joker is needed to complete it", () => {
+    const hand = parseHand("1w 1w 2w 2w 3w 3w 4w 4w 5w 5w 6w 6w 7w 8w 8w 8w 9o");
+    expect(eightPairsUsesPhysicalWildcard(hand, joker)).toBe(true);
+  });
+});
+
+describe("isWenzhouAllTriplets", () => {
+  const joker = parseTile("9o");
+
+  it("accepts 5 real triplets plus a real pair, fully concealed", () => {
+    const concealed = parseHand("1w 1w 1w 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan nan");
+    expect(isWenzhouAllTriplets(5, [], concealed, null, joker)).toBe(true);
+  });
+
+  it("accepts with the winning tile completing the pair", () => {
+    const concealed = parseHand("1w 1w 1w 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan");
+    expect(isWenzhouAllTriplets(5, [], concealed, parseTile("nan"), joker)).toBe(true);
+  });
+
+  it("rejects any chi among the exposed melds", () => {
+    const concealed = parseHand("2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan nan");
+    expect(isWenzhouAllTriplets(4, ["chi"], concealed, null, joker)).toBe(false);
+  });
+
+  it("rejects a hand that needs a chi to complete (not all triplets)", () => {
+    const concealed = parseHand("1w 2w 3w dong dong dong 5o 5o 5o zhong zhong zhong nan nan");
+    expect(isWenzhouAllTriplets(5, [], concealed, null, joker)).toBe(false);
+  });
+
+  it("rejects if any physical joker tile is present, even if a natural decomposition exists elsewhere", () => {
+    const concealed = parseHand("1w 1w 1w 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong nan nan 9o");
+    expect(isWenzhouAllTriplets(5, [], concealed, null, joker)).toBe(false);
+  });
+
+  it("allows White Dragon to form its own natural triplet, unrelated to substituting for the joker", () => {
+    const concealed = parseHand("1w 1w 1w 2t 2t 2t dong dong dong 5o 5o 5o bai bai bai nan nan");
+    expect(isWenzhouAllTriplets(5, [], concealed, null, joker)).toBe(true);
   });
 });
 

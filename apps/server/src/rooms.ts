@@ -88,6 +88,7 @@ export function startRoomGame(room: Room, config: MatchConfig): void {
     useFlowers: config.useFlowers,
     noFlowersBonus: config.noFlowersBonus,
     consecutiveDealerBonus: config.consecutiveDealerBonus,
+    wenzhouRules: config.wenzhouRules,
   });
   room.timeBankMs = SEATS.map(() => config.timeBankSeconds * 1000);
   room.hasDiscardedThisHand = false;

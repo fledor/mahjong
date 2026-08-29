@@ -5,6 +5,7 @@ import {
   autoActingSeats,
   createGame,
   nextHandConfig,
+  SIMPLIFIED_WENZHOU_RULES,
   type Action,
   type GameState,
   type Seat,
@@ -30,6 +31,7 @@ export function useGame() {
     timersEnabled: true,
     timeBankSeconds: 20,
     timeBankIncrementSeconds: 3,
+    wenzhouRules: SIMPLIFIED_WENZHOU_RULES,
   });
   const [game, setGame] = useState<GameState>(() => createGame(config));
   const [started, setStarted] = useState(false);

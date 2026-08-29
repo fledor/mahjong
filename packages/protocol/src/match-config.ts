@@ -1,4 +1,4 @@
-import type { Ruleset } from "@mahjong/rules-engine";
+import type { Ruleset, WenzhouRules } from "@mahjong/rules-engine";
 
 export interface MatchConfig {
   ruleset: Ruleset;
@@ -10,4 +10,5 @@ export interface MatchConfig {
   timersEnabled: boolean;
   timeBankSeconds: number;
   timeBankIncrementSeconds: number;
+  wenzhouRules: WenzhouRules;
 }

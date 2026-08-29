@@ -20,6 +20,8 @@ const OVERRIDE_DELAY_MS = 1400;
 
 function actingSeats(game: GameState): Seat[] {
   switch (game.phase) {
+    case "maidi":
+      return game.maidiActive === null ? [game.dealer] : game.dingdiPending;
     case "draw":
     case "discard":
       return [game.current];
@@ -128,6 +130,10 @@ function actionsEqual(a: Action, b: Action): boolean {
     case "zimo":
     case "flower-win":
     case "pass":
+    case "maidi":
+    case "skip-maidi":
+    case "dingdi":
+    case "skip-dingdi":
       return true;
     case "discard":
       return b.type === "discard" && a.tile === b.tile;

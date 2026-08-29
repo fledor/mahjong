@@ -1,22 +1,30 @@
 import {
+  CANONICAL_WENZHOU_RULES,
+  currentHandFan,
   currentlyOfferedClaims,
   FAN_VALUES as ENGINE_FAN_VALUES,
   fullHandCounts,
   getLegalActions,
   LIMIT_HAND_NAMES,
+  nextHandConfig,
   parseTile,
   scoreWinner,
   seatWindOf,
   settleScore,
-  tileToString,
+  SIMPLIFIED_WENZHOU_RULES,
+  spendForIdentity,
   tilesRemaining,
+  waitsAfterDiscard,
   type Action,
+  type ClaimType,
   type GameState,
   type MeldedSet,
   type PlayerState,
   type Ruleset,
   type Seat,
   type TileId,
+  type WaitInfo,
+  type WenzhouRules,
   type WindName,
 } from "@mahjong/rules-engine";
 import type { LobbySeat, MatchConfig } from "@mahjong/protocol";
@@ -570,31 +578,88 @@ function DiscardZone({
   );
 }
 
+function gangActionTiles(
+  action: Extract<Action, { type: "gang" }>,
+  human: PlayerState,
+  game: GameState,
+): TileId[] {
+  if (game.ruleset !== "wenzhou" || game.jokerTile === null) {
+    return [action.tile, action.tile, action.tile, action.tile];
+  }
+  if (action.added) {
+    const peng = human.melds.find((m) => m.kind === "peng" && m.tiles[0] === action.tile);
+    const existing = peng?.tiles ?? [action.tile, action.tile, action.tile];
+    const restrictToReal = game.wenzhouRules?.noWildcardClaims ?? false;
+    const added = spendForIdentity(human.concealed, action.tile, 1, game.jokerTile, restrictToReal)?.[0];
+    return [...existing, added ?? action.tile];
+  }
+  const spent = spendForIdentity(human.concealed, action.tile, 4, game.jokerTile);
+  return spent ?? [action.tile, action.tile, action.tile, action.tile];
+}
+
 function ActionOverlay({
   canZimo,
+  zimoFan,
   canFlowerWin,
   gangActions,
+  gangTiles,
   myClaim,
   claimActions,
   claimButtonLabel,
+  claimType,
   passAction,
+  canMaidi,
+  canDingdi,
   dispatch,
 }: {
   canZimo: boolean;
+  zimoFan: number | "limit" | null;
   canFlowerWin: boolean;
   gangActions: Action[];
+  gangTiles: TileId[][];
   myClaim: boolean;
   claimActions: Action[];
   claimButtonLabel: string;
+  claimType: ClaimType | undefined;
   passAction: Action | undefined;
+  canMaidi: boolean;
+  canDingdi: boolean;
   dispatch: (action: Action) => void;
 }) {
   return (
     <div className="action-overlay">
       <div className="action-overlay-card">
+        {canMaidi && (
+          <>
+            <button type="button" className="btn-pixel btn-pixel--sm" onClick={() => dispatch({ type: "maidi" })}>
+              Maidi (raise stake)
+            </button>
+            <button
+              type="button"
+              className="btn-pixel btn-pixel--ghost"
+              onClick={() => dispatch({ type: "skip-maidi" })}
+            >
+              Skip
+            </button>
+          </>
+        )}
+        {canDingdi && (
+          <>
+            <button type="button" className="btn-pixel btn-pixel--sm" onClick={() => dispatch({ type: "dingdi" })}>
+              Dingdi (counter)
+            </button>
+            <button
+              type="button"
+              className="btn-pixel btn-pixel--ghost"
+              onClick={() => dispatch({ type: "skip-dingdi" })}
+            >
+              Skip
+            </button>
+          </>
+        )}
         {canZimo && (
           <button type="button" className="btn-pixel btn-pixel--sm" onClick={() => dispatch({ type: "zimo" })}>
-            Zimo
+            Zimo{zimoFan !== null ? ` (${zimoFan === "limit" ? "LIMIT" : zimoFan})` : ""}
           </button>
         )}
         {canFlowerWin && (
@@ -608,31 +673,30 @@ function ActionOverlay({
         )}
         {gangActions.map((action, i) =>
           action.type === "gang" ? (
-            <button type="button" className="btn-pixel btn-pixel--sm" key={i} onClick={() => dispatch(action)}>
-              {action.added ? `Gang+ ${tileToString(action.tile)}` : `Gang ${tileToString(action.tile)}`}
+            <button type="button" className="btn-pixel claim-option" key={i} onClick={() => dispatch(action)}>
+              {action.added && <span className="claim-option-label">+</span>}
+              {(gangTiles[i] ?? [action.tile, action.tile, action.tile, action.tile]).map((tile, j) => (
+                <Tile face={tileFace(tile)} w={22} h={30} key={j} />
+              ))}
             </button>
           ) : null,
         )}
-        {myClaim && claimActions.length > 1
-          ?
-            claimActions.map((action, i) =>
-              action.type === "claim" ? (
-                <button type="button" className="btn-pixel claim-option" key={i} onClick={() => dispatch(action)}>
-                  {action.meld.map((tile, j) => (
-                    <Tile face={tileFace(tile)} w={22} h={30} key={j} />
-                  ))}
-                </button>
-              ) : null,
-            )
-          : myClaim && (
-              <button
-                type="button"
-                className="btn-pixel"
-                onClick={() => claimActions[0] && dispatch(claimActions[0])}
-              >
-                {claimButtonLabel}
+        {myClaim && claimType === "hu" && (
+          <button type="button" className="btn-pixel" onClick={() => claimActions[0] && dispatch(claimActions[0])}>
+            {claimButtonLabel}
+          </button>
+        )}
+        {myClaim &&
+          claimType !== "hu" &&
+          claimActions.map((action, i) =>
+            action.type === "claim" ? (
+              <button type="button" className="btn-pixel claim-option" key={i} onClick={() => dispatch(action)}>
+                {action.meld.map((tile, j) => (
+                  <Tile face={tileFace(tile)} w={22} h={30} key={j} />
+                ))}
               </button>
-            )}
+            ) : null,
+          )}
         {myClaim && passAction && (
           <button type="button" className="btn-pixel btn-pixel--ghost" onClick={() => dispatch(passAction)}>
             Pass
@@ -686,6 +750,26 @@ function PatternTooltip({
         </div>
       )}
       <p className="pattern-tooltip-desc">{description}</p>
+    </div>
+  );
+}
+
+function WaitsTooltip({ waits }: { waits: WaitInfo[] }) {
+  const sorted = [...waits].sort((a, b) => a.tile - b.tile);
+  return (
+    <div className="pattern-tooltip pattern-tooltip--above-center">
+      <p className="pattern-tooltip-desc waits-tooltip-title">Waiting on</p>
+      <div className="waits-tooltip-rows">
+        {sorted.map((wait) => (
+          <div className="waits-tooltip-row" key={wait.tile}>
+            <Tile face={tileFace(wait.tile)} w={22} h={30} />
+            <span className="waits-tooltip-remaining">×{wait.remaining} left</span>
+            <span className="waits-tooltip-fan">
+              {wait.fan === null ? "—" : wait.fan === "limit" ? "LIMIT" : `${wait.fan} fan`}
+            </span>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -1139,19 +1223,17 @@ function WinBanner({
   const score = scoreWinner(game);
   const counts = fullHandCounts(game.players[game.winner]!);
   if (game.winnerType === "hu" && game.winningTile !== null) counts[game.winningTile]!++;
+  const scoringTiers = game.wenzhouRules?.scoringTiers ?? false;
   const wenzhouTally = game.ruleset === "wenzhou" && (
     <div className="win-score">
-      <div className="win-fan">Wins so far</div>
+      <div className="win-fan">{scoringTiers ? "Score" : "Wins so far"}</div>
       <ul>
-        {[...game.scores]
-          .map((wins, seatIndex) => ({
-            seat: seatIndex as Seat,
-            wins: wins + (seatIndex === game.winner ? 1 : 0),
-          }))
-          .sort((a, b) => b.wins - a.wins)
-          .map(({ seat, wins }) => (
+        {nextHandConfig(game)
+          .scores!.map((total, seatIndex) => ({ seat: seatIndex as Seat, total }))
+          .sort((a, b) => b.total - a.total)
+          .map(({ seat, total }) => (
             <li key={seat}>
-              {seatDisplayName(seat, mySeat, lobbySeats)} <span className="win-val">{wins}</span>
+              {seatDisplayName(seat, mySeat, lobbySeats)} <span className="win-val">{total}</span>
             </li>
           ))}
       </ul>
@@ -1276,7 +1358,160 @@ const SETTING_INFO: Record<string, PatternInfo> = {
     tiles: [],
     description: "Time added back to a seat's bank after each of their decisions, on time or not.",
   },
+  wenzhouSimplified: {
+    tiles: [],
+    description:
+      "This engine's own default: every canonical rule below off. Turning it off switches every rule on at once — each still toggles independently either way.",
+  },
+  niuPairRestriction: {
+    tiles: [],
+    description: "牛 (Niu): you can't claim a discard to win if a wildcard completes the pair — must self-draw instead.",
+  },
+  deadWall: {
+    tiles: [],
+    description: "留牌 (Pi Shan): the last 16 tiles (8 stacks) are set aside — an exhaustive draw once the rest run out, instead of playing through the whole wall.",
+  },
+  noDiscardingWildcards: {
+    tiles: [],
+    description: "A wildcard can never be discarded — unless it's the only tile left in hand to discard at all.",
+  },
+  noWildcardClaims: {
+    tiles: [],
+    description:
+      "A held wildcard can only complete your own concealed hand, never fund a peng/chi/gang claimed off someone else's discard, or upgrade an exposed peng to a gang.",
+  },
+  discardPriority: {
+    tiles: [],
+    description: "Honor tiles (winds/dragons) must be discarded before any suited tile while you still hold one.",
+  },
+  threeWildcardAutowin: {
+    tiles: [],
+    description: "Holding 3 physical wildcards in hand at once is an immediate win.",
+  },
+  scoringTiers: {
+    tiles: [],
+    description:
+      "记盘 (Ji Pan): replaces flat win-count scoring with Soft(1x)/Hard(2x)/Double-Limit(4x) hand multipliers on a dealer-progression base stake (2→4→6→8). Also changes dealer retention: an exhaustive draw with any exposed gang no longer keeps the dealer. Caishen Qian, San Bei, and Maidi/Dingdi all need this on to do anything.",
+  },
+  caishenQian: {
+    tiles: [],
+    description:
+      "财神钱: every seat holding a physical wildcard collects held × base stake from each other seat once the hand ends, doubled on a Double-Limit win. Needs Scoring Tiers on.",
+  },
+  maidiDingdi: {
+    tiles: [],
+    description:
+      "买底/顶底: before each hand, the dealer may raise the base stake by one step; any non-dealer may counter, collecting that same step from the dealer if the dealer doesn't win. Needs Scoring Tiers on.",
+  },
+  sanBei: {
+    tiles: [],
+    description:
+      "三背: feed the dealer 3 consecutive peng/gang claims off your own discards and you're on the hook — if the dealer then wins, you alone cover what every non-dealer combined would have owed. Needs Scoring Tiers on.",
+  },
 };
+
+const WENZHOU_RULE_ROWS_LEFT: { key: keyof Omit<WenzhouRules, "simplified">; label: string }[] = [
+  { key: "niuPairRestriction", label: "Pair restriction (牛)" },
+  { key: "deadWall", label: "Dead wall (留牌)" },
+  { key: "noDiscardingWildcards", label: "No discarding wildcards" },
+  { key: "noWildcardClaims", label: "No wildcard claims" },
+  { key: "discardPriority", label: "Discard priority (honors first)" },
+];
+const WENZHOU_RULE_ROWS_RIGHT: { key: keyof Omit<WenzhouRules, "simplified">; label: string }[] = [
+  { key: "threeWildcardAutowin", label: "3-wildcard autowin" },
+  { key: "scoringTiers", label: "Scoring tiers (记盘)" },
+  { key: "caishenQian", label: "Caishen Qian (财神钱)" },
+  { key: "maidiDingdi", label: "Maidi / Dingdi (买底/顶底)" },
+  { key: "sanBei", label: "San Bei (三背)" },
+];
+const WENZHOU_RULE_ROWS = [...WENZHOU_RULE_ROWS_LEFT, ...WENZHOU_RULE_ROWS_RIGHT];
+
+const WENZHOU_RULE_GROUPS: {
+  groupKey: string;
+  title: string;
+  rules: { key: keyof Omit<WenzhouRules, "simplified">; label: string; description: string }[];
+}[] = [
+  {
+    groupKey: "wildcards",
+    title: "WILDCARD RULES",
+    rules: [
+      {
+        key: "noDiscardingWildcards",
+        label: "No discarding wildcards",
+        description: "A wildcard can't be discarded — unless it's the only tile left in your hand to discard.",
+      },
+      {
+        key: "noWildcardClaims",
+        label: "No wildcard claims",
+        description:
+          "A held wildcard can only complete your own concealed hand — never a peng/chi/gang claimed off someone else's discard, or an upgrade from peng to gang.",
+      },
+      {
+        key: "threeWildcardAutowin",
+        label: "3-wildcard autowin",
+        description: "Holding 3 physical wildcards in hand at once is an immediate win.",
+      },
+    ],
+  },
+  {
+    groupKey: "handAndWall",
+    title: "HAND & WALL",
+    rules: [
+      {
+        key: "niuPairRestriction",
+        label: "Pair restriction (牛)",
+        description:
+          "You can't claim a discard to win if a wildcard completes the pair — that only wins on a self-draw.",
+      },
+      {
+        key: "deadWall",
+        label: "Dead wall (留牌)",
+        description: "The wall's last 16 tiles (8 stacks) are set aside. Once the rest run out, the hand is a draw.",
+      },
+      {
+        key: "discardPriority",
+        label: "Discard priority",
+        description: "While you hold any wind or dragon tile, you must discard one of those before a numbered tile.",
+      },
+    ],
+  },
+  {
+    groupKey: "scoring",
+    title: "SCORING",
+    rules: [
+      {
+        key: "scoringTiers",
+        label: "Scoring tiers (记盘)",
+        description:
+          "Wins score Soft (1×), Hard (2×), or Double-Limit (4×) on a base stake that rises 2→4→6→8 the longer the dealer keeps the deal, capped at 8.",
+      },
+      {
+        key: "caishenQian",
+        label: "Caishen Qian (财神钱)",
+        description:
+          "Whoever holds a wildcard at the end of the hand collects (wildcards held × base stake) from every other seat, doubled on a Double-Limit win.",
+      },
+    ],
+  },
+  {
+    groupKey: "betting",
+    title: "BETTING & PENALTIES",
+    rules: [
+      {
+        key: "maidiDingdi",
+        label: "Maidi / Dingdi (买底/顶底)",
+        description:
+          "Before each hand, the dealer may raise the base stake by one step. Any non-dealer may counter, collecting that same step from the dealer if the dealer doesn't win.",
+      },
+      {
+        key: "sanBei",
+        label: "San Bei (三背)",
+        description:
+          "Feed the dealer 3 consecutive peng/gang claims off your own discards and you're on the hook — if the dealer then wins, you alone cover what every non-dealer combined would have owed.",
+      },
+    ],
+  },
+];
 
 const TIME_BANK_MIN = 5;
 const TIME_BANK_MAX = 60;
@@ -1294,6 +1529,10 @@ function summarizeConfig(config: MatchConfig, isOnline?: boolean): string {
     if (!config.useFlowers) parts.push("no flowers");
     if (config.useFlowers && config.noFlowersBonus) parts.push("no-flowers bonus");
     if (config.consecutiveDealerBonus) parts.push("連莊 bonus");
+  } else {
+    const active = WENZHOU_RULE_ROWS.filter((row) => config.wenzhouRules[row.key]).length;
+    if (active === WENZHOU_RULE_ROWS.length) parts.push("canonical rules");
+    else if (active > 0) parts.push(`${active}/${WENZHOU_RULE_ROWS.length} canonical rules`);
   }
   const lengthIndex = gameLengthIndex(config.gameLengthRounds);
   if (lengthIndex !== GAME_LENGTH_DEFAULT_INDEX) parts.push(GAME_LENGTH_OPTIONS[lengthIndex]!.label.toLowerCase());
@@ -1326,6 +1565,32 @@ function MatchConfigFields({
   const [hovered, setHovered] = useState<string | null>(null);
   const tip = (key: string) =>
     hovered === key && SETTING_INFO[key] ? <PatternTooltip {...SETTING_INFO[key]} placement="below" /> : null;
+  const wenzhouRuleRow = ({ key, label }: { key: keyof Omit<WenzhouRules, "simplified">; label: string }) => {
+    const needsScoringTiers = key === "caishenQian" || key === "sanBei" || key === "maidiDingdi";
+    const disabled = needsScoringTiers && !config.wenzhouRules.scoringTiers;
+    return (
+      <label
+        key={key}
+        className="setup-field setup-field--check"
+        onMouseEnter={() => setHovered(key)}
+        onMouseLeave={() => setHovered(null)}
+      >
+        <input
+          type="checkbox"
+          checked={config.wenzhouRules[key]}
+          disabled={disabled}
+          onChange={(e) =>
+            setConfig({
+              ...config,
+              wenzhouRules: { ...config.wenzhouRules, [key]: e.target.checked },
+            })
+          }
+        />
+        <span>{label}</span>
+        {tip(key)}
+      </label>
+    );
+  };
   const isHongKong = config.ruleset === "hongkong";
 
   if (!expanded) {
@@ -1464,6 +1729,29 @@ function MatchConfigFields({
               </label>
             </>
           )}
+          {!isHongKong && (
+            <>
+              <label
+                className="setup-field setup-field--check"
+                onMouseEnter={() => setHovered("wenzhouSimplified")}
+                onMouseLeave={() => setHovered(null)}
+              >
+                <input
+                  type="checkbox"
+                  checked={config.wenzhouRules.simplified}
+                  onChange={(e) =>
+                    setConfig({
+                      ...config,
+                      wenzhouRules: e.target.checked ? SIMPLIFIED_WENZHOU_RULES : CANONICAL_WENZHOU_RULES,
+                    })
+                  }
+                />
+                <span>Simplified</span>
+                {tip("wenzhouSimplified")}
+              </label>
+              {WENZHOU_RULE_ROWS_LEFT.map(wenzhouRuleRow)}
+            </>
+          )}
         </div>
         <div className="setup-column-divider" />
         <div className="setup-config-col">
@@ -1532,6 +1820,7 @@ function MatchConfigFields({
               </label>
             </>
           )}
+          {!isHongKong && WENZHOU_RULE_ROWS_RIGHT.map(wenzhouRuleRow)}
         </div>
       </div>
       <button type="button" className="btn-pixel btn-pixel--ghost btn-pixel--sm" onClick={() => setExpanded(false)}>
@@ -1740,7 +2029,7 @@ function App() {
   const [hoveredTile, setHoveredTile] = useState<TileId | null>(null);
   const [hoverIndex, setHoverIndex] = useState(-1);
   const suppressHoverRef = useRef(false);
-  const [openReferencePanel, setOpenReferencePanel] = useState<"fan" | "joker" | "turnOrder" | null>(null);
+  const [openReferencePanel, setOpenReferencePanel] = useState<"fan" | "joker" | "turnOrder" | string | null>(null);
   const [hoveredPattern, setHoveredPattern] = useState<string | null>(null);
   const [pinnedPattern, setPinnedPattern] = useState<string | null>(null);
   const togglePattern = (name: string) => setPinnedPattern((p) => (p === name ? null : name));
@@ -1907,12 +2196,23 @@ function App() {
       : undefined;
   const myClaim = myOfferedClaim !== undefined;
   const isMyDiscardTurn = game.phase === "discard" && game.current === mySeat;
-  const showTurnTimer = deadlineAt !== null && (isMyDiscardTurn || myClaim);
+  const isMyMaidiTurn = game.phase === "maidi" && game.maidiActive === null && mySeat === game.dealer;
+  const isMyDingdiTurn =
+    game.phase === "maidi" && game.maidiActive === true && game.dingdiPending.includes(mySeat);
+  const showTurnTimer = deadlineAt !== null && (isMyDiscardTurn || myClaim || isMyMaidiTurn || isMyDingdiTurn);
   const cornerVisibility = startPhase === "sweeping" ? " corner--hidden" : "";
-  const legalActions = isMyDiscardTurn || myClaim ? getLegalActions(game, mySeat) : [];
+  const legalActions =
+    isMyDiscardTurn || myClaim || isMyMaidiTurn || isMyDingdiTurn ? getLegalActions(game, mySeat) : [];
+  const canMaidi = isMyMaidiTurn && legalActions.some((a) => a.type === "maidi");
+  const canDingdi = isMyDingdiTurn && legalActions.some((a) => a.type === "dingdi");
+  const legalDiscardTiles = isMyDiscardTurn
+    ? new Set(legalActions.filter((a) => a.type === "discard").map((a) => a.tile))
+    : null;
   const canZimo = isMyDiscardTurn && legalActions.some((a) => a.type === "zimo");
+  const zimoFan = canZimo ? currentHandFan(game, mySeat, true) : null;
   const canFlowerWin = isMyDiscardTurn && legalActions.some((a) => a.type === "flower-win");
   const gangActions = isMyDiscardTurn ? legalActions.filter((a) => a.type === "gang") : [];
+  const gangTiles = gangActions.map((a) => (a.type === "gang" ? gangActionTiles(a, human, game) : []));
   const claimActions = myClaim ? legalActions.filter((a) => a.type === "claim") : [];
   const passAction = myClaim ? legalActions.find((a) => a.type === "pass") : undefined;
   const claimType = myOfferedClaim?.type;
@@ -1930,7 +2230,12 @@ function App() {
   let status: string;
   if (game.phase === "won") status = "HAND OVER";
   else if (game.phase === "draw-game") status = "DRAW GAME";
-  else if (myClaim) status = "CLAIM?";
+  else if (game.phase === "maidi") {
+    status =
+      game.maidiActive === null
+        ? `${seatLabel(game.dealer, game.dealer).toUpperCase()} MAIDI?`
+        : "DINGDI?";
+  } else if (myClaim) status = "CLAIM?";
   else if (game.phase === "claim") status = `${seatLabel(game.lastDiscard!.seat, game.dealer).toUpperCase()}'S TURN`;
   else if (game.phase === "discard" && game.current === mySeat) status = "DISCARD?";
   else status = `${seatLabel(game.current, game.dealer).toUpperCase()}'S TURN`;
@@ -1942,6 +2247,9 @@ function App() {
     suppressHoverRef.current = true;
   };
   const isMyTurn = game.current === mySeat && (game.phase === "discard" || game.phase === "draw");
+
+  const waitsPreview: WaitInfo[] =
+    isMyDiscardTurn && hoverIndex !== -1 ? waitsAfterDiscard(game, mySeat, handTiles[hoverIndex]!) : [];
 
   const maxHand = maxHandTiles(game.ruleset);
   const handRowWidth = HAND_TILE_W * maxHand + HAND_GAP * (maxHand - 1) + HAND_PAD_X * 2 + DRAWN_GAP;
@@ -2035,6 +2343,11 @@ function App() {
                     <span className="rules-wildcard-name">Joker</span>: the
                     revealed wildcard. It fills in for any tile in any meld or
                     the pair. You can hold more than one.
+                    {game.wenzhouRules?.noDiscardingWildcards
+                      ? " It can't be discarded — unless it's the only tile left in your hand."
+                      : " It can be discarded like any other tile."}
+                    {game.wenzhouRules?.noWildcardClaims &&
+                      " A held joker can't fund a claimed peng/chi/gang or an upgrade from peng to gang — only your own concealed hand or the final win."}
                   </span>
                 </li>
                 <li className="rules-row rules-row--wildcard">
@@ -2043,6 +2356,11 @@ function App() {
                     <span className="rules-wildcard-name">Caishen</span> (White
                     Dragon): also wild, but only in place of the joker tile
                     specifically, whatever that is this hand.
+                    {game.wenzhouRules?.noDiscardingWildcards
+                      ? " Standing in for the joker, the same discard restriction applies to it."
+                      : " It can be discarded like any other tile."}
+                    {game.wenzhouRules?.noWildcardClaims &&
+                      " The same claim restriction applies to it as to the joker — no funding an exposed meld."}
                   </span>
                 </li>
               </ul>
@@ -2102,6 +2420,35 @@ function App() {
           )}
         </div>
         )}
+        {game.ruleset === "wenzhou" &&
+          WENZHOU_RULE_GROUPS.map((group) => {
+            const active = group.rules.filter((rule) => game.wenzhouRules?.[rule.key]);
+            if (active.length === 0) return null;
+            return (
+              <div className="rules-box" key={group.groupKey}>
+                <button
+                  type="button"
+                  className="rules-header"
+                  onClick={() => setOpenReferencePanel((p) => (p === group.groupKey ? null : group.groupKey))}
+                  aria-label={
+                    openReferencePanel === group.groupKey ? `Collapse ${group.title}` : `Expand ${group.title}`
+                  }
+                >
+                  <span className="rules-title">{group.title}</span>
+                  <span className="rules-toggle">{openReferencePanel === group.groupKey ? "−" : "+"}</span>
+                </button>
+                {openReferencePanel === group.groupKey && (
+                  <ul className="rules-list rules-list--text">
+                    {active.map((rule) => (
+                      <li className="rules-row rules-row--text" key={rule.key}>
+                        <span className="rules-wildcard-name">{rule.label}</span>: {rule.description}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            );
+          })}
         <div className="rules-box">
           <button
             type="button"
@@ -2197,15 +2544,20 @@ function App() {
                     dy={flash!.dy}
                   />
                 )}
-                {(canZimo || canFlowerWin || gangActions.length > 0 || myClaim) && (
+                {(canZimo || canFlowerWin || gangActions.length > 0 || myClaim || canMaidi || canDingdi) && (
                   <ActionOverlay
                     canZimo={canZimo}
+                    zimoFan={zimoFan}
                     canFlowerWin={canFlowerWin}
                     gangActions={gangActions}
+                    gangTiles={gangTiles}
                     myClaim={myClaim}
                     claimActions={claimActions}
                     claimButtonLabel={claimButtonLabel}
+                    claimType={claimType}
                     passAction={passAction}
+                    canMaidi={canMaidi}
+                    canDingdi={canDingdi}
                     dispatch={dispatch}
                   />
                 )}
@@ -2236,9 +2588,12 @@ function App() {
           <div className="hand-row" style={{ width: handRowWidth }} onMouseMove={() => (suppressHoverRef.current = false)}>
             {handTiles.map((tile, i) => {
               const isDrawn = i === drawnIndex;
+              const canDiscardThis = legalDiscardTiles === null || legalDiscardTiles.has(tile);
               return (
                 <div
-                  className={`hand-tile-wrap${hoverIndex === i ? " hand-tile-wrap--hover" : ""}`}
+                  className={`hand-tile-wrap${hoverIndex === i ? " hand-tile-wrap--hover" : ""}${
+                    isMyDiscardTurn && !canDiscardThis ? " hand-tile-wrap--disabled" : ""
+                  }`}
                   key={i}
                   style={isDrawn ? { marginLeft: DRAWN_GAP } : undefined}
                   onMouseEnter={() => {
@@ -2251,7 +2606,9 @@ function App() {
                     setHoveredTile(null);
                   }}
                   onClick={
-                    game.phase === "discard" && game.current === mySeat ? () => onDiscard(tile) : undefined
+                    game.phase === "discard" && game.current === mySeat && canDiscardThis
+                      ? () => onDiscard(tile)
+                      : undefined
                   }
                 >
                   <Tile
@@ -2259,8 +2616,9 @@ function App() {
                     w={HAND_TILE_W}
                     h={78}
                     highlight={isMyTurn || hoveredTile === tile}
-                    dimmed={hoveredTile !== null && !(isMyTurn || hoveredTile === tile)}
+                    dimmed={!canDiscardThis || (hoveredTile !== null && !(isMyTurn || hoveredTile === tile))}
                   />
+                  {hoverIndex === i && waitsPreview.length > 0 && <WaitsTooltip waits={waitsPreview} />}
                 </div>
               );
             })}

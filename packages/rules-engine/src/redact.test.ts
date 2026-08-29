@@ -50,6 +50,12 @@ function makeState(concealed: Uint8Array[], opts: Partial<GameState> = {}): Game
     consecutiveDealerBonus: false,
     ruleset: "hongkong",
     jokerTile: null,
+    wenzhouRules: null,
+    maidiActive: null,
+    dingdiPending: [],
+    dingdiSeats: [],
+    sanBeiStreak: [0, 0, 0, 0],
+    sanBeiTriggered: [false, false, false, false],
     ...opts,
   };
 }

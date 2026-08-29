@@ -1,5 +1,11 @@
 import { useCallback, useRef, useState } from "react";
-import { createGame, type Action, type GameState, type Seat } from "@mahjong/rules-engine";
+import {
+  createGame,
+  SIMPLIFIED_WENZHOU_RULES,
+  type Action,
+  type GameState,
+  type Seat,
+} from "@mahjong/rules-engine";
 import {
   reviveGameState,
   type ClientMessage,
@@ -20,6 +26,7 @@ const DEFAULT_CONFIG: MatchConfig = {
   timersEnabled: true,
   timeBankSeconds: 20,
   timeBankIncrementSeconds: 3,
+  wenzhouRules: SIMPLIFIED_WENZHOU_RULES,
 };
 
 interface StoredSession {
