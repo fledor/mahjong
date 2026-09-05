@@ -80,11 +80,14 @@ export function useBoardScale(
       const landscapeFullStackHeightTerm = boardWidthRef
         ? availableHeight / (widthEl.offsetTop + widthEl.offsetHeight + LANDSCAPE_HAND_GAP + handFooterNaturalHeight)
         : Infinity;
-      let scale = Math.min(
-        availableHeight / el.offsetHeight,
-        availableWidth / widthEl.offsetWidth,
-        landscapeFullStackHeightTerm,
-      );
+      const widthFit = availableWidth / widthEl.offsetWidth;
+      let scale: number;
+      if (handMinScale === null) {
+        scale = availableHeight / el.offsetHeight;
+        if (scale > 1) scale = Math.min(scale, Math.max(widthFit, 1));
+      } else {
+        scale = Math.min(availableHeight / el.offsetHeight, widthFit, landscapeFullStackHeightTerm);
+      }
 
       scale = Math.max(scale, MIN_BOARD_SCALE);
       scale = Math.min(scale, MAX_BOARD_SCALE);

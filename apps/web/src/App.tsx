@@ -92,6 +92,7 @@ import {
 } from "./boardMath";
 import { orderHand, tilesFromCounts } from "./handUtils";
 import { seatLabel } from "./seatLabel";
+import { useTileDrag, TILE_RETURN_MS } from "./useTileDrag";
 import "./App.css";
 
 /* Seat positions are relative to the viewer, including in multiplayer. */
@@ -1763,6 +1764,22 @@ function App() {
   const [hoverIndex, setHoverIndex] = useState(-1);
   // Suppress synthetic hover after reordering until the pointer actually moves.
   const suppressHoverRef = useRef(false);
+  const discardTile = (tile: TileId) => {
+    dispatch({ type: "discard", tile });
+    setHoveredTile(null);
+    setHoverIndex(-1);
+    suppressHoverRef.current = true;
+  };
+  const tileDrag = useTileDrag({
+    onTap: discardTile,
+    onDrop: (tile, x, y) => {
+      if (document.elementFromPoint(x, y)?.closest(".felt") == null) return false;
+      discardTile(tile);
+      return true;
+    },
+    onDragStart: setHoveredTile,
+    onDragEnd: () => setHoveredTile(null),
+  });
   // Keep reference groups mutually exclusive to limit the column's height.
   const [openReferencePanel, setOpenReferencePanel] = useState<"fan" | "joker" | "turnOrder" | string | null>(null);
   const [hoveredPattern, setHoveredPattern] = useState<string | null>(null);
@@ -2018,12 +2035,6 @@ function App() {
   else if (game.phase === "discard" && game.current === mySeat) status = "DISCARD?";
   else status = `${seatLabel(game.current, game.dealer).toUpperCase()}'S TURN`;
 
-  const onDiscard = (tile: TileId) => {
-    dispatch({ type: "discard", tile });
-    setHoveredTile(null);
-    setHoverIndex(-1);
-    suppressHoverRef.current = true;
-  };
   const isMyTurn = game.current === mySeat && (game.phase === "discard" || game.phase === "draw");
 
   const waitsPreview: WaitInfo[] =
@@ -2470,36 +2481,43 @@ function App() {
               const isDrawn = i === drawnIndex;
               // Apply restrictions only during the player's discard decision.
               const canDiscardThis = legalDiscardTiles === null || legalDiscardTiles.has(tile);
+              const canDrag = isMyDiscardTurn && canDiscardThis;
+              const isDragging = tileDrag.drag?.tile === tile && !tileDrag.drag.pos.returning;
               return (
                 <div
                   className={`hand-tile-wrap${hoverIndex === i ? " hand-tile-wrap--hover" : ""}${
                     isMyDiscardTurn && !canDiscardThis ? " hand-tile-wrap--disabled" : ""
                   }`}
                   key={i}
-                  style={isDrawn ? { marginLeft: DRAWN_GAP } : undefined}
-                  onMouseEnter={() => {
-                    if (suppressHoverRef.current) return;
+                  style={
+                    isDragging
+                      ? { width: 0, marginLeft: -HAND_GAP, marginRight: -HAND_GAP }
+                      : isDrawn
+                        ? { width: handTileW, marginLeft: DRAWN_GAP }
+                        : { width: handTileW }
+                  }
+                  onPointerEnter={(e) => {
+                    if (e.pointerType !== "mouse" || suppressHoverRef.current) return;
                     setHoverIndex(i);
                     setHoveredTile(tile);
                   }}
-                  onMouseLeave={() => {
+                  onPointerLeave={(e) => {
+                    if (e.pointerType !== "mouse") return;
                     setHoverIndex((h) => (h === i ? -1 : h));
                     setHoveredTile(null);
                   }}
-                  onClick={
-                    game.phase === "discard" && game.current === mySeat && canDiscardThis
-                      ? () => onDiscard(tile)
-                      : undefined
-                  }
+                  {...(canDrag ? tileDrag.handlers(tile) : {})}
                 >
-                  <Tile
-                    face={tileFace(tile)}
-                    w={handTileW}
-                    h={handTileH}
-                    highlight={isMyTurn || hoveredTile === tile}
-                    dimmed={!canDiscardThis || (hoveredTile !== null && !(isMyTurn || hoveredTile === tile))}
-                  />
-                  {hoverIndex === i && waitsPreview.length > 0 && <WaitsTooltip waits={waitsPreview} />}
+                  {!isDragging && (
+                    <Tile
+                      face={tileFace(tile)}
+                      w={handTileW}
+                      h={handTileH}
+                      highlight={isMyTurn || hoveredTile === tile}
+                      dimmed={!canDiscardThis || (hoveredTile !== null && !(isMyTurn || hoveredTile === tile))}
+                    />
+                  )}
+                  {!isDragging && hoverIndex === i && waitsPreview.length > 0 && <WaitsTooltip waits={waitsPreview} />}
                 </div>
               );
             })}
@@ -2641,6 +2659,29 @@ function App() {
           onCancel={() => setRotatePromptDismissed(true)}
         />
       )}
+      {tileDrag.drag &&
+        createPortal(
+          <div
+            style={{
+              position: "fixed",
+              left: 0,
+              top: 0,
+              width: tileDrag.drag.pos.w,
+              height: tileDrag.drag.pos.h,
+              transform: `translate3d(${tileDrag.drag.pos.x - tileDrag.drag.pos.w / 2}px, ${
+                tileDrag.drag.pos.y - tileDrag.drag.pos.h / 2
+              }px, 0)`,
+              transition: tileDrag.drag.pos.returning
+                ? `transform ${TILE_RETURN_MS}ms cubic-bezier(0.34, 1.56, 0.64, 1)`
+                : undefined,
+              pointerEvents: "none",
+              zIndex: 1000,
+            }}
+          >
+            <Tile face={tileFace(tileDrag.drag.tile)} w={tileDrag.drag.pos.w} h={tileDrag.drag.pos.h} highlight />
+          </div>,
+          document.body,
+        )}
     </div>
     </TileLabelContext.Provider>
   );
