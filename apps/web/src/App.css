@@ -1301,41 +1301,53 @@
   pointer-events: none;
 }
 
+.action-overlay-center {
+  z-index: 900;
+}
+
 .action-overlay-card {
   pointer-events: auto;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  padding: 8px;
-  transform: rotateX(-13deg) scale(var(--mobile-legibility-boost, 1));
+  gap: 10px;
+  padding: 16px;
+  transform: scale(var(--mobile-legibility-boost, 1));
   border: 2px solid #6a4a2c;
   background: rgba(10, 7, 4, 0.95);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
   box-sizing: border-box;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+}
+
+.action-overlay-card .btn-pixel {
+  font-size: 16px;
+  padding: 12px 18px;
 }
 
 .claim-option {
   display: flex;
   align-items: center;
-  gap: 2px;
-  padding: 4px;
+  gap: 5px;
+  padding: 8px;
 }
 
 .claim-option-label {
   font-family: "Silkscreen", monospace;
-  font-size: 14px;
+  font-size: 20px;
   color: #f0cf90;
-  margin-right: 2px;
+  margin-right: 4px;
 }
 
 .discard-flash {
   position: relative;
-  z-index: 5;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+}
+
+.discard-flash-center {
+  z-index: 950;
   pointer-events: none;
 }
 
@@ -1351,19 +1363,23 @@
 @keyframes discard-flash-pop {
   0% {
     opacity: 0;
-    transform: rotateX(-13deg) translate(0, 0) rotate(0deg) scale(0.5);
+    transform: rotateX(-13deg) translate(var(--flash-start-dx, 0px), var(--flash-start-dy, 0px)) rotate(0deg)
+      scale(0.5);
   }
   12% {
     opacity: 1;
-    transform: rotateX(-13deg) translate(0, 0) rotate(0deg) scale(1.08);
+    transform: rotateX(-13deg) translate(var(--flash-start-dx, 0px), var(--flash-start-dy, 0px)) rotate(0deg)
+      scale(1.08);
   }
   25% {
     opacity: 1;
-    transform: rotateX(-13deg) translate(0, 0) rotate(0deg) scale(1);
+    transform: rotateX(-13deg) translate(var(--flash-start-dx, 0px), var(--flash-start-dy, 0px)) rotate(0deg)
+      scale(1);
   }
   65% {
     opacity: 1;
-    transform: rotateX(-13deg) translate(0, 0) rotate(0deg) scale(1);
+    transform: rotateX(-13deg) translate(var(--flash-start-dx, 0px), var(--flash-start-dy, 0px)) rotate(0deg)
+      scale(1);
   }
   100% {
     opacity: 1;
@@ -1587,13 +1603,14 @@
 
 @media (min-width: 841px) {
   .setup-shell-content:has(> .setup-shell-stack + :not(.setup-shell-stack)) {
-    flex-direction: row;
-    align-items: flex-start;
-    justify-content: center;
-    gap: 10px;
+    position: relative;
   }
 
   .setup-shell-content:has(> .setup-shell-stack + :not(.setup-shell-stack)) > .setup-shell-stack {
+    position: absolute;
+    top: 0;
+    right: 100%;
+    margin-right: 10px;
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -1765,6 +1782,12 @@
 
 .setup-card--settings {
   width: min(460px, 92vw);
+}
+
+@media (min-width: 841px) {
+  .setup-card--settings:has(.setup-config-columns) {
+    width: min(720px, 92vw);
+  }
 }
 
 .setup-name-section {
@@ -2095,8 +2118,8 @@
   background: linear-gradient(#241810, #150e09);
   border: 2px solid #7a5228;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
-  padding: 1.6rem 1.8rem;
-  max-width: 560px;
+  padding: 2.2rem 2.4rem;
+  max-width: 680px;
   width: 100%;
   color: #e9d8b8;
   font-family: "Silkscreen", monospace;
@@ -2111,21 +2134,21 @@
 @media (max-width: 840px), (max-device-height: 500px) and (pointer: coarse) {
   @media (orientation: landscape) {
     .win-card {
-      max-width: min(92vw, 720px);
+      max-width: min(92vw, 860px);
     }
   }
 }
 
 .win-card h2 {
-  margin: 0 0 1rem;
-  font-size: 1.1rem;
+  margin: 0 0 1.2rem;
+  font-size: 1.5rem;
   letter-spacing: 0.06em;
   text-transform: capitalize;
   color: #f4e0bb;
 }
 
 .win-card p {
-  font-size: 1rem;
+  font-size: 1.25rem;
 }
 
 .info-button {
@@ -2476,35 +2499,35 @@
 .win-hand {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 6px;
 }
 
 .win-hands {
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
-  margin-top: 0.4rem;
+  gap: 0.8rem;
+  margin-top: 0.5rem;
 }
 
 .win-hands-row {
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
+  gap: 0.4rem;
 }
 
 .win-hands-name {
-  font-size: 0.85rem;
+  font-size: 1.05rem;
   color: #c9a96e;
 }
 
 .win-score {
-  margin-top: 1rem;
+  margin-top: 1.2rem;
 }
 
 .win-fan {
-  font-size: 1rem;
+  font-size: 1.25rem;
   color: #f0cf90;
-  margin-bottom: 0.6rem;
+  margin-bottom: 0.7rem;
 }
 
 .win-score ul {
@@ -2516,9 +2539,9 @@
 .win-score li {
   display: flex;
   justify-content: space-between;
-  padding: 0.25rem 0;
+  padding: 0.35rem 0;
   border-bottom: 1px solid rgba(233, 197, 134, 0.1);
-  font-size: 0.95rem;
+  font-size: 1.15rem;
 }
 
 .win-val {
@@ -2528,7 +2551,12 @@
 
 .win-actions {
   display: flex;
-  gap: 0.6rem;
+  gap: 0.9rem;
   justify-content: center;
-  margin-top: 1.3rem;
+  margin-top: 1.6rem;
+}
+
+.win-actions .btn-pixel {
+  font-size: 15px;
+  padding: 12px 20px;
 }

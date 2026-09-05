@@ -73,6 +73,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 import { HUMAN_SEAT, loadStoredSolo, useGame } from "./useGame";
@@ -92,7 +93,7 @@ import {
 } from "./boardMath";
 import { orderHand, tilesFromCounts } from "./handUtils";
 import { seatLabel } from "./seatLabel";
-import { useTileDrag, TILE_RETURN_MS } from "./useTileDrag";
+import { useTileDrag } from "./useTileDrag";
 import "./App.css";
 
 /* Seat positions are relative to the viewer, including in multiplayer. */
@@ -485,6 +486,7 @@ function DiscardZone({
   hideLastTile,
   hoveredTile,
   setHoveredTile,
+  zoneRef,
 }: {
   zone: Side;
   tiles: TileId[];
@@ -493,10 +495,11 @@ function DiscardZone({
   hideLastTile: TileId | null;
   hoveredTile: TileId | null;
   setHoveredTile: (t: TileId | null) => void;
+  zoneRef?: RefObject<HTMLDivElement | null>;
 }) {
   // Keep local discard coordinates unchanged; Rotated handles the outer dimensions.
   return (
-    <div className={`discard-cell discard-cell--${zone}`}>
+    <div className={`discard-cell discard-cell--${zone}`} ref={zoneRef}>
       <Rotated width={DISCARD_LOCAL_W} height={DISCARD_LOCAL_H} rotation={ROTATION[zone]}>
         <div className="discard-grid" style={{ width: DISCARD_LOCAL_W, height: DISCARD_LOCAL_H }}>
           {tiles.map((tile, i) => {
@@ -574,84 +577,131 @@ function ActionOverlay({
   canDingdi: boolean;
   dispatch: (action: Action) => void;
 }) {
+  const anchorRef = useRef<HTMLDivElement>(null);
+  const [anchorRect, setAnchorRect] = useState<{ left: number; top: number; width: number; height: number } | null>(
+    null,
+  );
+  useLayoutEffect(() => {
+    const update = () => {
+      const el = anchorRef.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      setAnchorRect({ left: r.left, top: r.top, width: r.width, height: r.height });
+    };
+    update();
+    const resizeObserver = new ResizeObserver(update);
+    if (anchorRef.current) resizeObserver.observe(anchorRef.current);
+    window.addEventListener("resize", update);
+    return () => {
+      resizeObserver.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  }, []);
+
   return (
-    <div className="action-overlay">
-      <div className="action-overlay-card">
-        {canMaidi && (
-          <>
-            <button type="button" className="btn-pixel btn-pixel--sm" onClick={() => dispatch({ type: "maidi" })}>
-              Maidi (raise stake)
-            </button>
-            <button
-              type="button"
-              className="btn-pixel btn-pixel--ghost"
-              onClick={() => dispatch({ type: "skip-maidi" })}
-            >
-              Skip
-            </button>
-          </>
-        )}
-        {canDingdi && (
-          <>
-            <button type="button" className="btn-pixel btn-pixel--sm" onClick={() => dispatch({ type: "dingdi" })}>
-              Dingdi (counter)
-            </button>
-            <button
-              type="button"
-              className="btn-pixel btn-pixel--ghost"
-              onClick={() => dispatch({ type: "skip-dingdi" })}
-            >
-              Skip
-            </button>
-          </>
-        )}
-        {canZimo && (
-          <button type="button" className="btn-pixel btn-pixel--sm" onClick={() => dispatch({ type: "zimo" })}>
-            Zimo{zimoFan !== null ? ` (${zimoFan === "limit" ? "LIMIT" : zimoFan})` : ""}
-          </button>
-        )}
-        {canFlowerWin && (
-          <button
-            type="button"
-            className="btn-pixel btn-pixel--sm"
-            onClick={() => dispatch({ type: "flower-win" })}
+    <div className="action-overlay" ref={anchorRef}>
+      {anchorRect &&
+        createPortal(
+          <div
+            className="action-overlay-center"
+            style={{
+              position: "fixed",
+              left: anchorRect.left + anchorRect.width / 2,
+              top: anchorRect.top + anchorRect.height / 2,
+              transform: "translate(-50%, -50%)",
+            }}
           >
-            Flower win
-          </button>
+            <div className="action-overlay-card">
+              {canMaidi && (
+                <>
+                  <button
+                    type="button"
+                    className="btn-pixel btn-pixel--sm"
+                    onClick={() => dispatch({ type: "maidi" })}
+                  >
+                    Maidi (raise stake)
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-pixel btn-pixel--ghost"
+                    onClick={() => dispatch({ type: "skip-maidi" })}
+                  >
+                    Skip
+                  </button>
+                </>
+              )}
+              {canDingdi && (
+                <>
+                  <button
+                    type="button"
+                    className="btn-pixel btn-pixel--sm"
+                    onClick={() => dispatch({ type: "dingdi" })}
+                  >
+                    Dingdi (counter)
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-pixel btn-pixel--ghost"
+                    onClick={() => dispatch({ type: "skip-dingdi" })}
+                  >
+                    Skip
+                  </button>
+                </>
+              )}
+              {canZimo && (
+                <button type="button" className="btn-pixel btn-pixel--sm" onClick={() => dispatch({ type: "zimo" })}>
+                  Zimo{zimoFan !== null ? ` (${zimoFan === "limit" ? "LIMIT" : zimoFan})` : ""}
+                </button>
+              )}
+              {canFlowerWin && (
+                <button
+                  type="button"
+                  className="btn-pixel btn-pixel--sm"
+                  onClick={() => dispatch({ type: "flower-win" })}
+                >
+                  Flower win
+                </button>
+              )}
+              {gangActions.map((action, i) =>
+                action.type === "gang" ? (
+                  <button type="button" className="btn-pixel claim-option" key={i} onClick={() => dispatch(action)}>
+                    {action.added && <span className="claim-option-label">+</span>}
+                    {(gangTiles[i] ?? [action.tile, action.tile, action.tile, action.tile]).map((tile, j) => (
+                      <Tile face={tileFace(tile)} w={34} h={46} key={j} />
+                    ))}
+                  </button>
+                ) : null,
+              )}
+              {myClaim && claimType === "hu" && (
+                <button
+                  type="button"
+                  className="btn-pixel"
+                  onClick={() => claimActions[0] && dispatch(claimActions[0])}
+                >
+                  {claimButtonLabel}
+                </button>
+              )}
+              {myClaim &&
+                claimType !== "hu" &&
+                // Render every candidate because wildcard claims can have multiple legal physical melds.
+                claimActions.map((action, i) =>
+                  action.type === "claim" ? (
+                    <button type="button" className="btn-pixel claim-option" key={i} onClick={() => dispatch(action)}>
+                      {action.meld.map((tile, j) => (
+                        <Tile face={tileFace(tile)} w={34} h={46} key={j} />
+                      ))}
+                    </button>
+                  ) : null,
+                )}
+              {myClaim && passAction && (
+                <button type="button" className="btn-pixel btn-pixel--ghost" onClick={() => dispatch(passAction)}>
+                  Pass
+                </button>
+              )}
+            </div>
+          </div>,
+          document.body,
         )}
-        {gangActions.map((action, i) =>
-          action.type === "gang" ? (
-            <button type="button" className="btn-pixel claim-option" key={i} onClick={() => dispatch(action)}>
-              {action.added && <span className="claim-option-label">+</span>}
-              {(gangTiles[i] ?? [action.tile, action.tile, action.tile, action.tile]).map((tile, j) => (
-                <Tile face={tileFace(tile)} w={22} h={30} key={j} />
-              ))}
-            </button>
-          ) : null,
-        )}
-        {myClaim && claimType === "hu" && (
-          <button type="button" className="btn-pixel" onClick={() => claimActions[0] && dispatch(claimActions[0])}>
-            {claimButtonLabel}
-          </button>
-        )}
-        {myClaim &&
-          claimType !== "hu" &&
-          // Render every candidate because wildcard claims can have multiple legal physical melds.
-          claimActions.map((action, i) =>
-            action.type === "claim" ? (
-              <button type="button" className="btn-pixel claim-option" key={i} onClick={() => dispatch(action)}>
-                {action.meld.map((tile, j) => (
-                  <Tile face={tileFace(tile)} w={22} h={30} key={j} />
-                ))}
-              </button>
-            ) : null,
-          )}
-        {myClaim && passAction && (
-          <button type="button" className="btn-pixel btn-pixel--ghost" onClick={() => dispatch(passAction)}>
-            Pass
-          </button>
-        )}
-      </div>
     </div>
   );
 }
@@ -661,6 +711,8 @@ function DiscardFlash({
   tile,
   dx,
   dy,
+  startDx,
+  startDy,
   flashW,
   flashH,
 }: {
@@ -668,25 +720,64 @@ function DiscardFlash({
   tile: TileId;
   dx: number;
   dy: number;
+  startDx: number;
+  startDy: number;
   flashW: number;
   flashH: number;
 }) {
+  const anchorRef = useRef<HTMLDivElement>(null);
+  const [anchorRect, setAnchorRect] = useState<{ left: number; top: number; width: number; height: number } | null>(
+    null,
+  );
+  useLayoutEffect(() => {
+    const update = () => {
+      const el = anchorRef.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      setAnchorRect({ left: r.left, top: r.top, width: r.width, height: r.height });
+    };
+    update();
+    const resizeObserver = new ResizeObserver(update);
+    if (anchorRef.current) resizeObserver.observe(anchorRef.current);
+    window.addEventListener("resize", update);
+    return () => {
+      resizeObserver.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  }, []);
+
   return (
-    <div className={`discard-cell discard-cell--${zone} discard-flash`}>
-      <div
-        className="discard-flash-tile"
-        style={
-          {
-            "--flash-dx": `${dx}px`,
-            "--flash-dy": `${dy}px`,
-            "--flash-rot": `${FLASH_ROTATION[zone]}deg`,
-            "--flash-landing-scale": String(DISCARD_TILE_W / flashW),
-            animationDuration: `${FLASH_DURATION_MS}ms`,
-          } as CSSProperties
-        }
-      >
-        <Tile face={tileFace(tile)} w={flashW} h={flashH} />
-      </div>
+    <div className={`discard-cell discard-cell--${zone} discard-flash`} ref={anchorRef}>
+      {anchorRect &&
+        createPortal(
+          <div
+            className="discard-flash-center"
+            style={{
+              position: "fixed",
+              left: anchorRect.left + anchorRect.width / 2,
+              top: anchorRect.top + anchorRect.height / 2,
+              transform: "scale(var(--board-scale, 1))",
+            }}
+          >
+            <div
+              className="discard-flash-tile"
+              style={
+                {
+                  "--flash-dx": `${dx}px`,
+                  "--flash-dy": `${dy}px`,
+                  "--flash-start-dx": `${startDx}px`,
+                  "--flash-start-dy": `${startDy}px`,
+                  "--flash-rot": `${FLASH_ROTATION[zone]}deg`,
+                  "--flash-landing-scale": String(DISCARD_TILE_W / flashW),
+                  animationDuration: `${FLASH_DURATION_MS}ms`,
+                } as CSSProperties
+              }
+            >
+              <Tile face={tileFace(tile)} w={flashW} h={flashH} />
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
@@ -751,6 +842,7 @@ function OnlineLobby({
   onStartGame,
   initialJoinCode,
   resumeEvenIfSolo,
+  confirmButtonRef,
 }: {
   online: ReturnType<typeof useMultiplayerGame>;
   onBack: () => void;
@@ -761,6 +853,7 @@ function OnlineLobby({
   /* A page reload may resume an otherwise empty room; re-entering the lobby during a session
    * should not. */
   resumeEvenIfSolo: boolean;
+  confirmButtonRef: (el: HTMLButtonElement | null) => void;
 }) {
   const [name, setName] = useState(() => localStorage.getItem(LAST_NAME_KEY) ?? "");
   const [joinCode, setJoinCode] = useState(initialJoinCode ?? "");
@@ -809,6 +902,7 @@ function OnlineLobby({
                     <button
                       type="button"
                       className="btn-pixel"
+                      ref={confirmButtonRef}
                       onClick={() => (name.trim() ? online.createRoom(name.trim()) : setNameError(true))}
                     >
                       Create
@@ -934,7 +1028,7 @@ function WinBanner({
                 <span className="win-hands-name">{seatDisplayName(seat, mySeat, lobbySeats)}</span>
                 <div className="win-hand">
                   {tilesFromCounts(fullHandCounts(game.players[seat]!)).map((tile, i) => (
-                    <Tile face={tileFace(tile)} w={24} h={34} key={i} />
+                    <Tile face={tileFace(tile)} w={34} h={48} key={i} />
                   ))}
                 </div>
               </div>
@@ -984,7 +1078,7 @@ function WinBanner({
         </h2>
         <div className="win-hand">
           {tilesFromCounts(counts).map((tile, i) => (
-            <Tile face={tileFace(tile)} w={30} h={42} key={i} />
+            <Tile face={tileFace(tile)} w={40} h={56} key={i} />
           ))}
         </div>
         {score && (
@@ -1609,6 +1703,23 @@ function App() {
     const statusHeight = Math.max(0, cardHeight - brandHeight - gap);
     document.documentElement.style.setProperty("--status-box-height", `${statusHeight}px`);
   }, []);
+  const pendingConfirmAlignTopRef = useRef<number | null>(null);
+  const captureConfirmAlignTarget = (e: ReactMouseEvent<HTMLButtonElement>) => {
+    pendingConfirmAlignTopRef.current = e.currentTarget.getBoundingClientRect().top;
+  };
+  const alignConfirmButtonRef = useCallback((button: HTMLButtonElement | null) => {
+    if (!button) return;
+    const target = pendingConfirmAlignTopRef.current;
+    pendingConfirmAlignTopRef.current = null;
+    if (target === null || !window.matchMedia("(min-width: 841px)").matches) return;
+    const card = button.closest<HTMLElement>(".setup-card");
+    if (!card) return;
+    const shift = target - button.getBoundingClientRect().top;
+    if (shift <= 0) return;
+    card.style.marginTop = `${shift}px`;
+    const stackEl = brandBoxElRef.current?.parentElement;
+    if (stackEl) stackEl.style.top = `${shift}px`;
+  }, []);
   // Consume invite parameters once so a later reload can resume the resulting session.
   const [inviteRoomCode, setInviteRoomCode] = useState<string | null>(null);
   useEffect(() => {
@@ -1764,17 +1875,41 @@ function App() {
   const [hoverIndex, setHoverIndex] = useState(-1);
   // Suppress synthetic hover after reordering until the pointer actually moves.
   const suppressHoverRef = useRef(false);
-  const discardTile = (tile: TileId) => {
+  const bottomDiscardCellRef = useRef<HTMLDivElement>(null);
+  const pendingFlashOriginRef = useRef<{ dx: number; dy: number } | null>(null);
+  const isMyDiscardTurn = game.phase === "discard" && game.current === mySeat;
+  const legalDiscardTiles = isMyDiscardTurn
+    ? new Set(getLegalActions(game, mySeat).filter((a) => a.type === "discard").map((a) => a.tile))
+    : null;
+  const canCommitDiscard = (tile: TileId) =>
+    isMyDiscardTurn && (legalDiscardTiles === null || legalDiscardTiles.has(tile));
+  const discardTile = (tile: TileId, origin?: { dx: number; dy: number }) => {
+    pendingFlashOriginRef.current = origin ?? null;
     dispatch({ type: "discard", tile });
     setHoveredTile(null);
     setHoverIndex(-1);
     suppressHoverRef.current = true;
   };
   const tileDrag = useTileDrag({
-    onTap: discardTile,
+    onTap: (tile) => {
+      if (canCommitDiscard(tile)) discardTile(tile);
+    },
     onDrop: (tile, x, y) => {
-      if (document.elementFromPoint(x, y)?.closest(".felt") == null) return false;
-      discardTile(tile);
+      if (!canCommitDiscard(tile)) return false;
+      const droppedOnValidTarget = isMobile
+        ? document.elementFromPoint(x, y)?.closest(".hand-row") == null
+        : document.elementFromPoint(x, y)?.closest(".felt") != null;
+      if (!droppedOnValidTarget) return false;
+      const cellRect = bottomDiscardCellRef.current?.getBoundingClientRect();
+      if (!cellRect) {
+        discardTile(tile);
+        return true;
+      }
+      const scale = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--board-scale")) || 1;
+      discardTile(tile, {
+        dx: (x - (cellRect.left + cellRect.width / 2)) / scale,
+        dy: (y - (cellRect.top + cellRect.height / 2)) / scale,
+      });
       return true;
     },
     onDragStart: setHoveredTile,
@@ -1829,6 +1964,8 @@ function App() {
     index: number;
     dx: number;
     dy: number;
+    startDx: number;
+    startDy: number;
   } | null>(null);
   const prevDiscardsRef = useRef(0);
   useLayoutEffect(() => {
@@ -1836,7 +1973,9 @@ function App() {
       const { seat, tile } = game.lastDiscard;
       const index = game.players[seat]!.discards.length - 1;
       const { dx, dy } = flashOffset(sideForSeat(seat, mySeat), index);
-      setFlash({ seat, tile, key: game.discards, index, dx, dy });
+      const origin = seat === mySeat ? pendingFlashOriginRef.current : null;
+      pendingFlashOriginRef.current = null;
+      setFlash({ seat, tile, key: game.discards, index, dx, dy, startDx: origin?.dx ?? 0, startDy: origin?.dy ?? 0 });
     }
     prevDiscardsRef.current = game.discards;
   }, [game.discards, game.lastDiscard, game.players, mySeat]);
@@ -1942,10 +2081,24 @@ function App() {
                 ))}
               </div>
               <div className="setup-card setup-card--modes">
-                <button type="button" className="btn-pixel" onClick={() => setMode("solo")}>
+                <button
+                  type="button"
+                  className="btn-pixel"
+                  onClick={(e) => {
+                    captureConfirmAlignTarget(e);
+                    setMode("solo");
+                  }}
+                >
                   Play solo
                 </button>
-                <button type="button" className="btn-pixel btn-pixel--ghost" onClick={() => setMode("online")}>
+                <button
+                  type="button"
+                  className="btn-pixel btn-pixel--ghost"
+                  onClick={(e) => {
+                    captureConfirmAlignTarget(e);
+                    setMode("online");
+                  }}
+                >
                   Play online
                 </button>
               </div>
@@ -1958,12 +2111,18 @@ function App() {
               onStartGame={() => beginStartTransition(online.startGame, !isMobile)}
               initialJoinCode={inviteRoomCode}
               resumeEvenIfSolo={isInitialOnlineResume.current}
+              confirmButtonRef={alignConfirmButtonRef}
             />
           )}
           {mode === "solo" && (
             <div className="setup-card setup-card--settings" ref={setSoloSettingsCardRef}>
               <MatchConfigFields config={config} setConfig={setConfig} />
-              <button type="button" className="btn-pixel" onClick={() => beginStartTransition(startGame, !isMobile)}>
+              <button
+                type="button"
+                className="btn-pixel"
+                ref={alignConfirmButtonRef}
+                onClick={() => beginStartTransition(startGame, !isMobile)}
+              >
                 Start game
               </button>
               <button type="button" className="btn-pixel btn-pixel--ghost" onClick={() => setMode(null)}>
@@ -1988,7 +2147,6 @@ function App() {
       ? currentlyOfferedClaims(game.openClaims).find((c) => c.seat === mySeat)
       : undefined;
   const myClaim = myOfferedClaim !== undefined;
-  const isMyDiscardTurn = game.phase === "discard" && game.current === mySeat;
 
   const isMyMaidiTurn = game.phase === "maidi" && game.maidiActive === null && mySeat === game.dealer;
   const isMyDingdiTurn =
@@ -2000,9 +2158,6 @@ function App() {
     isMyDiscardTurn || myClaim || isMyMaidiTurn || isMyDingdiTurn ? getLegalActions(game, mySeat) : [];
   const canMaidi = isMyMaidiTurn && legalActions.some((a) => a.type === "maidi");
   const canDingdi = isMyDingdiTurn && legalActions.some((a) => a.type === "dingdi");
-  const legalDiscardTiles = isMyDiscardTurn
-    ? new Set(legalActions.filter((a) => a.type === "discard").map((a) => a.tile))
-    : null;
   const canZimo = isMyDiscardTurn && legalActions.some((a) => a.type === "zimo");
   const zimoFan = canZimo ? currentHandFan(game, mySeat, true) : null;
   const canFlowerWin = isMyDiscardTurn && legalActions.some((a) => a.type === "flower-win");
@@ -2390,6 +2545,7 @@ function App() {
                   hideLastTile={flash?.seat === mySeat ? flash.tile : null}
                   hoveredTile={hoveredTile}
                   setHoveredTile={setHoveredTile}
+                  zoneRef={bottomDiscardCellRef}
                 />
                 <div className="prompt-box">
                   <span className="prompt-glyph">{WIND_GLYPH[game.prevalentWind]}</span>
@@ -2402,6 +2558,8 @@ function App() {
                     tile={flash!.tile}
                     dx={flash!.dx}
                     dy={flash!.dy}
+                    startDx={flash!.startDx}
+                    startDy={flash!.startDy}
                     flashW={
                       isMobile && !isPortrait
                         ? MOBILE_LANDSCAPE_FLASH_TILE_W
@@ -2481,8 +2639,8 @@ function App() {
               const isDrawn = i === drawnIndex;
               // Apply restrictions only during the player's discard decision.
               const canDiscardThis = legalDiscardTiles === null || legalDiscardTiles.has(tile);
-              const canDrag = isMyDiscardTurn && canDiscardThis;
-              const isDragging = tileDrag.drag?.tile === tile && !tileDrag.drag.pos.returning;
+              const carried = tileDrag.drag?.key === i;
+              const isCollapsed = carried && tileDrag.collapsed;
               return (
                 <div
                   className={`hand-tile-wrap${hoverIndex === i ? " hand-tile-wrap--hover" : ""}${
@@ -2490,8 +2648,8 @@ function App() {
                   }`}
                   key={i}
                   style={
-                    isDragging
-                      ? { width: 0, marginLeft: -HAND_GAP, marginRight: -HAND_GAP }
+                    isCollapsed
+                      ? { width: 0, marginRight: -HAND_GAP }
                       : isDrawn
                         ? { width: handTileW, marginLeft: DRAWN_GAP }
                         : { width: handTileW }
@@ -2506,9 +2664,9 @@ function App() {
                     setHoverIndex((h) => (h === i ? -1 : h));
                     setHoveredTile(null);
                   }}
-                  {...(canDrag ? tileDrag.handlers(tile) : {})}
+                  {...tileDrag.handlers(i, tile)}
                 >
-                  {!isDragging && (
+                  {!carried && (
                     <Tile
                       face={tileFace(tile)}
                       w={handTileW}
@@ -2517,7 +2675,7 @@ function App() {
                       dimmed={!canDiscardThis || (hoveredTile !== null && !(isMyTurn || hoveredTile === tile))}
                     />
                   )}
-                  {!isDragging && hoverIndex === i && waitsPreview.length > 0 && <WaitsTooltip waits={waitsPreview} />}
+                  {!carried && hoverIndex === i && waitsPreview.length > 0 && <WaitsTooltip waits={waitsPreview} />}
                 </div>
               );
             })}
@@ -2662,23 +2820,18 @@ function App() {
       {tileDrag.drag &&
         createPortal(
           <div
+            ref={tileDrag.cloneRef}
             style={{
               position: "fixed",
               left: 0,
               top: 0,
-              width: tileDrag.drag.pos.w,
-              height: tileDrag.drag.pos.h,
-              transform: `translate3d(${tileDrag.drag.pos.x - tileDrag.drag.pos.w / 2}px, ${
-                tileDrag.drag.pos.y - tileDrag.drag.pos.h / 2
-              }px, 0)`,
-              transition: tileDrag.drag.pos.returning
-                ? `transform ${TILE_RETURN_MS}ms cubic-bezier(0.34, 1.56, 0.64, 1)`
-                : undefined,
+              width: tileDrag.drag.w,
+              height: tileDrag.drag.h,
               pointerEvents: "none",
               zIndex: 1000,
             }}
           >
-            <Tile face={tileFace(tileDrag.drag.tile)} w={tileDrag.drag.pos.w} h={tileDrag.drag.pos.h} highlight />
+            <Tile face={tileFace(tileDrag.drag.tile)} w={tileDrag.drag.w} h={tileDrag.drag.h} highlight />
           </div>,
           document.body,
         )}
