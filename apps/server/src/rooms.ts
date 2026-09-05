@@ -6,13 +6,17 @@ import { jsonReplacer, type MatchConfig } from "@mahjong/protocol";
 export interface RoomSeat {
   name: string;
   token: string;
+  /* A disconnected owner retains the seat token while a bot takes over. */
   ws: WebSocket | null;
 }
 
+/* Each armed timer exposes its expiry to the owning seat unless it is an automatic action. */
 export interface PendingDeadline {
   timer: NodeJS.Timeout;
   armedAt: number;
   firesAt: number;
+  /* Bank timers debit elapsed time and credit the increment. Override timers use a fixed claim
+   * window; automatic timers are hidden from clients. */
   kind: "bank" | "override" | "auto";
 }
 
@@ -20,14 +24,18 @@ export interface Room {
   code: string;
   seats: (RoomSeat | null)[];
   game: GameState | null;
+  /* Match settings persist across hands; the engine state describes the current hand. */
   config: MatchConfig | null;
+  /* Indexed by seat because multiple claim decisions can have deadlines at once. */
   pendingDeadlines: (PendingDeadline | null)[];
+  /* Remaining decision time in milliseconds, reset at the start of each hand. */
   timeBankMs: number[];
   hasDiscardedThisHand: boolean;
 }
 
 const rooms = new Map<string, Room>();
 
+// Numeric room codes are easy to read aloud and enter on phones.
 const CODE_ALPHABET = "0123456789";
 const CODE_LENGTH = 5;
 
@@ -67,6 +75,7 @@ export function getRoom(code: string): Room | undefined {
   return rooms.get(code.toUpperCase());
 }
 
+/* A mid-game join gets a full time bank rather than inheriting the previous occupant's balance. */
 export function joinRoom(room: Room, name: string, ws: WebSocket): { seat: Seat; token: string } | null {
   const seat = SEATS.find((s) => room.seats[s] === null);
   if (seat === undefined) return null;
@@ -94,6 +103,7 @@ export function startRoomGame(room: Room, config: MatchConfig): void {
   room.hasDiscardedThisHand = false;
 }
 
+/* Disconnected and unclaimed seats are bot-controlled. */
 export function isBotSeat(room: Room, seat: Seat): boolean {
   return room.seats[seat]?.ws == null;
 }

@@ -9,6 +9,8 @@ export interface Meld {
   tile: TileId;
 }
 
+/* Return every partition into chi/peng melds and one pair so scoring can choose the best. This
+ * accepts partial concealed hands; isStandardWinningHand enforces the full hand size. */
 export function decomposeStandardHand(counts: ArrayLike<number>): Meld[][] {
   const working = Uint8Array.from(counts);
   const results: Meld[][] = [];

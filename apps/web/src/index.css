@@ -20,6 +20,8 @@ body {
      scrollbar track showing on some mobile browsers regardless of whether
      body's own content ever actually overflowed. */
   overflow: hidden;
+  /* Suppress native touch highlights and callouts so they do not obscure the app's tile
+   * interactions. */
   -webkit-tap-highlight-color: transparent;
   -webkit-touch-callout: none;
 }

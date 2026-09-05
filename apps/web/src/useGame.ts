@@ -5,27 +5,22 @@ import {
   autoActingSeats,
   createGame,
   nextHandConfig,
-  SIMPLIFIED_WENZHOU_RULES,
   type Action,
   type GameState,
   type Seat,
 } from "@mahjong/rules-engine";
-import { jsonReplacer, reviveGameState, type MatchConfig } from "@mahjong/protocol";
+import {
+  BOT_DELAY_MS,
+  DEFAULT_MATCH_CONFIG,
+  DRAW_DELAY_MS,
+  OVERRIDE_DELAY_MS,
+  jsonReplacer,
+  matchIsOver,
+  reviveGameState,
+  type MatchConfig,
+} from "@mahjong/protocol";
 
 export const HUMAN_SEAT: Seat = 0;
-
-const DEFAULT_CONFIG: MatchConfig = {
-  ruleset: "hongkong",
-  minFan: 3,
-  useFlowers: true,
-  noFlowersBonus: false,
-  gameLengthRounds: 4,
-  consecutiveDealerBonus: false,
-  timersEnabled: true,
-  timeBankSeconds: 20,
-  timeBankIncrementSeconds: 3,
-  wenzhouRules: SIMPLIFIED_WENZHOU_RULES,
-};
 
 interface StoredSoloSession {
   config: MatchConfig;
@@ -35,6 +30,8 @@ interface StoredSoloSession {
 
 const SOLO_SESSION_KEY = "mahjong-solo-session";
 
+// Scope saved games to this tab while allowing reloads to resume them. App reads this before
+// selecting its initial screen.
 export function loadStoredSolo(): StoredSoloSession | null {
   try {
     const raw = sessionStorage.getItem(SOLO_SESSION_KEY);
@@ -46,18 +43,16 @@ export function loadStoredSolo(): StoredSoloSession | null {
   }
 }
 
-const AUTO_DELAY_MS = 600;
-const DRAW_DELAY_MS = 220;
-const OVERRIDE_DELAY_MS = 1400;
-
 const isBotSeat = (seat: Seat) => seat !== HUMAN_SEAT;
 
 export function useGame() {
+  // Hydrate game, config, and started from one parse so restored state stays consistent.
   const [stored] = useState(loadStoredSolo);
-  const [config, setConfig] = useState<MatchConfig>(() => stored?.config ?? DEFAULT_CONFIG);
+  const [config, setConfig] = useState<MatchConfig>(() => stored?.config ?? DEFAULT_MATCH_CONFIG);
   const [game, setGame] = useState<GameState>(() => stored?.game ?? createGame(config));
   const [started, setStarted] = useState(() => stored?.started ?? false);
 
+  // Persist only active games; leaving the game removes the resumable session.
   useEffect(() => {
     if (!started) {
       sessionStorage.removeItem(SOLO_SESSION_KEY);
@@ -66,13 +61,11 @@ export function useGame() {
     try {
       sessionStorage.setItem(SOLO_SESSION_KEY, JSON.stringify({ config, game, started }, jsonReplacer));
     } catch {
+      // Storage failures leave the current game playable without reload recovery.
     }
   }, [config, game, started]);
 
-  const gameOver =
-    config.gameLengthRounds > 0 &&
-    (game.phase === "won" || game.phase === "draw-game") &&
-    game.roundsCompleted >= config.gameLengthRounds;
+  const gameOver = matchIsOver(game, config.gameLengthRounds);
 
   const dispatch = useCallback((action: Action) => {
     setGame((g) => applyAction(g, HUMAN_SEAT, action));
@@ -82,11 +75,14 @@ export function useGame() {
     if (!started) return;
     const seats = autoActingSeats(game, isBotSeat);
     if (seats.length === 0) return;
+    // Use separate pacing for automatic draws, bot decisions, and provisional claims.
     const overrideWindow = game.phase === "claim" && game.provisionalClaim !== null;
-    const delay = game.phase === "draw" ? DRAW_DELAY_MS : overrideWindow ? OVERRIDE_DELAY_MS : AUTO_DELAY_MS;
+    const delay = game.phase === "draw" ? DRAW_DELAY_MS : overrideWindow ? OVERRIDE_DELAY_MS : BOT_DELAY_MS;
+    // Schedule each bot independently so claim decisions can proceed together.
     const timers = seats.map((seat) =>
       setTimeout(() => {
         setGame((g) => {
+          // Another bot's timer may already have resolved the claim or changed the phase.
           if (!autoActingSeats(g, isBotSeat).includes(seat)) return g;
           return applyAction(g, seat, autoAction(g, seat));
         });

@@ -1,29 +1,64 @@
 # Mahjong
 
-A mahjong web app: Hong Kong rules first, Wenzhou and MCR (Chinese Official) rules to follow, as a mobile-first PWA.
+Hong Kong and Wenzhou mahjong, playable solo against three bots or online
+with friends. The web app includes desktop and mobile layouts and offline
+solo play as an installable PWA. MCR is planned.
 
-Status: Hong Kong rules are live at [mahjong.fledor.com](https://mahjong.fledor.com),
-solo (vs. three shanten-minimizing bots) or online with friends over a room
-code. The rules engine (tile model, decomposition, full HK scoring, shanten,
-game state, settlement) is built and tested; the web app is a mobile-first
-PWA shell with a persistent multiplayer server. Ahead: Wenzhou/MCR rulesets
-and real mobile/tablet support.
+The deployed app is at [mahjong.fledor.com](https://mahjong.fledor.com).
 
 ## Layout
 
-```
-packages/rules-engine/   pure TypeScript game logic — no UI or network dependencies
-packages/protocol/       shared WebSocket wire types between web and server
-apps/web/                Vite + React + TypeScript client
-apps/server/             Node + ws multiplayer server
-```
+| Directory | Purpose |
+| --- | --- |
+| `packages/rules-engine` | Game state, legal actions, scoring, bots, and hidden-information redaction |
+| `packages/protocol` | Shared match settings, pacing, and WebSocket messages |
+| `apps/web` | Vite, React, and TypeScript client |
+| `apps/server` | Node and WebSocket multiplayer server |
 
-## Getting started
+## Development
 
-```
+Use Node 20 or newer and pnpm. From the repository root:
+
+```sh
 pnpm install
-pnpm --filter @mahjong/rules-engine build   # apps/web imports rules-engine's built dist/, not its source
-pnpm --filter @mahjong/rules-engine test
-pnpm --filter @mahjong/web dev              # :5173 — solo play works on its own
-pnpm --filter @mahjong/server dev           # :8080 — needed for online play too
+pnpm --filter @mahjong/rules-engine build
+pnpm --filter @mahjong/protocol build
+pnpm --filter @mahjong/web dev
 ```
+
+Vite defaults to port 5173. For online play, run the server in another terminal:
+
+```sh
+pnpm --filter @mahjong/server dev
+```
+
+The game server defaults to port 8080. The client uses the page's hostname,
+so `pnpm --filter @mahjong/web dev --host` also supports testing over a LAN.
+
+Both apps import the workspace packages from their built `dist/` directories.
+Rebuild engine and protocol after changing them. Restart an existing Vite
+server with `--force` to refresh its dependency cache.
+
+## Verification
+
+```sh
+pnpm --filter @mahjong/rules-engine test
+pnpm --filter @mahjong/rules-engine build
+pnpm --filter @mahjong/protocol build
+pnpm --filter @mahjong/web test
+pnpm --filter @mahjong/web build
+pnpm --filter @mahjong/web lint
+pnpm --filter @mahjong/server build
+```
+
+Web unit tests cover utility functions. Component, visual, and multiplayer
+integration tests are not part of the checked-in suite.
+
+## Documentation
+
+- [Architecture and UI constraints](docs/architecture.md)
+- [Confirmed Wenzhou rules](docs/wenzhou-rules.md)
+- [Contributor guidelines](AGENTS.md)
+
+Tile-art and font licenses are retained in the notices under
+[`apps/web/public`](apps/web/public).

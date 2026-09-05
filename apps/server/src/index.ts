@@ -55,6 +55,8 @@ function handleMessage(conn: Connection, message: ClientMessage): void {
     case "joinRoom": {
       const room = getRoom(message.code);
       if (!room) return send(conn.ws, { type: "error", message: "room not found" });
+      // Mid-game joins replace only unclaimed bot seats; disconnected owners retain their seats
+      // and tokens.
       const result = joinRoom(room, message.name, conn.ws);
       if (!result) return send(conn.ws, { type: "error", message: "room is full" });
       conn.room = room;

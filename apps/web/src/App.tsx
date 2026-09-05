@@ -1,13 +1,46 @@
+import { AboutOverlay, ConfirmLeaveOverlay, RotateFullscreenOverlay, InfoOverlay } from "./Overlays";
+import { AmbientTileLayer } from "./AmbientTileLayer";
+import { PatternTooltip, InlinePatternDetail, WaitsTooltip } from "./PatternTooltip";
+import {
+  FAN_VALUES_SORTED,
+  LIMIT_HANDS,
+  CAISHEN_TILE,
+  PATTERN_INFO,
+  SETTING_INFO,
+  WENZHOU_RULE_ROWS_LEFT,
+  WENZHOU_RULE_ROWS_RIGHT,
+  WENZHOU_RULE_ROWS,
+  WENZHOU_RULE_GROUPS,
+} from "./referenceData";
+import {
+  useCornerFit,
+  useFitScale,
+  useIsMobile,
+  usePortraitLayout,
+  useFullscreen,
+  useOrientationLock,
+} from "./useViewport";
+import {
+  SHELL_VERTICAL_PADDING,
+  SHELL_HORIZONTAL_PADDING,
+  MOBILE_SHELL_HORIZONTAL_PADDING,
+  CORNER_RESERVE_WIDTH,
+  MOBILE_CORNER_RESERVE_WIDTH,
+  MOBILE_LANDSCAPE_RIGHT_RESERVE_WIDTH,
+  MOBILE_LANDSCAPE_LEFT_GAP,
+  MOBILE_LANDSCAPE_HAND_RIGHT_RESERVE_WIDTH,
+  MOBILE_HAND_MIN_SCALE,
+  MOBILE_LANDSCAPE_HAND_MIN_SCALE,
+  MOBILE_HAND_ROW_TILES,
+  useBoardScale,
+} from "./useBoardScale";
 import {
   CANONICAL_WENZHOU_RULES,
   currentHandFan,
   currentlyOfferedClaims,
-  FAN_VALUES as ENGINE_FAN_VALUES,
   fullHandCounts,
   getLegalActions,
-  LIMIT_HAND_NAMES,
   nextHandConfig,
-  parseTile,
   scoreWinner,
   seatWindOf,
   settleScore,
@@ -27,7 +60,7 @@ import {
   type WenzhouRules,
   type WindName,
 } from "@mahjong/rules-engine";
-import type { LobbySeat, MatchConfig } from "@mahjong/protocol";
+import { DEFAULT_MATCH_CONFIG, type LobbySeat, type MatchConfig } from "@mahjong/protocol";
 import {
   Fragment,
   useCallback,
@@ -40,7 +73,6 @@ import {
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
-  type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 import { HUMAN_SEAT, loadStoredSolo, useGame } from "./useGame";
@@ -62,6 +94,7 @@ import { orderHand, tilesFromCounts } from "./handUtils";
 import { seatLabel } from "./seatLabel";
 import "./App.css";
 
+/* Seat positions are relative to the viewer, including in multiplayer. */
 const SIDE_BY_OFFSET: readonly Side[] = ["bottom", "right", "top", "left"];
 
 function seatForSide(side: Side, mySeat: Seat): Seat {
@@ -72,6 +105,7 @@ function sideForSeat(seat: Seat, mySeat: Seat): Side {
   return SIDE_BY_OFFSET[(seat - mySeat + 4) % 4]!;
 }
 
+/* Use the shortest signed rotation so the right-side flash turns -90 degrees instead of 270. */
 const FLASH_ROTATION: Record<Side, number> = { bottom: 0, top: 180, left: 90, right: -90 };
 
 const WIND_GLYPH: Record<WindName, string> = { dong: "東", nan: "南", xi: "西", bei: "北" };
@@ -87,501 +121,22 @@ function seatDisplayName(seat: Seat, mySeat: Seat, lobbySeats?: (LobbySeat | nul
   return `BOT ${(seat - mySeat + 4) % 4}`;
 }
 
-const SHELL_VERTICAL_PADDING = 10 + 16;
-const SHELL_HORIZONTAL_PADDING = 34 + 34;
-
-const MOBILE_SHELL_HORIZONTAL_PADDING = 10 + 10;
-
-const MAX_BOARD_SCALE = 1.7;
-
-const MIN_BOARD_SCALE = 0.3;
-
-const CORNER_RESERVE_WIDTH = 240 + 20 + 20;
-
-const MOBILE_CORNER_RESERVE_WIDTH = 130 + 36;
-const MOBILE_LANDSCAPE_RIGHT_RESERVE_WIDTH = 68;
-const MOBILE_LANDSCAPE_LEFT_GAP = 24;
-const MOBILE_LANDSCAPE_HAND_RIGHT_RESERVE_WIDTH = 24;
-const MOBILE_LANDSCAPE_OPP_MAX_RATIO = 1.6;
-const LANDSCAPE_HAND_GAP = 45;
-
-
-const MOBILE_HAND_MIN_SCALE = 0.8;
-
-const MOBILE_LANDSCAPE_HAND_MIN_SCALE = 1.3;
-
-const PORTRAIT_GAP_BOOST_MAX = 140;
-
-const MOBILE_LEGIBILITY_MIN_SCALE = 0.85;
-
-const MOBILE_LEGIBILITY_MAX_RATIO = 1.8;
-
-const MOBILE_HAND_ROW_TILES = 6;
-
-function useBoardScale(
-  scaleRef: RefObject<HTMLDivElement | null>,
-  mounted: boolean,
-  shellPadding: { width: number; height: number },
-  chromeReserve: { width: number; height: number },
-  handMinScale: number | null,
-  handRowRef: RefObject<HTMLDivElement | null> | null,
-  handFooterRef: RefObject<HTMLDivElement | null> | null,
-  topBarRef: RefObject<HTMLDivElement | null> | null,
-  enableLegibilityBoost: boolean,
-  boardWidthRef: RefObject<HTMLDivElement | null> | null,
-  landscapeRightReserve: number | null,
-  oppListRef: RefObject<HTMLDivElement | null> | null,
-): void {
-  useEffect(() => {
-    const update = () => {
-      const el = scaleRef.current;
-      if (!el) return;
-      const topBarHeight = topBarRef?.current?.getBoundingClientRect().height ?? 0;
-      const availableHeight = Math.max(
-        1,
-        (window.visualViewport?.height ?? window.innerHeight) - shellPadding.height - chromeReserve.height - topBarHeight,
-      );
-      const availableWidth = Math.max(
-        1,
-        (window.visualViewport?.width ?? window.innerWidth) - shellPadding.width - chromeReserve.width,
-      );
-      const widthEl = boardWidthRef?.current ?? el;
-      const handFooterNaturalHeight = handFooterRef?.current?.offsetHeight ?? 0;
-      const landscapeFullStackHeightTerm = boardWidthRef
-        ? availableHeight / (widthEl.offsetTop + widthEl.offsetHeight + LANDSCAPE_HAND_GAP + handFooterNaturalHeight)
-        : Infinity;
-      let scale = Math.min(
-        availableHeight / el.offsetHeight,
-        availableWidth / widthEl.offsetWidth,
-        landscapeFullStackHeightTerm,
-      );
-      scale = Math.max(scale, MIN_BOARD_SCALE);
-      scale = Math.min(scale, MAX_BOARD_SCALE);
-      document.documentElement.style.setProperty("--board-scale", String(scale));
-      const landscapeHandTop = boardWidthRef ? widthEl.offsetTop + widthEl.offsetHeight + LANDSCAPE_HAND_GAP : null;
-      if (landscapeHandTop !== null) {
-        document.documentElement.style.setProperty("--landscape-hand-top", `${landscapeHandTop}px`);
-      }
-      let effectiveHandScale = handMinScale === null ? scale : Math.max(handMinScale, scale);
-      const handEl = handRowRef?.current;
-      const handFooterElForWidth = handFooterRef?.current;
-      if (handEl && handEl.offsetWidth > 0) {
-        if (landscapeRightReserve !== null && handFooterElForWidth) {
-          const handStartLeft = handFooterElForWidth.getBoundingClientRect().left;
-          const viewportWidthPx = window.visualViewport?.width ?? window.innerWidth;
-          const maxHandRowWidth = Math.max(1, viewportWidthPx - landscapeRightReserve - handStartLeft);
-          effectiveHandScale = Math.min(effectiveHandScale, maxHandRowWidth / handEl.offsetWidth);
-        } else {
-          effectiveHandScale = Math.min(effectiveHandScale, availableWidth / handEl.offsetWidth);
-        }
-      }
-      const spareHeight =
-        landscapeHandTop !== null
-          ? Math.max(0, availableHeight - (landscapeHandTop + handFooterNaturalHeight) * scale)
-          : Math.max(0, availableHeight - el.offsetHeight * scale);
-      const handFooterEl = handFooterRef?.current;
-      if (handFooterEl && handFooterEl.offsetHeight > 0) {
-        effectiveHandScale = Math.min(effectiveHandScale, scale + spareHeight / handFooterEl.offsetHeight);
-      }
-      const handRatio = effectiveHandScale / scale;
-      document.documentElement.style.setProperty("--hand-scale-ratio", String(handRatio));
-      const handBoostHeight = handFooterEl ? handFooterEl.offsetHeight * Math.max(0, effectiveHandScale - scale) : 0;
-      const remainingSpare = Math.max(0, spareHeight - handBoostHeight);
-      const gapBoost = topBarRef ? Math.min(remainingSpare, PORTRAIT_GAP_BOOST_MAX) : 0;
-      document.documentElement.style.setProperty("--portrait-gap-boost-top", `${gapBoost * 0.4}px`);
-      document.documentElement.style.setProperty("--portrait-gap-boost-bottom", `${gapBoost * 0.6}px`);
-      const legibilityRatio = enableLegibilityBoost
-        ? Math.min(Math.max(MOBILE_LEGIBILITY_MIN_SCALE, scale) / scale, MOBILE_LEGIBILITY_MAX_RATIO)
-        : 1;
-      document.documentElement.style.setProperty("--mobile-legibility-boost", String(legibilityRatio));
-      let oppScaleRatio = 1;
-      const oppListEl = oppListRef?.current;
-      const handFooterElForOpp = handFooterRef?.current;
-      if (oppListEl && oppListEl.offsetWidth > 0 && oppListEl.offsetHeight > 0 && boardWidthRef) {
-        const oppListRect = oppListEl.getBoundingClientRect();
-        const viewportWidthPx = window.visualViewport?.width ?? window.innerWidth;
-        const maxOppListWidth = Math.max(1, viewportWidthPx - MOBILE_LANDSCAPE_RIGHT_RESERVE_WIDTH - oppListRect.left);
-        const widthAbsScale = maxOppListWidth / oppListEl.offsetWidth;
-        const maxOppListHeight = handFooterElForOpp
-          ? Math.max(1, handFooterElForOpp.getBoundingClientRect().top - oppListRect.top - 10)
-          : Infinity;
-        const heightAbsScale = maxOppListHeight / oppListEl.offsetHeight;
-        const effectiveOppScale = Math.max(
-          scale,
-          Math.min(widthAbsScale, heightAbsScale, scale * MOBILE_LANDSCAPE_OPP_MAX_RATIO),
-        );
-        oppScaleRatio = effectiveOppScale / scale;
-      }
-      document.documentElement.style.setProperty("--opp-scale-ratio", String(oppScaleRatio));
-    };
-    update();
-    const resizeObserver = new ResizeObserver(update);
-    resizeObserver.observe(document.documentElement);
-    if (scaleRef.current) resizeObserver.observe(scaleRef.current);
-    if (boardWidthRef?.current) resizeObserver.observe(boardWidthRef.current);
-    if (topBarRef?.current) resizeObserver.observe(topBarRef.current);
-    window.visualViewport?.addEventListener("resize", update);
-    window.addEventListener("orientationchange", update);
-    return () => {
-      resizeObserver.disconnect();
-      window.visualViewport?.removeEventListener("resize", update);
-      window.removeEventListener("orientationchange", update);
-    };
-  }, [
-    scaleRef,
-    mounted,
-    shellPadding.width,
-    shellPadding.height,
-    chromeReserve.width,
-    chromeReserve.height,
-    handMinScale,
-    handRowRef,
-    handFooterRef,
-    topBarRef,
-    enableLegibilityBoost,
-    boardWidthRef,
-    landscapeRightReserve,
-    oppListRef,
-  ]);
-}
-
-function useCornerFit(
-  ref: RefObject<HTMLDivElement | null>,
-  mounted: boolean,
-  topOffset: number,
-  bottomMargin: number,
-): void {
-  useEffect(() => {
-    if (!mounted) return;
-    const update = () => {
-      const el = ref.current;
-      if (!el) return;
-      const available = Math.max(1, window.innerHeight - topOffset - bottomMargin);
-      const natural = el.offsetHeight;
-      const scale = natural > 0 ? Math.min(1, available / natural) : 1;
-      el.style.setProperty("--corner-fit-scale", String(scale));
-    };
-    update();
-    const resizeObserver = new ResizeObserver(update);
-    resizeObserver.observe(document.documentElement);
-    if (ref.current) resizeObserver.observe(ref.current);
-    window.visualViewport?.addEventListener("resize", update);
-    window.addEventListener("orientationchange", update);
-    return () => {
-      resizeObserver.disconnect();
-      window.visualViewport?.removeEventListener("resize", update);
-      window.removeEventListener("orientationchange", update);
-    };
-  }, [ref, mounted, topOffset, bottomMargin]);
-}
-
-function useFitScale(ref: RefObject<HTMLDivElement | null>, mounted: boolean, margin: number): void {
-  useEffect(() => {
-    if (!mounted) return;
-    const update = () => {
-      const el = ref.current;
-      if (!el) return;
-      const availableWidth = Math.max(1, window.innerWidth - margin * 2);
-      const availableHeight = Math.max(1, window.innerHeight - margin * 2);
-      const scale = Math.min(1, availableWidth / el.offsetWidth, availableHeight / el.offsetHeight);
-      el.style.setProperty("--fit-scale", String(scale));
-    };
-    update();
-    const resizeObserver = new ResizeObserver(update);
-    resizeObserver.observe(document.documentElement);
-    if (ref.current) resizeObserver.observe(ref.current);
-    window.visualViewport?.addEventListener("resize", update);
-    window.addEventListener("orientationchange", update);
-    return () => {
-      resizeObserver.disconnect();
-      window.visualViewport?.removeEventListener("resize", update);
-      window.removeEventListener("orientationchange", update);
-    };
-  }, [ref, mounted, margin]);
-}
-
-const MOBILE_BREAKPOINT_QUERY = "(max-width: 840px), (max-device-height: 500px) and (pointer: coarse)";
-
-function useIsMobile(): boolean {
-  const [isMobile, setIsMobile] = useState(
-    () => typeof window !== "undefined" && window.matchMedia(MOBILE_BREAKPOINT_QUERY).matches,
-  );
-  useEffect(() => {
-    const mql = window.matchMedia(MOBILE_BREAKPOINT_QUERY);
-    const update = () => setIsMobile(mql.matches);
-    update();
-    mql.addEventListener("change", update);
-    return () => mql.removeEventListener("change", update);
-  }, []);
-  return isMobile;
-}
-
-function usePortraitLayout(): boolean {
-  const [isPortrait, setIsPortrait] = useState(
-    () => typeof window !== "undefined" && window.matchMedia("(orientation: portrait)").matches,
-  );
-  useEffect(() => {
-    const mql = window.matchMedia("(orientation: portrait)");
-    const update = () => setIsPortrait(mql.matches);
-    update();
-    mql.addEventListener("change", update);
-    return () => mql.removeEventListener("change", update);
-  }, []);
-  return isPortrait;
-}
-
-function useFullscreen(): { isFullscreen: boolean; isSupported: boolean; toggleFullscreen: () => void } {
-  const isSupported =
-    typeof document !== "undefined" &&
-    typeof document.documentElement.requestFullscreen === "function" &&
-    document.fullscreenEnabled !== false;
-  const [isFullscreen, setIsFullscreen] = useState(() => isSupported && document.fullscreenElement !== null);
-  useEffect(() => {
-    if (!isSupported) return;
-    const resync = () => setIsFullscreen(document.fullscreenElement !== null);
-    document.addEventListener("fullscreenchange", resync);
-    document.addEventListener("visibilitychange", resync);
-    return () => {
-      document.removeEventListener("fullscreenchange", resync);
-      document.removeEventListener("visibilitychange", resync);
-    };
-  }, [isSupported]);
-  const togglePending = useRef(false);
-  const toggleFullscreen = () => {
-    if (!isSupported || togglePending.current) return;
-    togglePending.current = true;
-    const settle = () => {
-      togglePending.current = false;
-      setIsFullscreen(document.fullscreenElement !== null);
-    };
-    try {
-      const action = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
-      action.then(settle, settle);
-    } catch {
-      settle();
-    }
-  };
-  useEffect(() => {
-    const probe = document.createElement("div");
-    probe.style.cssText =
-      "position:fixed;top:0;left:0;width:0;height:0;visibility:hidden;" +
-      "padding-top:env(safe-area-inset-top);padding-right:env(safe-area-inset-right);" +
-      "padding-left:env(safe-area-inset-left);padding-bottom:env(safe-area-inset-bottom);";
-    document.body.appendChild(probe);
-    const cs = getComputedStyle(probe);
-    const root = document.documentElement.style;
-    root.setProperty("--safe-top", cs.paddingTop || "0px");
-    root.setProperty("--safe-right", cs.paddingRight || "0px");
-    root.setProperty("--safe-left", cs.paddingLeft || "0px");
-    root.setProperty("--safe-bottom", cs.paddingBottom || "0px");
-    document.body.removeChild(probe);
-  }, []);
-  return { isFullscreen, isSupported, toggleFullscreen };
-}
-
-function useOrientationLock(): { isSupported: boolean; toggleOrientation: () => void } {
-  const isSupported =
-    typeof screen !== "undefined" &&
-    typeof screen.orientation !== "undefined" &&
-    typeof screen.orientation.lock === "function";
-  const toggleOrientation = () => {
-    if (!isSupported) return;
-    const isLandscape = screen.orientation.type.startsWith("landscape");
-    screen.orientation.lock(isLandscape ? "portrait" : "landscape").catch(() => {});
-  };
-  return { isSupported, toggleOrientation };
-}
-
-const FAN_VALUES: { name: string; fan: number }[] = [
-  ...ENGINE_FAN_VALUES,
-  { name: "Flower Hand", fan: 3 },
-  { name: "Dragon Peng", fan: 1 },
-];
-
-const FAN_VALUES_SORTED = [...FAN_VALUES].sort((a, b) => a.fan - b.fan);
-
-const LIMIT_HANDS = [...LIMIT_HAND_NAMES, "Eight Immortals"];
-
-const SEASON_TILE_IDS: TileId[] = [34, 35, 36, 37];
-const FLOWER_TILE_IDS: TileId[] = [38, 39, 40, 41];
-
-const CAISHEN_TILE: TileId = parseTile("bai");
-
-function t(...tokens: string[]): TileId[] {
-  return tokens.map(parseTile);
-}
-
-const GENERIC_REST_OF_HAND = t("1w", "2w", "3w", "4t", "5t", "6t", "7o", "8o", "9o", "5w", "5w");
-
-interface PatternInfo {
-  tiles: TileId[];
-  fillerTiles?: TileId[];
-  description: string;
-}
-
-const PATTERN_INFO: Record<string, PatternInfo> = {
-  "All One Suit": {
-    tiles: t("1w", "2w", "3w", "4w", "5w", "6w", "7w", "8w", "9w", "2w", "2w", "2w", "8w", "8w"),
-    description: "Every tile is the same suit — no honors at all.",
-  },
-  "Small Three Dragons": {
-    tiles: t("zhong", "zhong", "zhong", "fa", "fa", "fa", "bai", "bai"),
-    fillerTiles: t("1w", "2w", "3w", "4t", "5t", "6t"),
-    description: "Two dragon pengs plus a pair of the third dragon.",
-  },
-  "All Pungs": {
-    tiles: t("2w", "2w", "2w", "7o", "7o", "7o", "4w", "4w", "4w", "dong", "dong", "dong"),
-    fillerTiles: t("9t", "9t"),
-    description: "Every set is a peng or gang — no chows.",
-  },
-  "Mixed One Suit": {
-    // Every tile is constrained (wan or honor, no other suit) — no filler.
-    tiles: t("1w", "2w", "3w", "4w", "5w", "6w", "dong", "dong", "dong", "zhong", "zhong", "zhong", "7w", "7w"),
-    description: "One suit plus honor tiles (winds and/or dragons).",
-  },
-  "Flower Hand": {
-    tiles: [...SEASON_TILE_IDS, ...FLOWER_TILE_IDS.slice(0, 3)],
-    description: "Holding 7 of the 8 flower/season tiles — an instant win.",
-  },
-  "Complete Seasons": {
-    tiles: SEASON_TILE_IDS,
-    description: "Collecting all four season tiles (春夏秋冬).",
-  },
-  "Complete Flowers": {
-    tiles: FLOWER_TILE_IDS,
-    description: "Collecting all four flower tiles (梅蘭菊竹).",
-  },
-  "Win by Kong": {
-    tiles: t("6w", "6w", "6w", "6w"),
-    fillerTiles: GENERIC_REST_OF_HAND,
-    description: "Self-drawing your winning tile as the replacement after declaring a gang.",
-  },
-  "Self-Pick": {
-    tiles: [],
-    description: "Winning by drawing your own winning tile, not by claiming a discard.",
-  },
-  "Robbing the Kong": {
-    tiles: t("9t", "9t", "9t"),
-    fillerTiles: GENERIC_REST_OF_HAND,
-    description: "Winning on the tile another player just used to upgrade a peng into a gang.",
-  },
-  "Win by Last Catch": {
-    tiles: [],
-    description: "Winning on the very last tile drawn or discarded from the wall.",
-  },
-  "Fully Concealed Hand": {
-    tiles: [],
-    description: "No melds were ever exposed — the whole hand stayed concealed until the win.",
-  },
-  "No Flowers": {
-    tiles: [],
-    description: "You drew zero flower/season tiles this hand (a house-rule bonus).",
-  },
-  Flower: {
-    tiles: [SEASON_TILE_IDS[0]!],
-    description:
-      "Each season/flower tile is printed with a fixed number 1-4 (春/梅=1, 夏/蘭=2, 秋/菊=3, 冬/竹=4), matching seat order (East/South/West/North). Holding the one numbered for your own seat: 1 fan each. Any other number scores nothing on its own. All 4 seasons or all 4 flowers is a separate +2 fan bonus.",
-  },
-  "All Chow": {
-    tiles: t("1w", "2w", "3w", "4t", "5t", "6t", "1o", "2o", "3o", "7o", "8o", "9o"),
-    fillerTiles: t("5w", "5w"),
-    description: "Every set is a chow (run) — no pengs or gangs.",
-  },
-  "Mixed Orphans": {
-    tiles: t("1w", "1w", "1w", "9w", "9w", "9w", "zhong", "zhong", "zhong", "bei", "bei", "bei", "dong", "dong"),
-    description: "Every set is a terminal (1/9) or honor tile — mixed suits allowed.",
-  },
-  "Dragon Peng": {
-    tiles: t("zhong", "zhong", "zhong"),
-    fillerTiles: GENERIC_REST_OF_HAND,
-    description: "A peng of any one dragon tile.",
-  },
-  "Seat Wind": {
-    tiles: t("nan", "nan", "nan"),
-    fillerTiles: GENERIC_REST_OF_HAND,
-    description: "A peng of the wind matching your own seat. Stacks with Prevalent Wind if it's also the round's wind.",
-  },
-  "Prevalent Wind": {
-    tiles: t("dong", "dong", "dong"),
-    fillerTiles: GENERIC_REST_OF_HAND,
-    description: "A peng of the round's current prevailing wind. Stacks with Seat Wind if it's also your own.",
-  },
-  "Heavenly Hand": {
-    tiles: [],
-    description: "The dealer's hand is already complete after drawing their very first tile, before anyone has discarded.",
-  },
-  "Earthly Hand": {
-    tiles: [],
-    description: "A non-dealer wins by claiming the dealer's very first discard.",
-  },
-  "All Kongs": {
-    tiles: t("3w", "3w", "3w", "3w", "7t", "7t", "7t", "7t", "2o", "2o", "2o", "2o", "dong", "dong", "dong", "dong"),
-    fillerTiles: t("5o", "5o"),
-    description: "Four gangs (kongs) in one hand.",
-  },
-  "All Terminals": {
-    // Every tile is constrained (1 or 9 of any suit) — no filler.
-    tiles: t("1w", "1w", "1w", "9w", "9w", "9w", "1t", "1t", "1t", "9t", "9t", "9t", "1o", "1o"),
-    description: "Every tile is a terminal (1 or 9) — no honors, no middle ranks.",
-  },
-  "All Honors": {
-    // Every tile is constrained (a wind or dragon) — no filler.
-    tiles: t("dong", "dong", "dong", "zhong", "zhong", "zhong", "fa", "fa", "fa", "bai", "bai", "bai", "nan", "nan"),
-    description: "Every tile is a wind or dragon — no suited tiles at all.",
-  },
-  "Nine Gates": {
-    tiles: t("1w", "1w", "1w", "2w", "3w", "4w", "5w", "6w", "7w", "8w", "9w", "9w", "9w"),
-    fillerTiles: t("5w"),
-    description: "A concealed 1112345678999 in one suit, waiting on any tile 1-9 of it.",
-  },
-  "Kaan Kaan Hand": {
-    tiles: t("4w", "4w", "4w", "7t", "7t", "7t", "2o", "2o", "2o", "dong", "dong", "dong"),
-    fillerTiles: t("9w", "9w"),
-    description: "Self-drawn, fully concealed, and every set is a peng — no gangs.",
-  },
-  "Great Three Dragons": {
-    tiles: t("zhong", "zhong", "zhong", "fa", "fa", "fa", "bai", "bai", "bai"),
-    fillerTiles: t("1w", "2w", "3w", "5t", "5t"),
-    description: "Pengs of all three dragons.",
-  },
-  "Great Four Winds": {
-    tiles: t("dong", "dong", "dong", "nan", "nan", "nan", "xi", "xi", "xi", "bei", "bei", "bei"),
-    fillerTiles: t("5o", "5o"),
-    description: "Pengs of all four winds.",
-  },
-  "Small Four Winds": {
-    tiles: t("dong", "dong", "dong", "nan", "nan", "nan", "xi", "xi", "xi", "bei", "bei"),
-    fillerTiles: t("1w", "2w", "3w"),
-    description: "Pengs of three winds plus a pair of the fourth.",
-  },
-  "Thirteen Orphans": {
-    tiles: t("1w", "9w", "1t", "9t", "1o", "9o", "dong", "nan", "xi", "bei", "zhong", "fa", "bai"),
-    fillerTiles: t("1w"),
-    description: "One of every terminal and honor tile, plus a second copy of any one.",
-  },
-  "Win by Double Kong": {
-    tiles: t("8t", "8t", "8t", "8t", "3o", "3o", "3o", "3o"),
-    fillerTiles: t("1w", "2w", "3w", "dong", "dong", "dong", "9w", "9w"),
-    description: "Self-drawing your winning tile as the replacement after a second consecutive gang.",
-  },
-  "Eight Immortals": {
-    tiles: [...SEASON_TILE_IDS, ...FLOWER_TILE_IDS],
-    description: "Holding all 8 flower/season tiles — an automatic win.",
-  },
-};
-
+/* Reserve the maximum hand size, including a draw, so live tile counts cannot resize the board. */
 function maxHandTiles(ruleset: Ruleset): number {
   return ruleset === "wenzhou" ? 17 : 14;
 }
 const HAND_TILE_W = 56;
 const HAND_TILE_H = 78;
+/* Larger natural tiles preserve legibility after mobile scaling. */
 const MOBILE_HAND_TILE_W = 65;
 const MOBILE_HAND_TILE_H = 90;
 const MOBILE_LANDSCAPE_HAND_TILE_W = 90;
 const MOBILE_LANDSCAPE_HAND_TILE_H = 125;
+
 const HAND_GAP = 5;
 const HAND_PAD_X = 18;
 const HAND_PAD_Y = 14;
+/* Reserve the drawn-tile gap even before a tile is drawn to keep the row width stable. */
 const DRAWN_GAP = 10;
 
 const PLAYER_MELD_TILE_W = 36;
@@ -589,13 +144,16 @@ const PLAYER_MELD_TILE_H = 49;
 
 const FLASH_TILE_W = 72;
 const FLASH_TILE_H = 98;
+/* Compensate for the smaller board scale on mobile. */
 const MOBILE_FLASH_TILE_W = 100;
 const MOBILE_FLASH_TILE_H = 136;
 const MOBILE_LANDSCAPE_FLASH_TILE_W = 108;
 const MOBILE_LANDSCAPE_FLASH_TILE_H = 147;
 const FLASH_DURATION_MS = 700;
 
+// Reserve full hands and meld capacity so exposing a meld cannot move the surrounding board.
 
+/* The Latin label icon uses a pixel grid so its shape is independent of font rendering. */
 function TileLabelToggleButton({
   className,
   showTileLabels,
@@ -628,6 +186,7 @@ function WindBadge({ seat, dealer }: { seat: Seat; dealer: Seat }) {
   );
 }
 
+/* Show a deadline only to the player making the decision. */
 function TurnTimer({ deadlineAt }: { deadlineAt: number }) {
   const [remainingMs, setRemainingMs] = useState(() => Math.max(0, deadlineAt - Date.now()));
   useEffect(() => {
@@ -650,6 +209,8 @@ function concealedCount(player: PlayerState): number {
   return n;
 }
 
+/* Swap the outer dimensions for quarter turns so rotated content occupies the correct layout
+ * space. */
 function Rotated({
   width,
   height,
@@ -688,6 +249,7 @@ function Rotated({
   );
 }
 
+/* Concealed racks use shadows directed away from the felt. */
 function BackTile({ side, size }: { side: Side; size?: { w: number; h: number } }) {
   const vertical = side === "left" || side === "right";
   const w = size ? size.w : vertical ? DISCARD_TILE_H : DISCARD_TILE_W;
@@ -717,6 +279,7 @@ function BackTile({ side, size }: { side: Side; size?: { w: number; h: number } 
   );
 }
 
+/* Flowers follow melds as exposed tiles but remain separate groups. */
 function MeldGroup({
   melds,
   flowers = [],
@@ -797,6 +360,7 @@ function OpponentPanel({
     </div>
   );
 
+  // Anchor labels to the reserved rack so a changing tile count cannot move them.
   const backs = (
     <div
       className={`opp-backs${isTurn ? " opp-backs--active" : ""}${vertical ? " opp-backs--vertical" : ""}${side === "right" ? " opp-backs--end" : ""}`}
@@ -809,9 +373,11 @@ function OpponentPanel({
   );
 
   if (side === "top") {
+    // Stretch the top panel across the felt's column to center its rack over the felt.
     return (
       <div className="opp opp--top">
         {backs}
+        {/* Reserve meld height even when empty so the first meld cannot move the felt. */}
         <div className="opp-meld-reserve">
           <MeldGroup
             melds={player.melds}
@@ -825,6 +391,7 @@ function OpponentPanel({
     );
   }
 
+  // Reserve side meld boxes before any meld is exposed; each side faces inward.
   return (
     <div className={`opp opp--${side}`}>
       <div className={`opp-row${side === "right" ? " opp-row--end" : ""}`}>
@@ -860,6 +427,7 @@ function OpponentPanel({
   );
 }
 
+/* Landscape presents opponents in turn order as upright rows beside the felt. */
 function OpponentListItem({
   seat,
   game,
@@ -920,10 +488,12 @@ function DiscardZone({
   zone: Side;
   tiles: TileId[];
   lastInPlay: boolean;
+  /* Hide the destination tile while its discard flash is playing. */
   hideLastTile: TileId | null;
   hoveredTile: TileId | null;
   setHoveredTile: (t: TileId | null) => void;
 }) {
+  // Keep local discard coordinates unchanged; Rotated handles the outer dimensions.
   return (
     <div className={`discard-cell discard-cell--${zone}`}>
       <Rotated width={DISCARD_LOCAL_W} height={DISCARD_LOCAL_H} rotation={ROTATION[zone]}>
@@ -931,6 +501,7 @@ function DiscardZone({
           {tiles.map((tile, i) => {
             if (i === tiles.length - 1 && tile === hideLastTile) return null;
             const { x, y } = discardTilePosition(i);
+            // Hover highlighting takes precedence over the last-discard highlight.
             const isLastDiscard = lastInPlay && i === tiles.length - 1;
             const highlight = hoveredTile === null ? isLastDiscard : hoveredTile === tile;
             return (
@@ -972,6 +543,7 @@ function gangActionTiles(
   return spent ?? [action.tile, action.tile, action.tile, action.tile];
 }
 
+/* Place action choices over the player's discard zone to leave room for multiple legal melds. */
 function ActionOverlay({
   canZimo,
   zimoFan,
@@ -1063,6 +635,7 @@ function ActionOverlay({
         )}
         {myClaim &&
           claimType !== "hu" &&
+          // Render every candidate because wildcard claims can have multiple legal physical melds.
           claimActions.map((action, i) =>
             action.type === "claim" ? (
               <button type="button" className="btn-pixel claim-option" key={i} onClick={() => dispatch(action)}>
@@ -1117,126 +690,7 @@ function DiscardFlash({
   );
 }
 
-const PATTERN_FILLER_STYLE: CSSProperties = { filter: "grayscale(1) brightness(0.6)", opacity: 0.7 };
-
-function useTooltipFit(
-  ref: RefObject<HTMLDivElement | null>,
-  flippable: boolean,
-): { flipped: boolean; shiftX: number } {
-  const [flipped, setFlipped] = useState(false);
-  const [shiftX, setShiftX] = useState(0);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const margin = 8;
-    if (flippable) {
-      let boundaryBottom = window.innerHeight;
-      let node = el.parentElement;
-      while (node) {
-        const style = getComputedStyle(node);
-        if (style.overflowY === "auto" || style.overflowY === "scroll") {
-          boundaryBottom = Math.min(boundaryBottom, node.getBoundingClientRect().bottom);
-          break;
-        }
-        node = node.parentElement;
-      }
-      if (rect.bottom > boundaryBottom - margin) setFlipped(true);
-    }
-    if (rect.left < margin) setShiftX(margin - rect.left);
-    else if (rect.right > window.innerWidth - margin) setShiftX(window.innerWidth - margin - rect.right);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  return { flipped, shiftX };
-}
-
-function PatternTooltip({
-  tiles,
-  fillerTiles = [],
-  description,
-  placement = "left",
-}: PatternInfo & { placement?: "left" | "below" | "below-center" }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const { flipped, shiftX } = useTooltipFit(ref, placement === "below" || placement === "below-center");
-  const effectivePlacement = flipped
-    ? placement === "below"
-      ? "above"
-      : "above-center"
-    : placement;
-  const placementClass =
-    effectivePlacement === "below"
-      ? " pattern-tooltip--below"
-      : effectivePlacement === "below-center"
-        ? " pattern-tooltip--below-center"
-        : effectivePlacement === "above"
-          ? " pattern-tooltip--above"
-          : effectivePlacement === "above-center"
-            ? " pattern-tooltip--above-center"
-            : "";
-  return (
-    <div
-      ref={ref}
-      className={`pattern-tooltip${placementClass}`}
-      style={shiftX ? { marginLeft: shiftX } : undefined}
-    >
-      {tiles.length > 0 && (
-        <div className="pattern-tooltip-tiles">
-          {tiles.map((tile, i) => (
-            <Tile face={tileFace(tile)} w={22} h={30} key={`t${i}`} />
-          ))}
-          {fillerTiles.map((tile, i) => (
-            <Tile face={tileFace(tile)} w={22} h={30} key={`f${i}`} style={PATTERN_FILLER_STYLE} />
-          ))}
-        </div>
-      )}
-      <p className="pattern-tooltip-desc">{description}</p>
-    </div>
-  );
-}
-
-function InlinePatternDetail({
-  tiles,
-  fillerTiles = [],
-  description,
-  onToggle,
-}: PatternInfo & { onToggle: () => void }) {
-  return (
-    <li className="rules-row-detail" onClick={onToggle}>
-      {tiles.length > 0 && (
-        <div className="pattern-tooltip-tiles">
-          {tiles.map((tile, i) => (
-            <Tile face={tileFace(tile)} w={22} h={30} key={`t${i}`} />
-          ))}
-          {fillerTiles.map((tile, i) => (
-            <Tile face={tileFace(tile)} w={22} h={30} key={`f${i}`} style={PATTERN_FILLER_STYLE} />
-          ))}
-        </div>
-      )}
-      <p className="pattern-tooltip-desc">{description}</p>
-    </li>
-  );
-}
-
-function WaitsTooltip({ waits }: { waits: WaitInfo[] }) {
-  const sorted = [...waits].sort((a, b) => a.tile - b.tile);
-  return (
-    <div className="pattern-tooltip pattern-tooltip--above-center">
-      <p className="pattern-tooltip-desc waits-tooltip-title">Waiting on</p>
-      <div className="waits-tooltip-rows">
-        {sorted.map((wait) => (
-          <div className="waits-tooltip-row" key={wait.tile}>
-            <Tile face={tileFace(wait.tile)} w={22} h={30} />
-            <span className="waits-tooltip-remaining">×{wait.remaining} left</span>
-            <span className="waits-tooltip-fan">
-              {wait.fan === null ? "—" : wait.fan === "limit" ? "LIMIT" : `${wait.fan} fan`}
-            </span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
+/* LAN development may lack navigator.clipboard; retain the synchronous copy fallback. */
 function copyText(text: string): boolean {
   if (navigator.clipboard?.writeText) {
     navigator.clipboard.writeText(text).catch(() => {});
@@ -1287,221 +741,7 @@ function RoomCodeDisplay({ roomCode, autoCopy }: { roomCode: string; autoCopy: b
   );
 }
 
-const AMBIENT_TILE_W = 30;
-const AMBIENT_TILE_H = 42;
-const AMBIENT_COVER_MARGIN = 3;
-const AMBIENT_COVER_MARGIN_BOTTOM = 16;
-const AMBIENT_COVER_W = AMBIENT_TILE_W + AMBIENT_COVER_MARGIN * 2;
-const AMBIENT_COVER_H = AMBIENT_TILE_H + AMBIENT_COVER_MARGIN + AMBIENT_COVER_MARGIN_BOTTOM;
-const AMBIENT_GRID_COLS = Math.round(AMBIENT_COVER_W / 3);
-const AMBIENT_GRID_ROWS = Math.round(AMBIENT_COVER_H / 3);
-const AMBIENT_CELL_W = AMBIENT_COVER_W / AMBIENT_GRID_COLS;
-const AMBIENT_CELL_H = AMBIENT_COVER_H / AMBIENT_GRID_ROWS;
-const AMBIENT_CELLS = Array.from({ length: AMBIENT_GRID_COLS * AMBIENT_GRID_ROWS }, (_, i) => ({
-  x: (i % AMBIENT_GRID_COLS) * AMBIENT_CELL_W,
-  y: Math.floor(i / AMBIENT_GRID_COLS) * AMBIENT_CELL_H,
-}));
-const AMBIENT_CELL_TRANSITION_MS = 500;
-const AMBIENT_ASSEMBLE_RANGE: [number, number] = [1200, 2600];
-const AMBIENT_HOLD_RANGE: [number, number] = [3500, 9000];
-const AMBIENT_DISASSEMBLE_RANGE: [number, number] = [1200, 2600];
-const AMBIENT_GAP_RANGE: [number, number] = [800, 6000];
-
-function randomAmbientTile(): TileId {
-  return Math.floor(Math.random() * 42);
-}
-
-function randomCellDelays(maxMs: number): number[] {
-  return AMBIENT_CELLS.map(() => Math.random() * maxMs);
-}
-
-function randomPhaseMs([min, max]: [number, number]): number {
-  return min + Math.random() * (max - min);
-}
-
-interface AmbientSlot {
-  leftMin: number;
-  leftMax: number;
-  topMin: number;
-  topMax: number;
-}
-
-const AMBIENT_SLOT_COLS = 3;
-const AMBIENT_SLOT_ROWS = 3;
-const AMBIENT_SLOT_MARGIN = 3;
-const AMBIENT_SLOTS: AmbientSlot[] = Array.from({ length: AMBIENT_SLOT_COLS * AMBIENT_SLOT_ROWS }, (_, i) => {
-  const col = i % AMBIENT_SLOT_COLS;
-  const row = Math.floor(i / AMBIENT_SLOT_COLS);
-  const colW = 100 / AMBIENT_SLOT_COLS;
-  const rowH = 100 / AMBIENT_SLOT_ROWS;
-  return {
-    leftMin: col * colW + AMBIENT_SLOT_MARGIN,
-    leftMax: (col + 1) * colW - AMBIENT_SLOT_MARGIN,
-    topMin: row * rowH + AMBIENT_SLOT_MARGIN,
-    topMax: (row + 1) * rowH - AMBIENT_SLOT_MARGIN,
-  };
-});
-
-function randomPosInSlot(slot: AmbientSlot): { left: number; top: number } {
-  return {
-    left: slot.leftMin + Math.random() * (slot.leftMax - slot.leftMin),
-    top: slot.topMin + Math.random() * (slot.topMax - slot.topMin),
-  };
-}
-
-const AMBIENT_FORCED_DESPAWN_MS = 150;
-
-function AmbientTile({
-  slot,
-  forceDespawn,
-  checkOverlap,
-}: {
-  slot: AmbientSlot;
-  forceDespawn: boolean;
-  checkOverlap: (pos: { left: number; top: number }) => boolean;
-}) {
-  const [phase, setPhase] = useState<"in" | "hold" | "out" | "gap">("gap");
-  const [tile, setTile] = useState<TileId>(randomAmbientTile);
-  const [pos, setPos] = useState(() => randomPosInSlot(slot));
-  const [delays, setDelays] = useState(() => randomCellDelays(AMBIENT_ASSEMBLE_RANGE[1]));
-  const phaseRef = useRef(phase);
-  phaseRef.current = phase;
-  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const checkOverlapRef = useRef(checkOverlap);
-  checkOverlapRef.current = checkOverlap;
-
-  useEffect(() => {
-    let cancelled = false;
-    const after = (ms: number, fn: () => void) => {
-      timersRef.current.push(
-        setTimeout(() => {
-          if (!cancelled) fn();
-        }, ms),
-      );
-    };
-
-    function pickPos(): { left: number; top: number } | null {
-      for (let i = 0; i < 15; i++) {
-        const candidate = randomPosInSlot(slot);
-        if (!checkOverlapRef.current(candidate)) return candidate;
-      }
-      return null;
-    }
-
-    function startCycle() {
-      const nextPos = pickPos();
-      if (!nextPos) {
-        after(500, startCycle);
-        return;
-      }
-      setTile(randomAmbientTile());
-      setPos(nextPos);
-      const assembleMs = randomPhaseMs(AMBIENT_ASSEMBLE_RANGE);
-      setDelays(randomCellDelays(assembleMs));
-      setPhase("in");
-
-      const holdAt = assembleMs + AMBIENT_CELL_TRANSITION_MS;
-      after(holdAt, () => setPhase("hold"));
-
-      const outAt = holdAt + randomPhaseMs(AMBIENT_HOLD_RANGE);
-      const disassembleMs = randomPhaseMs(AMBIENT_DISASSEMBLE_RANGE);
-      after(outAt, () => {
-        setDelays(randomCellDelays(disassembleMs));
-        setPhase("out");
-      });
-
-      const gapAt = outAt + disassembleMs + AMBIENT_CELL_TRANSITION_MS;
-      after(gapAt, () => setPhase("gap"));
-
-      after(gapAt + randomPhaseMs(AMBIENT_GAP_RANGE), startCycle);
-    }
-    after(randomPhaseMs(AMBIENT_GAP_RANGE), startCycle);
-
-    return () => {
-      cancelled = true;
-      timersRef.current.forEach(clearTimeout);
-      timersRef.current = [];
-    };
-  }, [slot]);
-
-  useEffect(() => {
-    if (!forceDespawn) return;
-    if (phaseRef.current !== "in" && phaseRef.current !== "hold") return;
-    timersRef.current.forEach(clearTimeout);
-    timersRef.current = [];
-    setDelays(randomCellDelays(AMBIENT_FORCED_DESPAWN_MS));
-    setPhase("out");
-    timersRef.current.push(
-      setTimeout(() => setPhase("gap"), AMBIENT_FORCED_DESPAWN_MS + AMBIENT_CELL_TRANSITION_MS),
-    );
-  }, [forceDespawn]);
-
-  const revealed = phase === "in" || phase === "hold";
-
-  return (
-    <div className="ambient-tile" style={{ left: `${pos.left}%`, top: `${pos.top}%` }}>
-      <div className="ambient-tile-face">
-        <Tile face={tileFace(tile)} w={AMBIENT_TILE_W} h={AMBIENT_TILE_H} />
-      </div>
-      <div
-        className="ambient-tile-grid"
-        style={{
-          left: -AMBIENT_COVER_MARGIN,
-          top: -AMBIENT_COVER_MARGIN,
-          width: AMBIENT_COVER_W,
-          height: AMBIENT_COVER_H,
-        }}
-      >
-        {AMBIENT_CELLS.map((cell, i) => (
-          <div
-            key={i}
-            className="ambient-tile-cell"
-            style={{
-              left: cell.x,
-              top: cell.y,
-              width: AMBIENT_CELL_W,
-              height: AMBIENT_CELL_H,
-              opacity: revealed ? 0 : 1,
-              transitionDelay: `${delays[i]}ms`,
-            }}
-          />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function AmbientTileLayer({
-  forceDespawn = false,
-  avoidRef,
-}: {
-  forceDespawn?: boolean;
-  avoidRef?: RefObject<HTMLElement | null>;
-}) {
-  const layerRef = useRef<HTMLDivElement>(null);
-  const checkOverlap = (pos: { left: number; top: number }): boolean => {
-    const layerEl = layerRef.current;
-    const avoidEl = avoidRef?.current;
-    if (!layerEl || !avoidEl) return false;
-    const layerRect = layerEl.getBoundingClientRect();
-    const avoidRect = avoidEl.getBoundingClientRect();
-    if (layerRect.width === 0 || layerRect.height === 0) return false;
-    const tileLeft = layerRect.left + (pos.left / 100) * layerRect.width - AMBIENT_COVER_MARGIN;
-    const tileTop = layerRect.top + (pos.top / 100) * layerRect.height - AMBIENT_COVER_MARGIN;
-    const tileRight = tileLeft + AMBIENT_COVER_W;
-    const tileBottom = tileTop + AMBIENT_COVER_H;
-    return tileLeft < avoidRect.right && tileRight > avoidRect.left && tileTop < avoidRect.bottom && tileBottom > avoidRect.top;
-  };
-
-  return (
-    <div className="ambient-layer" ref={layerRef}>
-      {AMBIENT_SLOTS.map((slot, i) => (
-        <AmbientTile key={i} slot={slot} forceDespawn={forceDespawn} checkOverlap={checkOverlap} />
-      ))}
-    </div>
-  );
-}
-
+/* Names persist across tabs and visits; room tokens remain scoped to a tab. */
 const LAST_NAME_KEY = "mahjong-last-name";
 
 function OnlineLobby({
@@ -1513,12 +753,17 @@ function OnlineLobby({
 }: {
   online: ReturnType<typeof useMultiplayerGame>;
   onBack: () => void;
+
   onStartGame: () => void;
+
   initialJoinCode: string | null;
+  /* A page reload may resume an otherwise empty room; re-entering the lobby during a session
+   * should not. */
   resumeEvenIfSolo: boolean;
 }) {
   const [name, setName] = useState(() => localStorage.getItem(LAST_NAME_KEY) ?? "");
   const [joinCode, setJoinCode] = useState(initialJoinCode ?? "");
+  // Show validation only after an attempted action, then clear it when that field changes.
   const [nameError, setNameError] = useState(false);
   const [codeError, setCodeError] = useState(false);
   const { roomCode, mySeat, lobbySeats, error, config, setConfig, hasStoredSession, reconnect } = online;
@@ -1547,6 +792,7 @@ function OnlineLobby({
               />
             </div>
             {initialJoinCode ? (
+              // Invite links already supply the room code, so only the name is editable here.
               <button
                 type="button"
                 className="btn-pixel"
@@ -1712,6 +958,7 @@ function WinBanner({
   const score = scoreWinner(game);
   const counts = fullHandCounts(game.players[game.winner]!);
   if (game.winnerType === "hu" && game.winningTile !== null) counts[game.winningTile]!++;
+  // Simplified Wenzhou displays win counts; scoring tiers use point totals.
   const scoringTiers = game.wenzhouRules?.scoringTiers ?? false;
   const wenzhouTally = game.ruleset === "wenzhou" && (
     <div className="win-score">
@@ -1771,6 +1018,8 @@ function WinBanner({
   );
 }
 
+/* Slider positions use an ordered list because Endless has the config value zero. */
+/* Use compact labels beside sliders and full labels in summaries. */
 const GAME_LENGTH_OPTIONS: { value: number; label: string; shortLabel: string }[] = [
   { value: 1, label: "1 round", shortLabel: "1" },
   { value: 2, label: "2 rounds", shortLabel: "2" },
@@ -1785,15 +1034,20 @@ function gameLengthIndex(value: number): number {
 }
 
 const MIN_FAN_MAX = 5;
-const MIN_FAN_DEFAULT = 3;
-const GAME_LENGTH_DEFAULT_INDEX = gameLengthIndex(4);
 
+const MIN_FAN_DEFAULT = DEFAULT_MATCH_CONFIG.minFan;
+const GAME_LENGTH_DEFAULT_INDEX = gameLengthIndex(DEFAULT_MATCH_CONFIG.gameLengthRounds);
+
+// Keep the thumb width in sync with App.css; its center travels half a thumb width inside each end.
 const SLIDER_THUMB_WIDTH = 14;
 
+// Fix every value badge to the width needed for Endless so sliders align.
 const SLIDER_VALUE_WIDTH = "58px";
 
+// Cancel long-press help when movement indicates scrolling.
 const LONG_PRESS_MS = 350;
 const LONG_PRESS_MOVE_PX = 8;
+// Keep help visible after release so the player has time to read it.
 const TOOLTIP_LINGER_MS = 1500;
 
 function SliderTicks({ count, defaultIndex }: { count: number; defaultIndex: number }) {
@@ -1815,208 +1069,18 @@ function SliderTicks({ count, defaultIndex }: { count: number; defaultIndex: num
   );
 }
 
-const SETTING_INFO: Record<string, PatternInfo> = {
-  minFan: {
-    tiles: [],
-    description: "Minimum fan needed to declare a win. 3 is the standard Hong Kong old-style threshold.",
-  },
-  flowers: {
-    tiles: [SEASON_TILE_IDS[0]!, FLOWER_TILE_IDS[0]!],
-    description:
-      "Adds the 8 flower/season tiles (春夏秋冬 梅蘭菊竹), each numbered 1-4 in that fixed printed order. The one numbered for your own seat (East/South/West/North = 1-4) scores 1 fan; any other number scores nothing. All 4 seasons or all 4 flowers is a separate +2 fan bonus.",
-  },
-  noFlowersBonus: {
-    tiles: [],
-    description: "House rule: +1 fan for winning without drawing any flower/season tile. Requires Flowers on.",
-  },
-  gameLength: {
-    tiles: [],
-    description:
-      "Wind rounds in the match, 4 dealer terms each — not 4 hands each, since a dealer keeps dealing on their own win or a draw. 4 rounds (16 terms) is a traditional full game. Endless deals forever, no final standings.",
-  },
-  consecutiveDealerBonus: {
-    tiles: t("dong", "dong", "dong"),
-    description: "House rule (連莊): +1 fan per hand the dealer has already retained the deal in a row.",
-  },
-  timersEnabled: {
-    tiles: [],
-    description: "Turns the time bank on or off. Off means no decision deadline at all — take as long as you want.",
-  },
-  timeBank: {
-    tiles: [],
-    description:
-      "Each seat's total decision time for the hand, like a chess clock — not a per-turn limit. Resets to full at the start of every hand.",
-  },
-  timeBankIncrement: {
-    tiles: [],
-    description: "Time added back to a seat's bank after each of their decisions, on time or not.",
-  },
-  wenzhouSimplified: {
-    tiles: [],
-    description:
-      "This engine's own default: every canonical rule below off. Turning it off switches every rule on at once — each still toggles independently either way.",
-  },
-  niuPairRestriction: {
-    tiles: [],
-    description: "牛 (Niu): you can't claim a discard to win if a wildcard completes the pair — must self-draw instead.",
-  },
-  deadWall: {
-    tiles: [],
-    description: "留牌 (Pi Shan): the last 16 tiles (8 stacks) are set aside — an exhaustive draw once the rest run out, instead of playing through the whole wall.",
-  },
-  noDiscardingWildcards: {
-    tiles: [],
-    description: "A wildcard can never be discarded — unless it's the only tile left in hand to discard at all.",
-  },
-  noWildcardClaims: {
-    tiles: [],
-    description:
-      "A held wildcard can only complete your own concealed hand, never fund a peng/chi/gang claimed off someone else's discard, or upgrade an exposed peng to a gang.",
-  },
-  discardPriority: {
-    tiles: [],
-    description: "Honor tiles (winds/dragons) must be discarded before any suited tile while you still hold one.",
-  },
-  threeWildcardAutowin: {
-    tiles: [],
-    description: "Holding 3 physical wildcards in hand at once is an immediate win.",
-  },
-  scoringTiers: {
-    tiles: [],
-    description:
-      "记盘 (Ji Pan): replaces flat win-count scoring with Soft(1x)/Hard(2x)/Double-Limit(4x) hand multipliers on a dealer-progression base stake (2→4→6→8). Also changes dealer retention: an exhaustive draw with any exposed gang no longer keeps the dealer. Caishen Qian, San Bei, and Maidi/Dingdi all need this on to do anything.",
-  },
-  caishenQian: {
-    tiles: [],
-    description:
-      "财神钱: every seat holding a physical wildcard collects held × base stake from each other seat once the hand ends, doubled on a Double-Limit win. Needs Scoring Tiers on.",
-  },
-  maidiDingdi: {
-    tiles: [],
-    description:
-      "买底/顶底: before each hand, the dealer may raise the base stake by one step; any non-dealer may counter, collecting that same step from the dealer if the dealer doesn't win. Needs Scoring Tiers on.",
-  },
-  sanBei: {
-    tiles: [],
-    description:
-      "三背: feed the dealer 3 consecutive peng/gang claims off your own discards and you're on the hook — if the dealer then wins, you alone cover what every non-dealer combined would have owed. Needs Scoring Tiers on.",
-  },
-};
-
-const WENZHOU_RULE_ROWS_LEFT: { key: keyof Omit<WenzhouRules, "simplified">; label: string }[] = [
-  { key: "niuPairRestriction", label: "Pair restriction (牛)" },
-  { key: "deadWall", label: "Dead wall (留牌)" },
-  { key: "noDiscardingWildcards", label: "No discarding wildcards" },
-];
-const WENZHOU_RULE_ROWS_RIGHT: { key: keyof Omit<WenzhouRules, "simplified">; label: string }[] = [
-  { key: "noWildcardClaims", label: "No wildcard claims" },
-  { key: "discardPriority", label: "Discard priority (honors first)" },
-  { key: "threeWildcardAutowin", label: "3-wildcard autowin" },
-  { key: "scoringTiers", label: "Scoring tiers (记盘)" },
-  { key: "caishenQian", label: "Caishen Qian (财神钱)" },
-  { key: "maidiDingdi", label: "Maidi / Dingdi (买底/顶底)" },
-  { key: "sanBei", label: "San Bei (三背)" },
-];
-const WENZHOU_RULE_ROWS = [...WENZHOU_RULE_ROWS_LEFT, ...WENZHOU_RULE_ROWS_RIGHT];
-
-const WENZHOU_RULE_GROUPS: {
-  groupKey: string;
-  title: string;
-  rules: { key: keyof Omit<WenzhouRules, "simplified">; label: string; description: string }[];
-}[] = [
-  {
-    groupKey: "wildcards",
-    title: "WILDCARD RULES",
-    rules: [
-      {
-        key: "noDiscardingWildcards",
-        label: "No discarding wildcards",
-        description: "A wildcard can't be discarded — unless it's the only tile left in your hand to discard.",
-      },
-      {
-        key: "noWildcardClaims",
-        label: "No wildcard claims",
-        description:
-          "A held wildcard can only complete your own concealed hand — never a peng/chi/gang claimed off someone else's discard, or an upgrade from peng to gang.",
-      },
-      {
-        key: "threeWildcardAutowin",
-        label: "3-wildcard autowin",
-        description: "Holding 3 physical wildcards in hand at once is an immediate win.",
-      },
-    ],
-  },
-  {
-    groupKey: "handAndWall",
-    title: "HAND & WALL",
-    rules: [
-      {
-        key: "niuPairRestriction",
-        label: "Pair restriction (牛)",
-        description:
-          "You can't claim a discard to win if a wildcard completes the pair — that only wins on a self-draw.",
-      },
-      {
-        key: "deadWall",
-        label: "Dead wall (留牌)",
-        description: "The wall's last 16 tiles (8 stacks) are set aside. Once the rest run out, the hand is a draw.",
-      },
-      {
-        key: "discardPriority",
-        label: "Discard priority",
-        description: "While you hold any wind or dragon tile, you must discard one of those before a numbered tile.",
-      },
-    ],
-  },
-  {
-    groupKey: "scoring",
-    title: "SCORING",
-    rules: [
-      {
-        key: "scoringTiers",
-        label: "Scoring tiers (记盘)",
-        description:
-          "Wins score Soft (1×), Hard (2×), or Double-Limit (4×) on a base stake that rises 2→4→6→8 the longer the dealer keeps the deal, capped at 8.",
-      },
-      {
-        key: "caishenQian",
-        label: "Caishen Qian (财神钱)",
-        description:
-          "Whoever holds a wildcard at the end of the hand collects (wildcards held × base stake) from every other seat, doubled on a Double-Limit win.",
-      },
-    ],
-  },
-  {
-    groupKey: "betting",
-    title: "BETTING & PENALTIES",
-    rules: [
-      {
-        key: "maidiDingdi",
-        label: "Maidi / Dingdi (买底/顶底)",
-        description:
-          "Before each hand, the dealer may raise the base stake by one step. Any non-dealer may counter, collecting that same step from the dealer if the dealer doesn't win.",
-      },
-      {
-        key: "sanBei",
-        label: "San Bei (三背)",
-        description:
-          "Feed the dealer 3 consecutive peng/gang claims off your own discards and you're on the hook — if the dealer then wins, you alone cover what every non-dealer combined would have owed.",
-      },
-    ],
-  },
-];
-
 const TIME_BANK_MIN = 5;
 const TIME_BANK_MAX = 60;
 const TIME_BANK_STEP = 5;
-const TIME_BANK_DEFAULT = 20;
+const TIME_BANK_DEFAULT = DEFAULT_MATCH_CONFIG.timeBankSeconds;
 const TIME_BANK_INCREMENT_MAX = 10;
-const TIME_BANK_INCREMENT_DEFAULT = 3;
+const TIME_BANK_INCREMENT_DEFAULT = DEFAULT_MATCH_CONFIG.timeBankIncrementSeconds;
 const TIME_BANK_DEFAULT_WENZHOU = 30;
 const TIME_BANK_INCREMENT_DEFAULT_WENZHOU = 5;
 
 function summarizeConfig(config: MatchConfig, isOnline?: boolean): string {
   const parts: string[] = [];
+  // Omit settings that are inert for the selected ruleset.
   if (config.ruleset === "hongkong") {
     if (config.minFan !== MIN_FAN_DEFAULT) parts.push(`min fan ${config.minFan}`);
     if (!config.useFlowers) parts.push("no flowers");
@@ -2052,10 +1116,12 @@ function MatchConfigFields({
 }: {
   config: MatchConfig;
   setConfig: (config: MatchConfig) => void;
+  /* Solo decisions have no deadline, so timer settings appear only online. */
   isOnline?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const isMobile = useIsMobile();
+  // Reset editable settings while preserving the ruleset selected on the previous screen.
   const isWenzhou = config.ruleset === "wenzhou";
   const defaultTimeBankSeconds = isWenzhou ? TIME_BANK_DEFAULT_WENZHOU : TIME_BANK_DEFAULT;
   const defaultTimeBankIncrementSeconds = isWenzhou
@@ -2075,10 +1141,12 @@ function MatchConfigFields({
       timeBankIncrementSeconds: defaultTimeBankIncrementSeconds,
     });
   };
+  // Use the summary's defaults so inert settings do not enable Reset.
   const isAtDefaults = summarizeConfig(config, isOnline) === "default settings";
   const [hovered, setHovered] = useState<string | null>(null);
   const tip = (key: string) =>
     hovered === key && SETTING_INFO[key] ? <PatternTooltip {...SETTING_INFO[key]} placement="below" /> : null;
+  // Use long-press help on touch; prevent the synthetic click from also changing the setting.
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lingerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressFired = useRef(false);
@@ -2141,6 +1209,7 @@ function MatchConfigFields({
           onMouseEnter: () => setHovered(key),
           onMouseLeave: () => setHovered(null),
         };
+
   const wenzhouRuleRow = ({ key, label }: { key: keyof Omit<WenzhouRules, "simplified">; label: string }) => {
     const needsScoringTiers = key === "caishenQian" || key === "sanBei" || key === "maidiDingdi";
     const disabled = needsScoringTiers && !config.wenzhouRules.scoringTiers;
@@ -2166,6 +1235,7 @@ function MatchConfigFields({
       </label>
     );
   };
+
   const isHongKong = config.ruleset === "hongkong";
 
   if (!expanded) {
@@ -2429,8 +1499,10 @@ function MatchConfigFields({
   );
 }
 
+// Keep START_SWEEP_MS in sync with the sweep and reveal durations in App.css.
 const START_TILE_DESPAWN_MS = 680;
 const START_SWEEP_MS = 300;
+// Return to the menu if the online start request does not produce a game before this timeout.
 const START_WAIT_TIMEOUT_MS = 8000;
 
 function delay(ms: number): Promise<void> {
@@ -2451,6 +1523,7 @@ interface RulesetInfo {
   id: RulesetId;
   name: string;
   descriptor: string;
+
   blurb: string;
   disabled?: boolean;
 }
@@ -2480,235 +1553,26 @@ function toEngineRuleset(id: RulesetId): Ruleset {
   return id === "wenzhou" ? "wenzhou" : "hongkong";
 }
 
-const ABOUT_SUB_TOPICS: { key: string; title: string; content: () => ReactNode }[] = [
-  {
-    key: "credits",
-    title: "Credits",
-    content: () => (
-      <>
-        <p className="about-credit">
-          Tile art: suits, winds, and dragons from{" "}
-          <a href="https://github.com/fluffystuff/riichi-mahjong-tiles" target="_blank" rel="noreferrer">
-            FluffyStuff/riichi-mahjong-tiles
-          </a>{" "}
-          (public domain, CC0).
-        </p>
-        <p className="about-credit">
-          Flowers and seasons: from{" "}
-          <a href="https://demching.itch.io/mahjong" target="_blank" rel="noreferrer">
-            Cangjie6 (Dewclouds)
-          </a>
-          , CC BY-SA 4.0.
-        </p>
-      </>
-    ),
-  },
-  {
-    key: "privacy",
-    title: "Privacy Policy",
-    content: () => (
-      <>
-        <p className="about-credit">No accounts. Solo games run entirely on your device and never send anything anywhere.</p>
-        <p className="about-credit">
-          Online games send your name and moves to the game server so it can run your match. That
-          stays in memory only, is never written to a database, and disappears once the room
-          closes.
-        </p>
-        <p className="about-credit">
-          Your browser remembers your last name, and while a match is running, how to reconnect to
-          it. Both stay on your device.
-        </p>
-        <p className="about-credit">No cookies, no analytics, no tracking.</p>
-      </>
-    ),
-  },
-];
-
-function AboutOverlay({ onClose }: { onClose: () => void }) {
-  const [openTopic, setOpenTopic] = useState<string | null>(null);
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      if (openTopic !== null) setOpenTopic(null);
-      else onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [openTopic, onClose]);
-
-  const active = ABOUT_SUB_TOPICS.find((t) => t.key === openTopic) ?? null;
-
-  return (
-    <div className="win-overlay" onClick={onClose}>
-      <div className="info-card" onClick={(e) => e.stopPropagation()}>
-        {active === null ? (
-          <>
-            <div className="info-card-header">
-              <span className="info-card-title">About</span>
-              <button type="button" className="info-close" onClick={onClose} aria-label="Close">
-                <span className="info-close-x" />
-              </button>
-            </div>
-            <div className="info-card-body">
-              <p>Play Hong Kong or Wenzhou mahjong solo or online with friends. MCR coming soon.</p>
-              <p className="about-credit">
-                Built by{" "}
-                <a href="https://fledor.com" target="_blank" rel="noreferrer">
-                  Fedor
-                </a>
-              </p>
-              <div className="about-topic-list">
-                {ABOUT_SUB_TOPICS.map((topic) => (
-                  <button
-                    key={topic.key}
-                    type="button"
-                    className="info-topic-row"
-                    onClick={() => setOpenTopic(topic.key)}
-                  >
-                    {topic.title}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="info-card-header">
-              <button type="button" className="info-back" onClick={() => setOpenTopic(null)} aria-label="Back to about">
-                ‹ Back
-              </button>
-              <span className="info-card-title">{active.title}</span>
-              <button type="button" className="info-close" onClick={onClose} aria-label="Close">
-                <span className="info-close-x" />
-              </button>
-            </div>
-            <div className="info-card-body">{active.content()}</div>
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function ConfirmLeaveOverlay({ onConfirm, onCancel }: { onConfirm: () => void; onCancel: () => void }) {
-  return (
-    <div className="win-overlay" onClick={onCancel}>
-      <div className="win-card" onClick={(e) => e.stopPropagation()}>
-        <h2>Leave game?</h2>
-        <p>Your current game will be lost.</p>
-        <div className="win-actions">
-          <button type="button" className="btn-pixel btn-pixel--danger" onClick={onConfirm}>
-            Leave
-          </button>
-          <button type="button" className="btn-pixel btn-pixel--ghost" onClick={onCancel}>
-            Cancel
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function RotateFullscreenOverlay({ onConfirm, onCancel }: { onConfirm: () => void; onCancel: () => void }) {
-  return (
-    <div className="win-overlay" onClick={onCancel}>
-      <div className="win-card" onClick={(e) => e.stopPropagation()}>
-        <h2>Enter fullscreen?</h2>
-        <p>More room without the address bar.</p>
-        <div className="win-actions">
-          <button type="button" className="btn-pixel" onClick={onConfirm}>
-            Fullscreen
-          </button>
-          <button type="button" className="btn-pixel btn-pixel--ghost" onClick={onCancel}>
-            Not now
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function InfoOverlay({
-  topics,
-  openTopic,
-  onOpenTopic,
-  onClose,
-}: {
-  topics: { key: string; title: string; content: () => ReactNode }[];
-  openTopic: string | null;
-  onOpenTopic: (key: string | null) => void;
-  onClose: () => void;
-}) {
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      if (openTopic !== null) onOpenTopic(null);
-      else onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [openTopic, onOpenTopic, onClose]);
-
-  const active = topics.find((t) => t.key === openTopic) ?? null;
-
-  return (
-    <div className="win-overlay" onClick={onClose}>
-      <div className="info-card" onClick={(e) => e.stopPropagation()}>
-        {active === null ? (
-          <>
-            <div className="info-card-header">
-              <span className="info-card-title">Reference</span>
-              <button type="button" className="info-close" onClick={onClose} aria-label="Close">
-                <span className="info-close-x" />
-              </button>
-            </div>
-            <ul className="info-topic-list">
-              {topics.map((topic) => (
-                <li key={topic.key}>
-                  <button type="button" className="info-topic-row" onClick={() => onOpenTopic(topic.key)}>
-                    {topic.title}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </>
-        ) : (
-          <>
-            <div className="info-card-header">
-              <button
-                type="button"
-                className="info-back"
-                onClick={() => onOpenTopic(null)}
-                aria-label="Back to reference topics"
-              >
-                ‹ Back
-              </button>
-              <span className="info-card-title">{active.title}</span>
-              <button type="button" className="info-close" onClick={onClose} aria-label="Close">
-                <span className="info-close-x" />
-              </button>
-            </div>
-            <div className="info-card-body">{active.content()}</div>
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
-
 function App() {
+  // Both hooks must run unconditionally. The multiplayer hook connects only when requested.
   const [mode, setMode] = useState<"solo" | "online" | null>(() => {
     if (hasStoredOnlineSession()) return "online";
     if (loadStoredSolo()?.started) return "solo";
     return null;
   });
+  // Distinguish restoring a page session from re-entering the lobby during the same visit.
   const isInitialOnlineResume = useRef(mode === "online");
   const [aboutOpen, setAboutOpen] = useState(false);
+
   const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
+  // The ruleset is selected before entering either setup flow.
   const [ruleset, setRuleset] = useState<RulesetId>(() => (loadStoredSolo()?.config.ruleset === "wenzhou" ? "wenzhou" : "hk"));
+
   const [hoveredRuleset, setHoveredRuleset] = useState<RulesetId | null>(null);
   const rulesetName = RULESETS.find((r) => r.id === ruleset)!.name.toUpperCase();
+  // Measure the content footprint so ambient tiles avoid the menu.
   const menuContentRef = useRef<HTMLDivElement>(null);
+  // Align About with the centered brand box in phone landscape using its measured position.
   const brandBoxElRef = useRef<HTMLDivElement | null>(null);
   const brandBoxObserverRef = useRef<ResizeObserver | null>(null);
   const updateBrandLeft = useCallback(() => {
@@ -2729,6 +1593,7 @@ function App() {
     },
     [updateBrandLeft],
   );
+  // A rotation can move the brand without resizing it, so observe viewport changes too.
   useEffect(() => {
     window.addEventListener("resize", updateBrandLeft);
     return () => window.removeEventListener("resize", updateBrandLeft);
@@ -2743,6 +1608,7 @@ function App() {
     const statusHeight = Math.max(0, cardHeight - brandHeight - gap);
     document.documentElement.style.setProperty("--status-box-height", `${statusHeight}px`);
   }, []);
+  // Consume invite parameters once so a later reload can resume the resulting session.
   const [inviteRoomCode, setInviteRoomCode] = useState<string | null>(null);
   useEffect(() => {
     const room = new URLSearchParams(window.location.search).get("room");
@@ -2775,6 +1641,7 @@ function App() {
   }, [ruleset]);
   const active = mode === "online" ? online : solo;
   const { game, dispatch, nextHand, startGame, config, setConfig, started, gameOver } = active;
+
   useEffect(() => {
     if (!started) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -2784,6 +1651,7 @@ function App() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [started]);
+  // Use a history entry to intercept browser back and show the leave confirmation.
   useEffect(() => {
     if (!started) return;
     window.history.pushState({ mahjongGame: true }, "");
@@ -2794,6 +1662,7 @@ function App() {
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, [started]);
+  // Reset the solo hook as well as the screen mode so its started state cannot reopen the game.
   const leaveGame =
     mode === "online"
       ? online.newGame
@@ -2801,12 +1670,14 @@ function App() {
           solo.newGame();
           setMode(null);
         };
+  // The brand returns to the mode picker; leaving an online game returns to its lobby.
   const goHome = () => {
     if (mode === "online") online.newGame();
     else if (mode === "solo") solo.newGame();
     setMode(null);
     setAboutOpen(false);
   };
+  // Wait for the game to start, despawn the menu tiles, then reveal the board and its controls.
   const [startPhase, setStartPhase] = useState<"idle" | "despawning" | "sweeping">("idle");
   const startedRef = useRef(started);
   useEffect(() => {
@@ -2818,6 +1689,7 @@ function App() {
     const stillCurrent = () => startTransitionIdRef.current === id;
     doStart();
     if (!animate) {
+      // Skip the decorative start sequence on mobile.
       return;
     }
     setStartPhase("despawning");
@@ -2826,6 +1698,7 @@ function App() {
       const ok = await waitUntil(() => startedRef.current, START_WAIT_TIMEOUT_MS);
       if (!stillCurrent()) return;
       if (!ok) {
+        // Keep the menu and its error message if the game did not start.
         setStartPhase("idle");
         return;
       }
@@ -2835,12 +1708,18 @@ function App() {
       setStartPhase("idle");
     })();
   }, []);
+  // Keep the menu mounted through despawning so its ambient tiles can finish animating.
   const showMenu = !started || startPhase === "despawning";
+  // Online clients may occupy any seat; all board positions are relative to this one.
   const mySeat: Seat = mode === "online" ? (online.mySeat ?? HUMAN_SEAT) : HUMAN_SEAT;
+
   const deadlineAt = mode === "online" ? online.deadlineAt : null;
+
   const onlineRealCount = online.lobbySeats.filter((s) => s !== null).length;
   const onlineBotCount = 4 - onlineRealCount;
+  // Solo bot labels must not inherit online room names.
   const onlineLobbySeats = mode === "online" ? online.lobbySeats : undefined;
+
   const isMobile = useIsMobile();
   const isPortrait = usePortraitLayout();
   const tableRef = useRef<HTMLDivElement>(null);
@@ -2848,7 +1727,9 @@ function App() {
   const oppListRef = useRef<HTMLDivElement>(null);
   const handRowRef = useRef<HTMLDivElement>(null);
   const handFooterRef = useRef<HTMLDivElement>(null);
+  // Read the portrait header directly during board measurement to avoid stale React geometry.
   const portraitTopBarRef = useRef<HTMLDivElement>(null);
+  // Match the fixed controls' top offset and leave a bottom buffer.
   const cornerLeftRef = useRef<HTMLDivElement>(null);
   useCornerFit(cornerLeftRef, !showMenu, 18, 18);
   const boardChromeReserve = isMobile
@@ -2876,22 +1757,29 @@ function App() {
     isMobile && !isPortrait ? MOBILE_LANDSCAPE_HAND_RIGHT_RESERVE_WIDTH : null,
     isMobile && !isPortrait ? oppListRef : null,
   );
+  // Match visible tiles by identity across the entire board.
   const [hoveredTile, setHoveredTile] = useState<TileId | null>(null);
+  // Lift only the hovered hand slot, even when the hand contains duplicate tiles.
   const [hoverIndex, setHoverIndex] = useState(-1);
+  // Suppress synthetic hover after reordering until the pointer actually moves.
   const suppressHoverRef = useRef(false);
+  // Keep reference groups mutually exclusive to limit the column's height.
   const [openReferencePanel, setOpenReferencePanel] = useState<"fan" | "joker" | "turnOrder" | string | null>(null);
   const [hoveredPattern, setHoveredPattern] = useState<string | null>(null);
   const [pinnedPattern, setPinnedPattern] = useState<string | null>(null);
   const togglePattern = (name: string) => setPinnedPattern((p) => (p === name ? null : name));
+  // Track overlay visibility separately from the selected topic; null means the topic list.
   const [infoOverlayOpen, setInfoOverlayOpen] = useState(false);
   const { isFullscreen, isSupported: fullscreenSupported, toggleFullscreen } = useFullscreen();
   const { isSupported: orientationLockSupported, toggleOrientation } = useOrientationLock();
+  // Offer fullscreen when entering landscape during a game, where browser chrome limits height.
   const [rotatePromptDismissed, setRotatePromptDismissed] = useState(false);
   useEffect(() => {
     if (isPortrait) setRotatePromptDismissed(false);
   }, [isPortrait]);
   const rotateFullscreenPromptOpen =
     !showMenu && isMobile && fullscreenSupported && !isPortrait && !isFullscreen && !rotatePromptDismissed;
+  // Reuse the same fullscreen control on the menu and board.
   const fullscreenButton = isMobile && fullscreenSupported && (
     <button
       type="button"
@@ -2903,6 +1791,7 @@ function App() {
       <span className="fullscreen-bracket fullscreen-bracket--br" />
     </button>
   );
+  // Only offer orientation locking in fullscreen, where mobile browsers permit it.
   const rotateButton = isMobile && orientationLockSupported && isFullscreen && (
     <button
       type="button"
@@ -2913,6 +1802,7 @@ function App() {
       <span className="pixel-rotate-icon" />
     </button>
   );
+  // Tile labels are a display preference and remain editable during play.
   const [showTileLabels, setShowTileLabels] = useState(false);
 
   const [flash, setFlash] = useState<{
@@ -2940,7 +1830,9 @@ function App() {
   }, [flash]);
   const flashLive = flash !== null && game.players[flash.seat]!.discards.length > flash.index;
 
+  // Keep one menu shell mounted so background animations and the brand remain stable between screens.
   if (showMenu) {
+    // Hide menu content while its background tiles finish despawning.
     const menuHidden = startPhase !== "idle";
     return (
       <div className="app-shell">
@@ -3069,6 +1961,7 @@ function App() {
   }
 
   const human = game.players[mySeat]!;
+
   const justDrawnTile =
     game.phase === "discard" && game.current === mySeat && game.allowSelfDrawWin ? game.lastDraw : null;
   const { tiles: handTiles, drawnIndex } = orderHand(human.concealed, justDrawnTile);
@@ -3079,11 +1972,13 @@ function App() {
       : undefined;
   const myClaim = myOfferedClaim !== undefined;
   const isMyDiscardTurn = game.phase === "discard" && game.current === mySeat;
+
   const isMyMaidiTurn = game.phase === "maidi" && game.maidiActive === null && mySeat === game.dealer;
   const isMyDingdiTurn =
     game.phase === "maidi" && game.maidiActive === true && game.dingdiPending.includes(mySeat);
   const showTurnTimer = deadlineAt !== null && (isMyDiscardTurn || myClaim || isMyMaidiTurn || isMyDingdiTurn);
   const cornerVisibility = startPhase === "sweeping" ? " corner--hidden" : "";
+
   const legalActions =
     isMyDiscardTurn || myClaim || isMyMaidiTurn || isMyDingdiTurn ? getLegalActions(game, mySeat) : [];
   const canMaidi = isMyMaidiTurn && legalActions.some((a) => a.type === "maidi");
@@ -3138,7 +2033,9 @@ function App() {
   const handRowTiles = isMobile && isPortrait ? Math.min(MOBILE_HAND_ROW_TILES, maxHand) : maxHand;
   const handTileW = isMobile ? (isPortrait ? MOBILE_HAND_TILE_W : MOBILE_LANDSCAPE_HAND_TILE_W) : HAND_TILE_W;
   const handTileH = isMobile ? (isPortrait ? MOBILE_HAND_TILE_H : MOBILE_LANDSCAPE_HAND_TILE_H) : HAND_TILE_H;
+  // Include the two 2px borders in the row's border-box reservation.
   const handRowWidth = handTileW * handRowTiles + HAND_GAP * (handRowTiles - 1) + HAND_PAD_X * 2 + DRAWN_GAP + 4;
+  // Reserve the maximum row count so exposing melds cannot resize or reposition the board.
   const handRowMaxRows = isMobile ? Math.ceil(maxHand / handRowTiles) : 1;
   const handRowMinHeight = handTileH * handRowMaxRows + HAND_GAP * (handRowMaxRows - 1) + HAND_PAD_Y * 2 + 4;
 
@@ -3276,6 +2173,7 @@ function App() {
       {startPhase === "sweeping" && <div className="crt-sweep-line" />}
 
       {isMobile && isPortrait ? (
+        /* Portrait uses a top bar because a side column would overlap the narrow board. */
         <div className={`portrait-header-wrap${cornerVisibility}`} ref={portraitTopBarRef}>
           <div className="portrait-header-row">
             <div className="portrait-title-box">
@@ -3570,6 +2468,7 @@ function App() {
           >
             {handTiles.map((tile, i) => {
               const isDrawn = i === drawnIndex;
+              // Apply restrictions only during the player's discard decision.
               const canDiscardThis = legalDiscardTiles === null || legalDiscardTiles.has(tile);
               return (
                 <div

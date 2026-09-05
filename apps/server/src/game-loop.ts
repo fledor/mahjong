@@ -11,12 +11,14 @@ import {
   nextHandConfig,
   redactGameStateFor,
 } from "@mahjong/rules-engine";
-import type { ServerMessage } from "@mahjong/protocol";
+import {
+  BOT_DELAY_MS,
+  DRAW_DELAY_MS,
+  OVERRIDE_DELAY_MS,
+  matchIsOver,
+  type ServerMessage,
+} from "@mahjong/protocol";
 import { Room, broadcast, isBotSeat } from "./rooms.js";
-
-const DRAW_DELAY_MS = 220;
-const BOT_DELAY_MS = 600;
-const OVERRIDE_DELAY_MS = 1400;
 
 function actingSeats(game: GameState): Seat[] {
   switch (game.phase) {
@@ -33,19 +35,14 @@ function actingSeats(game: GameState): Seat[] {
   }
 }
 
-function matchIsOver(room: Room): boolean {
-  const game = room.game;
-  if (!game || !room.config) return false;
-  return (
-    room.config.gameLengthRounds > 0 &&
-    (game.phase === "won" || game.phase === "draw-game") &&
-    game.roundsCompleted >= room.config.gameLengthRounds
-  );
+function roomMatchIsOver(room: Room): boolean {
+  if (!room.game || !room.config) return false;
+  return matchIsOver(room.game, room.config.gameLengthRounds);
 }
 
 export function broadcastState(room: Room): void {
   if (!room.game) return;
-  const gameOver = matchIsOver(room);
+  const gameOver = roomMatchIsOver(room);
   const game = room.game;
   broadcast(room, (seat): ServerMessage => {
     const deadline = room.pendingDeadlines[seat];
@@ -70,6 +67,7 @@ function clearAllPendingDeadlines(room: Room): void {
   for (const seat of SEATS) clearPendingDeadline(room, seat);
 }
 
+/* Rearm current decisions after every state change so broadcasts see their new deadlines. */
 export function scheduleNext(room: Room): void {
   clearAllPendingDeadlines(room);
   const game = room.game;
@@ -77,6 +75,7 @@ export function scheduleNext(room: Room): void {
   const seats = actingSeats(game);
   if (seats.length === 0) return;
   const armedAt = Date.now();
+  // All remaining decisions use the provisional window, including claims tied at the same priority.
   const overrideWindow = game.phase === "claim" && game.provisionalClaim !== null;
 
   const arm = (seat: Seat, delayMs: number, kind: "bank" | "override" | "auto") => {
@@ -94,6 +93,7 @@ export function scheduleNext(room: Room): void {
     } else if (isBotSeat(room, seat)) {
       arm(seat, overrideWindow ? OVERRIDE_DELAY_MS : BOT_DELAY_MS, "auto");
     } else if (room.config?.timersEnabled === false) {
+      // Unlimited human decisions leave bot and draw automation active.
     } else if (game.phase === "discard" && !room.hasDiscardedThisHand) {
     } else if (overrideWindow) {
       arm(seat, OVERRIDE_DELAY_MS, "override");
@@ -103,6 +103,8 @@ export function scheduleNext(room: Room): void {
   }
 }
 
+/* Recheck the acting seat against current state. Keep the deadline until applyValidatedAction
+ * settles its bank accounting. */
 function runAutoTurn(room: Room, seat: Seat): void {
   if (!room.game) return;
   if (!actingSeats(room.game).includes(seat)) return;
@@ -117,6 +119,7 @@ export function applyValidatedAction(room: Room, seat: Seat, action: Action): vo
   broadcastState(room);
 }
 
+/* Validate network actions against the engine's legal choices before applying them. */
 export function isLegalFor(room: Room, seat: Seat, action: Action): boolean {
   if (!room.game) return false;
   if (!actingSeats(room.game).includes(seat)) return false;
@@ -149,8 +152,9 @@ function actionsEqual(a: Action, b: Action): boolean {
 }
 
 export function advanceToNextHand(room: Room): void {
-  if (!room.game || matchIsOver(room)) return;
+  if (!room.game || roomMatchIsOver(room)) return;
   room.game = createGame(nextHandConfig(room.game));
+  // Reset clocks each hand, including when the dealer retains the deal.
   if (room.config) room.timeBankMs = SEATS.map(() => room.config!.timeBankSeconds * 1000);
   room.hasDiscardedThisHand = false;
   scheduleNext(room);

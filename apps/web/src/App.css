@@ -1,4 +1,5 @@
 
+
 :root {
   --board-scale: 1;
   --hand-scale-ratio: 1;
@@ -38,7 +39,6 @@
   transform-origin: top left;
 }
 
-
 .crt-overlay {
   position: absolute;
   inset: 0;
@@ -64,6 +64,7 @@
     inset 0 0 70px 8px rgba(12, 7, 4, 0.4);
 }
 
+/* Keep ambient tiles beneath the menu's stacking context. */
 .ambient-layer {
   position: absolute;
   inset: 0;
@@ -85,6 +86,8 @@
   position: absolute;
 }
 
+/* Opaque cover cells reproduce the shell background so hidden tile pixels blend into the menu
+ * background. */
 .ambient-tile-cell {
   position: absolute;
   background: radial-gradient(120% 90% at 50% 38%, #3a2617 0%, #241810 45%, #150e09 100%);
@@ -105,7 +108,9 @@
 }
 
 .corner--left {
+  /* Include landscape notch clearance in the fixed corner offset. */
   left: calc(20px + var(--safe-left, 0px));
+  /* Shrink only the left corner when its content exceeds the available height. */
   transform: scale(var(--corner-fit-scale, 1));
   transform-origin: top left;
 }
@@ -114,10 +119,12 @@
   right: 20px;
 }
 
+/* Keep this breakpoint in sync with useIsMobile. */
 @media (max-width: 840px), (max-height: 500px) and (pointer: coarse) {
   .corner--left {
     width: 130px;
     gap: 5px;
+    /* Retain fixed notch clearance because some devices report zero safe-area insets. */
     left: calc(36px + var(--safe-left, 0px));
   }
 
@@ -191,6 +198,7 @@
   margin-top: var(--portrait-nudge, 0px);
 }
 
+/* Reserve horizontal room for the fixed fullscreen controls on the same top band. */
 .portrait-header-row {
   display: flex;
   align-items: flex-start;
@@ -233,6 +241,7 @@
 .portrait-header-info-button {
   width: 34px;
   height: 34px;
+  /* Align with the fixed controls: 10px shell padding plus 8px equals their 18px top offset. */
   margin-top: 8px;
   display: flex;
   align-items: center;
@@ -335,6 +344,7 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Keep the brand's dimensions stable across setup screens. */
 .brand-box {
   width: 240px;
   min-height: 91px;
@@ -348,6 +358,7 @@
   box-shadow: inset 0 0 0 1px rgba(233, 197, 134, 0.06);
 }
 
+/* Separate changing screen status from the fixed brand box. */
 .status-box {
   width: 240px;
   box-sizing: border-box;
@@ -360,6 +371,7 @@
   box-shadow: inset 0 0 0 1px rgba(233, 197, 134, 0.06);
 }
 
+/* Reset native button styling so the clickable title retains the brand's appearance. */
 .brand-title {
   display: block;
   width: 100%;
@@ -609,6 +621,7 @@
   text-overflow: ellipsis;
 }
 
+/* In-flow mobile details avoid the clipping of a floating tooltip. */
 .rules-row-detail {
   display: flex;
   flex-direction: column;
@@ -619,6 +632,7 @@
   cursor: pointer;
 }
 
+/* Allow reference descriptions to use the full mobile sheet width. */
 .rules-row-detail .pattern-tooltip-desc {
   max-width: none;
   font-size: 10px;
@@ -678,6 +692,7 @@
   color: #f0cf90;
 }
 
+/* Anchor each tooltip to its hovered row. */
 .pattern-tooltip {
   position: absolute;
   right: 100%;
@@ -685,6 +700,7 @@
   transform: translateY(-50%);
   margin-right: 12px;
   z-index: 10;
+  /* Size to the tile row or capped description, whichever is wider. */
   width: max-content;
   padding: 10px;
   border: 2px solid #6a4a2c;
@@ -713,6 +729,7 @@
   margin-bottom: 10px;
 }
 
+/* Center the ruleset tooltip under its card. */
 .pattern-tooltip--below-center {
   right: auto;
   left: 50%;
@@ -722,6 +739,7 @@
   margin-top: 10px;
 }
 
+/* Hand hints open upward to stay inside the viewport. */
 .pattern-tooltip--above-center {
   right: auto;
   left: 50%;
@@ -739,6 +757,7 @@
   margin-bottom: 8px;
 }
 
+/* Cap text independently of the example tiles so long rows do not create long text lines. */
 .pattern-tooltip-desc {
   margin: 0;
   max-width: 210px;
@@ -747,6 +766,7 @@
   line-height: 1.6;
   letter-spacing: 0.02em;
   color: #e9d8b8;
+  /* Preserve the explicit tagline break in ruleset descriptions. */
   white-space: pre-line;
 }
 
@@ -911,6 +931,8 @@
   text-shadow: 0 0 6px rgba(255, 138, 61, 0.55);
 }
 
+/* Reverse the top rack so its oldest tile stays at the seat's own left edge. */
+/* Reserve the full rack width so changing concealed counts cannot move its anchor. */
 .opp-backs {
   position: relative;
   display: flex;
@@ -919,6 +941,8 @@
   width: 459px;
 }
 
+/* The top seat's left edge is screen-right; keep its label outside that anchor. */
+/* Append the legibility scale to each positioning transform rather than replacing it. */
 .opp-backs:not(.opp-backs--vertical) .opp-label {
   left: 100%;
   top: 50%;
@@ -937,6 +961,7 @@
   transform-origin: center bottom;
 }
 
+/* Mirror the side label's anchor and transform origin at the bottom edge. */
 .opp-backs--vertical.opp-backs--end .opp-label {
   bottom: auto;
   top: 100%;
@@ -945,6 +970,7 @@
   transform-origin: center top;
 }
 
+/* Keep mobile side labels clear of the viewport edges. */
 @media (max-width: 840px), (max-height: 500px) and (pointer: coarse) {
   .opp-backs--vertical .opp-label {
     left: 0;
@@ -959,12 +985,14 @@
   }
 }
 
+/* Normal column order places the left seat's oldest tile at its own left edge. */
 .opp-backs--vertical {
   flex-direction: column;
   width: auto;
   height: 459px;
 }
 
+/* Reverse the right rack so its oldest tile stays at the bottom as its count changes. */
 .opp-backs--vertical.opp-backs--end {
   flex-direction: column-reverse;
 }
@@ -976,6 +1004,7 @@
 .opp-list {
   display: flex;
   flex-direction: column;
+
   gap: 8px;
   justify-self: start;
   position: relative;
@@ -1033,6 +1062,7 @@
 .opp-list-player-melds {
   display: flex;
   flex: none;
+
   margin-top: 44px;
   min-height: 49px;
 }
@@ -1059,6 +1089,7 @@
   gap: 1px;
 }
 
+/* Pin the first rack tile even when neighboring melds change the column width. */
 .opp--top {
   grid-column: 2;
   grid-row: 1;
@@ -1068,6 +1099,7 @@
   gap: 12px;
 }
 
+/* Anchor side panels so changing concealed counts cannot move them within the felt row. */
 .opp--left,
 .opp--right {
   grid-row: 2;
@@ -1083,6 +1115,7 @@
   align-items: flex-end;
 }
 
+/* Center the right panel's reservation because its visible tiles cluster at the bottom. */
 .opp--right {
   grid-column: 3;
   justify-self: start;
@@ -1090,6 +1123,7 @@
   align-self: center;
 }
 
+/* Top-anchor both side panel rows to prevent live counts from moving their oldest tiles. */
 .opp-row {
   display: flex;
   flex-direction: row-reverse;
@@ -1097,10 +1131,12 @@
   gap: 12px;
 }
 
+/* Offset the taller right rack reservation to align its visible bottom tiles with the meld box. */
 .opp-row--end {
   align-items: flex-end;
 }
 
+/* Reserve full meld capacity even when empty so claims cannot resize the board. */
 .opp-meld-box {
   position: relative;
   width: 41px;
@@ -1132,18 +1168,22 @@
   grid-column: 2;
   grid-row: 2;
   height: 100%;
+  /* Allow space for the discard grid plus felt padding and borders; shrinking below this clips
+   * tiles. */
   max-height: 620px;
   min-height: 535px;
   aspect-ratio: 1;
   transform: perspective(1500px) rotateX(13deg);
 }
 
+/* Keep the mobile felt above the grid's minimum required footprint. */
 @media (max-width: 840px), (max-height: 500px) and (pointer: coarse) {
   .felt {
     min-height: 508px;
   }
 }
 
+/* Landscape uses the minimum felt footprint to leave height for the hand. */
 @media (max-width: 840px), (max-height: 500px) and (pointer: coarse) {
   @media (orientation: landscape) {
     .felt {
@@ -1170,6 +1210,7 @@
   border: 6px solid #43291a;
   padding: 24px;
   box-sizing: border-box;
+  /* Clip unusually long discard rows at the felt edge instead of resizing the table. */
   overflow: hidden;
 }
 
@@ -1207,6 +1248,7 @@
   justify-content: center;
 }
 
+/* Keep the shared tracks fixed; wider discard rows extend into the unused corner cells. */
 .felt-grid {
   display: grid;
   grid-template-columns: 129px 195px 129px;
@@ -1214,6 +1256,7 @@
   gap: 8px;
 }
 
+/* Anchor each enlarged discard zone so its first row stays beside the central prompt. */
 .discard-cell--top {
   grid-column: 2;
   grid-row: 1;
@@ -1246,6 +1289,7 @@
   position: relative;
 }
 
+/* Overlay actions on the player's discard cell without changing grid sizing. */
 .action-overlay {
   grid-column: 2;
   grid-row: 3;
@@ -1295,12 +1339,15 @@
   pointer-events: none;
 }
 
+/* Use the inline duration shared with the timer that removes the flash. */
 .discard-flash-tile {
   animation-name: discard-flash-pop;
   animation-timing-function: cubic-bezier(0.22, 0.85, 0.3, 1);
   animation-fill-mode: forwards;
 }
 
+/* Finish at the destination's position and scale, matching the hidden real tile before it is
+ * revealed. */
 @keyframes discard-flash-pop {
   0% {
     opacity: 0;
@@ -1325,6 +1372,8 @@
   }
 }
 
+/* Keep the center prompt at its fixed grid-track size. */
+
 .prompt-box {
   grid-column: 2;
   grid-row: 2;
@@ -1339,6 +1388,7 @@
   box-sizing: border-box;
 }
 
+/* Scale prompt text independently so its surrounding box stays fixed. */
 .prompt-glyph {
   transform: scale(calc(1 + (var(--mobile-legibility-boost, 1) - 1) * 0.65));
   font-size: 44px;
@@ -1359,6 +1409,8 @@
 
 /* --- Footer: human hand --- */
 
+/* Leave room for the floating label and meld row above the hand. */
+/* The nested hand ratio preserves readable mobile tiles independently of board scale. */
 .hand-footer {
   position: relative;
   z-index: 2;
@@ -1366,6 +1418,7 @@
   justify-content: center;
   margin-top: 90px;
   flex: none;
+  /* Apply translation outside the nested scale so the portrait gap remains in screen pixels. */
   transform: translateY(var(--portrait-gap-boost-bottom, 0px)) scale(var(--hand-scale-ratio, 1));
   transform-origin: top;
 }
@@ -1385,6 +1438,7 @@
   transform-origin: top left;
 }
 
+/* Bottom-align label text with meld tiles so empty meld space cannot lift the label. */
 .hand-label-float {
   position: absolute;
   left: 18px;
@@ -1424,6 +1478,7 @@
   gap: 10px;
 }
 
+/* Reserve maximum hand width and height inline so drawing and melding cannot resize the board. */
 .hand-row {
   position: relative;
   display: flex;
@@ -1472,12 +1527,14 @@
   font-size: 14px;
 }
 
+/* Wrap portrait hands at a fixed tile count and reserve all rows even when tiles move into melds. */
 @media (max-width: 840px), (max-height: 500px) and (pointer: coarse) {
   .hand-row {
     flex-wrap: wrap;
   }
 }
 
+/* Use continuous hover motion so a tile responds immediately to the pointer. */
 .hand-tile-wrap {
   position: relative;
   display: flex;
@@ -1489,12 +1546,14 @@
   transform: translateY(-12px);
 }
 
+/* Illegal discards remain hoverable for inspection but cannot be clicked. */
 .hand-tile-wrap--disabled {
   cursor: default;
 }
 
 /* --- Setup screen --- */
 
+/* Keep this stacking context below fixed corner controls and above ambient tiles. */
 .setup-shell {
   position: relative;
   z-index: 2;
@@ -1502,16 +1561,19 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  /* Anchor desktop menus vertically so changing cards does not move the brand. */
   justify-content: flex-start;
   padding-top: 130px;
 }
 
+/* Reduce the fixed top offset on short viewports. */
 @media (max-height: 700px) {
   .setup-shell {
     padding-top: clamp(16px, 8vh, 130px);
   }
 }
 
+/* Measure the menu's content footprint for ambient-tile avoidance. */
 .setup-shell-content {
   display: flex;
   flex-direction: column;
@@ -1543,6 +1605,7 @@
   display: contents;
 }
 
+/* Use the same landscape-phone breakpoint as useIsMobile. */
 @media (max-height: 500px) and (pointer: coarse) {
   .setup-shell {
     padding-top: 48px;
@@ -1551,6 +1614,7 @@
   .setup-shell-content {
     flex-direction: row;
     align-items: flex-start;
+    /* Keep the menu centered; About is aligned from the brand's measured position. */
     justify-content: center;
     gap: 10px;
   }
@@ -1571,10 +1635,12 @@
   }
 }
 
+/* Hide menu content immediately while ambient tiles finish despawning. */
 .setup-shell--hidden {
   display: none;
 }
 
+/* Render the sweep edge separately because a clip-path cannot draw its own leading line. */
 .crt-sweep-line {
   position: absolute;
   left: 0;
@@ -1632,6 +1698,7 @@
   font-family: "Silkscreen", monospace;
 }
 
+/* Use one fixed card width across the setup flow to prevent screen-to-screen layout shifts. */
 .setup-card--wide {
   width: min(460px, 92vw);
 }
@@ -1640,13 +1707,16 @@
   flex-direction: row;
   align-items: stretch;
   padding: 0.9rem 0.6rem;
+  /* Match the shared setup-card width. */
   width: min(460px, 92vw);
 }
 
+/* Match the ruleset card above it. */
 .setup-card--modes {
   width: min(460px, 92vw);
 }
 
+/* Anchor tooltips to the option wrapper, including disabled buttons. */
 .ruleset-card-wrap {
   position: relative;
   flex: 1;
@@ -1719,6 +1789,7 @@
   letter-spacing: 0.04em;
 }
 
+/* Group reset and edit controls as one item in the summary's space-between layout. */
 .setup-config-actions {
   display: flex;
   align-items: center;
@@ -1855,6 +1926,7 @@
   margin-bottom: 8px;
 }
 
+/* Place ticks below the track so the selected tick remains visible beneath the thumb. */
 .setup-slider-ticks {
   position: absolute;
   top: 100%;
@@ -2014,6 +2086,7 @@
   padding: 1rem;
 }
 
+/* Shrink large result cards within the viewport without enlarging smaller cards. */
 .win-card {
   background: linear-gradient(#241810, #150e09);
   border: 2px solid #7a5228;
@@ -2025,10 +2098,12 @@
   font-family: "Silkscreen", monospace;
   transform: scale(var(--fit-scale, 1));
   transform-origin: center;
+  /* Allow scrolling when scaling alone cannot accommodate a long result breakdown. */
   max-height: calc(100dvh - 32px);
   overflow-y: auto;
 }
 
+/* Use landscape width to reduce the result card's required height. */
 @media (max-width: 840px), (max-device-height: 500px) and (pointer: coarse) {
   @media (orientation: landscape) {
     .win-card {
@@ -2048,7 +2123,6 @@
 .win-card p {
   font-size: 1rem;
 }
-
 
 .info-button {
   position: fixed;
@@ -2093,6 +2167,7 @@
   color: #f4e0bb;
 }
 
+/* Draw sharp pixel brackets with unblurred box shadows. */
 .fullscreen-bracket {
   position: absolute;
   width: 3px;
@@ -2146,6 +2221,7 @@
   color: #f4e0bb;
 }
 
+/* Place rotation beside fullscreen in portrait to keep the header band short. */
 .rotate-button--portrait {
   top: calc(18px + var(--safe-top, 0px) + var(--portrait-nudge, 0px));
   right: calc(62px + var(--safe-right, 0px));
@@ -2188,6 +2264,7 @@
     0 18px currentColor;
 }
 
+/* Use the Chinese glyph font for a recognizable label at this size. */
 .zhong-glyph {
   font-family: "Noto Serif SC", serif;
   font-size: 1rem;

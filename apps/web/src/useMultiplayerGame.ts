@@ -1,12 +1,12 @@
 import { useCallback, useRef, useState } from "react";
 import {
   createGame,
-  SIMPLIFIED_WENZHOU_RULES,
   type Action,
   type GameState,
   type Seat,
 } from "@mahjong/rules-engine";
 import {
+  DEFAULT_MATCH_CONFIG,
   reviveGameState,
   type ClientMessage,
   type LobbySeat,
@@ -14,20 +14,8 @@ import {
   type ServerMessage,
 } from "@mahjong/protocol";
 
+// Use the page's hostname so LAN clients can reach the development server.
 const SERVER_URL = import.meta.env.VITE_SERVER_URL ?? `ws://${window.location.hostname}:8080`;
-
-const DEFAULT_CONFIG: MatchConfig = {
-  ruleset: "hongkong",
-  minFan: 3,
-  useFlowers: true,
-  noFlowersBonus: false,
-  gameLengthRounds: 4,
-  consecutiveDealerBonus: false,
-  timersEnabled: true,
-  timeBankSeconds: 20,
-  timeBankIncrementSeconds: 3,
-  wenzhouRules: SIMPLIFIED_WENZHOU_RULES,
-};
 
 interface StoredSession {
   code: string;
@@ -37,6 +25,7 @@ interface StoredSession {
 
 const SESSION_KEY = "mahjong-mp-session";
 
+// Keep room tokens scoped to a tab so reconnecting cannot take over another tab's seat.
 function loadStoredSession(): StoredSession | null {
   try {
     const raw = sessionStorage.getItem(SESSION_KEY);
@@ -46,12 +35,15 @@ function loadStoredSession(): StoredSession | null {
   }
 }
 
+/* App uses this presence check to select its initial screen without exposing the token. */
 export function hasStoredOnlineSession(): boolean {
   return loadStoredSession() !== null;
 }
 
+/* Match the solo hook's board interface. A placeholder game keeps unconditional board hooks safe
+ * until the first server state arrives. */
 export function useMultiplayerGame() {
-  const [config, setConfig] = useState<MatchConfig>(DEFAULT_CONFIG);
+  const [config, setConfig] = useState<MatchConfig>(DEFAULT_MATCH_CONFIG);
   const [game, setGame] = useState<GameState>(() => createGame({}));
   const [gameOver, setGameOver] = useState(false);
   const [started, setStarted] = useState(false);
@@ -59,6 +51,7 @@ export function useMultiplayerGame() {
   const [mySeat, setMySeat] = useState<Seat | null>(null);
   const [lobbySeats, setLobbySeats] = useState<(LobbySeat | null)[]>([null, null, null, null]);
   const [error, setError] = useState<string | null>(null);
+  // Epoch milliseconds for this viewer's decision deadline; null hides the countdown.
   const [deadlineAt, setDeadlineAt] = useState<number | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
@@ -78,18 +71,12 @@ export function useMultiplayerGame() {
     setError(null);
     setGame(createGame({}));
     setDeadlineAt(null);
-    setConfig((c) => ({ ...DEFAULT_CONFIG, ruleset: c.ruleset, useFlowers: c.ruleset === "hongkong" }));
+    setConfig((c) => ({ ...DEFAULT_MATCH_CONFIG, ruleset: c.ruleset, useFlowers: c.ruleset === "hongkong" }));
   }, []);
 
   const handleMessage = useCallback((message: ServerMessage) => {
     switch (message.type) {
       case "roomCreated":
-        sessionRef.current = { code: message.code, seat: message.seat, token: message.token };
-        sessionStorage.setItem(SESSION_KEY, JSON.stringify(sessionRef.current));
-        setRoomCode(message.code);
-        setMySeat(message.seat);
-        setError(null);
-        return;
       case "joined":
         sessionRef.current = { code: message.code, seat: message.seat, token: message.token };
         sessionStorage.setItem(SESSION_KEY, JSON.stringify(sessionRef.current));
@@ -102,6 +89,7 @@ export function useMultiplayerGame() {
         setError(null);
         return;
       case "lobby":
+        // Only a page reload should silently resume a room with no other occupied seats.
         if (reconnectingRef.current) {
           reconnectingRef.current = false;
           const mySeatNow = sessionRef.current?.seat;
@@ -187,6 +175,7 @@ export function useMultiplayerGame() {
 
   const nextHand = useCallback(() => send({ type: "nextHand" }), [send]);
 
+  // Leaving vacates the seat server-side before clearing the local session.
   const newGame = useCallback(() => {
     send({ type: "leaveRoom" });
     resetToFreshMenu();
@@ -210,6 +199,7 @@ export function useMultiplayerGame() {
     createRoom,
     joinRoom,
     reconnect,
+    // Storage reflects session presence without reading a ref during render.
     hasStoredSession: loadStoredSession() !== null,
   };
 }

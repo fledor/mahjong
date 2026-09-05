@@ -8,6 +8,9 @@ export function calculateShanten(counts: ArrayLike<number>, exposedMelds = 0): n
   return Math.min(standard, sevenPairsShanten(working), thirteenOrphansShanten(working));
 }
 
+/* Estimate the standard Wenzhou shape with five melds and a pair. Remove physical jokers and
+ * subtract their substitution capacity; fold White Dragon proxies into the revealed identity.
+ * Canonical special shapes and pair restrictions are not included in this heuristic. */
 export function calculateWenzhouShanten(
   counts: ArrayLike<number>,
   jokerTile: TileId,

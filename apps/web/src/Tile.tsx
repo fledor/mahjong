@@ -2,6 +2,8 @@ import { useContext, useId, type CSSProperties } from "react";
 import { TileLabelContext } from "./TileLabelContext";
 import { cornerLabel } from "./tileLabel";
 
+/* Vendored art and licenses are listed in public/tiles/NOTICE.md. Flower art retains its original
+ * colors; other faces use the tile's sepia tint. */
 
 export type TileSuit = "p" | "b" | "c" | "h";
 
@@ -148,6 +150,8 @@ export function Tile({
           const fontSize = Math.max(14, Math.round(h * 0.34));
           const gradStops = highlight ? (["#fffaf0", "#f4e5c6"] as const) : (["#fdf6e6", "#edddbe"] as const);
           return (
+            // SVG fill and stroke keep the label outline consistent across browsers.
+            // userSpaceOnUse aligns its gradient with the full tile height.
             <svg
               width={w}
               height={h}

@@ -15,6 +15,7 @@ const WIND_CHAR: Record<string, string> = { dong: "東", nan: "南", xi: "西", 
 const DRAGON_CHAR: Record<string, string> = { zhong: "中", fa: "發", bai: "白" };
 const FLOWER_CHAR = ["春", "夏", "秋", "冬", "梅", "蘭", "菊", "竹"];
 
+/* Translate engine identities to the tile renderer's face codes. */
 export function tileFace(tile: TileId): TileFace {
   if (isFlower(tile)) return { suit: "h", ch: FLOWER_CHAR[tile - 34] };
   if (isWind(tile)) return { suit: "h", ch: WIND_CHAR[windOf(tile)] };

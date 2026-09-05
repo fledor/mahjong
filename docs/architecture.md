@@ -1,0 +1,101 @@
+# Architecture
+
+## Game and match state
+
+`packages/rules-engine` is pure TypeScript without React or transport
+state. `getLegalActions` describes legal choices; `applyAction` applies a
+chosen action. Network callers validate actions before applying them.
+
+A `GameState` describes one hand. `nextHandConfig` carries settlement,
+dealer succession, and round progress into the next hand. Seat wind is
+relative to the current dealer; physical seat identity stays fixed.
+
+`packages/protocol` shares match defaults, match-completion checks, pacing,
+wire types, and typed-array serialization. Match length is enforced after
+a hand ends; zero rounds means endless play.
+
+Claims are prioritized by hu, then gang/peng, then chi, with nearest-seat
+priority within a tier. The first undecided claimant in each tier can act
+simultaneously. A submitted lower-priority claim remains provisional while
+a higher-priority claimant can override it. Drivers recheck current state
+before a delayed automatic action.
+
+Normal draws consume the head of the wall. Flowers and gangs draw
+replacements from its tail. Hong Kong and simplified Wenzhou use the whole
+wall; canonical Wenzhou can reserve its last 16 tiles.
+
+## Solo and multiplayer
+
+`useGame` owns local game state and bot timers. `useMultiplayerGame` receives
+authoritative server state and exposes a similar interface to the board.
+Both hooks run unconditionally; the online hook connects only on a room
+creation, join, or reconnect request.
+
+The server stores rooms in memory. An empty seat is bot-controlled. A
+disconnected seat retains its token and becomes bot-controlled until its
+owner reconnects. An explicit leave vacates the seat. Joining during a
+match can replace an unclaimed bot seat.
+
+Before broadcasting, the server redacts each recipient's view separately:
+other players' concealed tiles and private claim options are unavailable.
+Each recipient receives only their own decision deadline. Concealed counts
+travel as JSON arrays and are revived as `Uint8Array` values.
+
+Decision clocks reset each hand. Elapsed decision time drains the bank;
+clearing a bank deadline credits the increment, including on timeout.
+The dealer's opening discard is untimed. Provisional claims use a fixed
+response window, while bot and draw delays do not consume a human bank.
+Scheduling precedes broadcasting so clients receive the new deadlines.
+
+Solo games and room reconnect tokens use `sessionStorage`, scoped to the
+tab. The player's last name uses `localStorage`. Restoring a page may resume
+an otherwise empty room; returning to the online screen during the same
+visit offers a fresh lobby when no other player is present.
+
+## Web modules
+
+- `App.tsx`: setup flow, game-board composition, and player interactions.
+- `useBoardScale.ts`: board, hand, and opponent-list measurement and scaling.
+- `useViewport.ts`: responsive queries, card fitting, fullscreen, and orientation.
+- `referenceData.ts`: scoring examples, settings explanations, and rule groups.
+- `PatternTooltip.tsx`: floating examples, inline mobile details, and hand hints.
+- `AmbientTileLayer.tsx`: menu background animation.
+- `Overlays.tsx`: About, reference, and confirmation dialogs.
+- `Tile.tsx`, `tileArt.ts`, and label utilities: tile faces and optional labels.
+
+## Layout constraints
+
+Reserve the maximum hand, concealed rack, and exposed meld space before
+those tiles appear. Drawing, discarding, or claiming must not resize the
+surrounding board. Portrait hands wrap at six tiles per row; landscape
+uses a single row and places opponents beside the felt.
+
+Board scaling uses untransformed dimensions. The hand and landscape
+opponent list receive independent nested scales within their own width
+and height budgets. Measurements must run when the board subtree mounts,
+including after the menu's despawn phase. Content changes and viewport
+changes both require measurement.
+
+Keep CSS declaration order and responsive specificity intact when moving
+styles. Several JS reservations correspond to CSS padding, gaps, and
+borders. Update both sides when changing those dimensions.
+
+A discard flash must end at the real tile's position, rotation, and size.
+Hide the destination before paint, and stop the flash if a claim removes
+that tile from the discard pile.
+
+Fullscreen and orientation requests remain tied to explicit clicks.
+Freeze shared safe-area insets at mount to prevent fixed controls from
+moving when browser chrome changes; portrait fullscreen adds separate
+clearance. The landscape mobile query uses device height so fullscreen
+cannot switch the phone into the desktop layout.
+
+## Offline assets
+
+The service worker precaches tile art, fonts, icons, and the app shell.
+The Vite plugin adds content-hashed JS/CSS filenames to the built worker.
+An offline load requires a prior completed online installation. Online
+multiplayer still requires its server connection.
+
+Keep the tile and font lists in `public/sw.js` aligned with the vendored
+files when adding assets. Preserve their license notices.

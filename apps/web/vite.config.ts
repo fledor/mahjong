@@ -3,6 +3,8 @@ import { join } from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 
+/* Precache the content-hashed bundles during service-worker installation so a later offline load
+ * has the app code. */
 function precacheBundleAssets(): Plugin {
   return {
     name: 'precache-bundle-assets',
