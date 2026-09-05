@@ -972,6 +972,30 @@ describe("wenzhou", () => {
     expect(scoreWinner(won)).toBeNull();
   });
 
+  it("getLegalActions actually offers a claim action for a Wenzhou hu completed by a chi + a held joker", () => {
+    const joker = parseTile("9o");
+    const discarder = parseHand("1t 2t 3t 4t 5t 6t 7t 8t 9t 1o 2o 3o xi bei zhong fa bai");
+    const claimant = parseHand("1w 1w 1w dong dong dong zhong zhong zhong fa fa fa bai bai 3t 9o");
+    const state = makeState([discarder, claimant, empty(), empty()], {
+      phase: "discard",
+      current: 0,
+      ruleset: "wenzhou",
+      jokerTile: joker,
+    });
+    const five_t = parseTile("5t");
+    expect(claimant[five_t]).toBe(0);
+    const after = applyAction(state, 0, { type: "discard", tile: five_t });
+    expect(after.openClaims).toEqual([{ seat: 1, type: "hu" }]);
+
+    const offered = getLegalActions(after, 1);
+    const claimAction = offered.find((a) => a.type === "claim");
+    expect(claimAction).toBeDefined();
+
+    const won = applyAction(after, 1, claimAction!);
+    expect(won.winner).toBe(1);
+    expect(won.winnerType).toBe("hu");
+  });
+
   it("credits the winner's own score by one win, not fan-based points", () => {
     const hand = parseHand(
       "1w 1w 1w 2t 2t 2t dong dong dong zhong zhong zhong nan nan 5o 5o 5o",

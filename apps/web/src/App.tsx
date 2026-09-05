@@ -98,10 +98,17 @@ const MIN_BOARD_SCALE = 0.3;
 
 const CORNER_RESERVE_WIDTH = 240 + 20 + 20;
 
-const MOBILE_CORNER_RESERVE_WIDTH = 130 + 20;
+const MOBILE_CORNER_RESERVE_WIDTH = 130 + 36;
+const MOBILE_LANDSCAPE_RIGHT_RESERVE_WIDTH = 68;
+const MOBILE_LANDSCAPE_LEFT_GAP = 24;
+const MOBILE_LANDSCAPE_HAND_RIGHT_RESERVE_WIDTH = 24;
+const MOBILE_LANDSCAPE_OPP_MAX_RATIO = 1.6;
+const LANDSCAPE_HAND_GAP = 45;
 
 
 const MOBILE_HAND_MIN_SCALE = 0.8;
+
+const MOBILE_LANDSCAPE_HAND_MIN_SCALE = 1.3;
 
 const PORTRAIT_GAP_BOOST_MAX = 140;
 
@@ -120,6 +127,10 @@ function useBoardScale(
   handRowRef: RefObject<HTMLDivElement | null> | null,
   handFooterRef: RefObject<HTMLDivElement | null> | null,
   topBarRef: RefObject<HTMLDivElement | null> | null,
+  enableLegibilityBoost: boolean,
+  boardWidthRef: RefObject<HTMLDivElement | null> | null,
+  landscapeRightReserve: number | null,
+  oppListRef: RefObject<HTMLDivElement | null> | null,
 ): void {
   useEffect(() => {
     const update = () => {
@@ -134,16 +145,40 @@ function useBoardScale(
         1,
         (window.visualViewport?.width ?? window.innerWidth) - shellPadding.width - chromeReserve.width,
       );
-      let scale = Math.min(availableHeight / el.offsetHeight, availableWidth / el.offsetWidth);
+      const widthEl = boardWidthRef?.current ?? el;
+      const handFooterNaturalHeight = handFooterRef?.current?.offsetHeight ?? 0;
+      const landscapeFullStackHeightTerm = boardWidthRef
+        ? availableHeight / (widthEl.offsetTop + widthEl.offsetHeight + LANDSCAPE_HAND_GAP + handFooterNaturalHeight)
+        : Infinity;
+      let scale = Math.min(
+        availableHeight / el.offsetHeight,
+        availableWidth / widthEl.offsetWidth,
+        landscapeFullStackHeightTerm,
+      );
       scale = Math.max(scale, MIN_BOARD_SCALE);
       scale = Math.min(scale, MAX_BOARD_SCALE);
       document.documentElement.style.setProperty("--board-scale", String(scale));
+      const landscapeHandTop = boardWidthRef ? widthEl.offsetTop + widthEl.offsetHeight + LANDSCAPE_HAND_GAP : null;
+      if (landscapeHandTop !== null) {
+        document.documentElement.style.setProperty("--landscape-hand-top", `${landscapeHandTop}px`);
+      }
       let effectiveHandScale = handMinScale === null ? scale : Math.max(handMinScale, scale);
       const handEl = handRowRef?.current;
+      const handFooterElForWidth = handFooterRef?.current;
       if (handEl && handEl.offsetWidth > 0) {
-        effectiveHandScale = Math.min(effectiveHandScale, availableWidth / handEl.offsetWidth);
+        if (landscapeRightReserve !== null && handFooterElForWidth) {
+          const handStartLeft = handFooterElForWidth.getBoundingClientRect().left;
+          const viewportWidthPx = window.visualViewport?.width ?? window.innerWidth;
+          const maxHandRowWidth = Math.max(1, viewportWidthPx - landscapeRightReserve - handStartLeft);
+          effectiveHandScale = Math.min(effectiveHandScale, maxHandRowWidth / handEl.offsetWidth);
+        } else {
+          effectiveHandScale = Math.min(effectiveHandScale, availableWidth / handEl.offsetWidth);
+        }
       }
-      const spareHeight = Math.max(0, availableHeight - el.offsetHeight * scale);
+      const spareHeight =
+        landscapeHandTop !== null
+          ? Math.max(0, availableHeight - (landscapeHandTop + handFooterNaturalHeight) * scale)
+          : Math.max(0, availableHeight - el.offsetHeight * scale);
       const handFooterEl = handFooterRef?.current;
       if (handFooterEl && handFooterEl.offsetHeight > 0) {
         effectiveHandScale = Math.min(effectiveHandScale, scale + spareHeight / handFooterEl.offsetHeight);
@@ -155,15 +190,35 @@ function useBoardScale(
       const gapBoost = topBarRef ? Math.min(remainingSpare, PORTRAIT_GAP_BOOST_MAX) : 0;
       document.documentElement.style.setProperty("--portrait-gap-boost-top", `${gapBoost * 0.4}px`);
       document.documentElement.style.setProperty("--portrait-gap-boost-bottom", `${gapBoost * 0.6}px`);
-      const legibilityRatio = topBarRef
+      const legibilityRatio = enableLegibilityBoost
         ? Math.min(Math.max(MOBILE_LEGIBILITY_MIN_SCALE, scale) / scale, MOBILE_LEGIBILITY_MAX_RATIO)
         : 1;
       document.documentElement.style.setProperty("--mobile-legibility-boost", String(legibilityRatio));
+      let oppScaleRatio = 1;
+      const oppListEl = oppListRef?.current;
+      const handFooterElForOpp = handFooterRef?.current;
+      if (oppListEl && oppListEl.offsetWidth > 0 && oppListEl.offsetHeight > 0 && boardWidthRef) {
+        const oppListRect = oppListEl.getBoundingClientRect();
+        const viewportWidthPx = window.visualViewport?.width ?? window.innerWidth;
+        const maxOppListWidth = Math.max(1, viewportWidthPx - MOBILE_LANDSCAPE_RIGHT_RESERVE_WIDTH - oppListRect.left);
+        const widthAbsScale = maxOppListWidth / oppListEl.offsetWidth;
+        const maxOppListHeight = handFooterElForOpp
+          ? Math.max(1, handFooterElForOpp.getBoundingClientRect().top - oppListRect.top - 10)
+          : Infinity;
+        const heightAbsScale = maxOppListHeight / oppListEl.offsetHeight;
+        const effectiveOppScale = Math.max(
+          scale,
+          Math.min(widthAbsScale, heightAbsScale, scale * MOBILE_LANDSCAPE_OPP_MAX_RATIO),
+        );
+        oppScaleRatio = effectiveOppScale / scale;
+      }
+      document.documentElement.style.setProperty("--opp-scale-ratio", String(oppScaleRatio));
     };
     update();
     const resizeObserver = new ResizeObserver(update);
     resizeObserver.observe(document.documentElement);
     if (scaleRef.current) resizeObserver.observe(scaleRef.current);
+    if (boardWidthRef?.current) resizeObserver.observe(boardWidthRef.current);
     if (topBarRef?.current) resizeObserver.observe(topBarRef.current);
     window.visualViewport?.addEventListener("resize", update);
     window.addEventListener("orientationchange", update);
@@ -183,7 +238,66 @@ function useBoardScale(
     handRowRef,
     handFooterRef,
     topBarRef,
+    enableLegibilityBoost,
+    boardWidthRef,
+    landscapeRightReserve,
+    oppListRef,
   ]);
+}
+
+function useCornerFit(
+  ref: RefObject<HTMLDivElement | null>,
+  mounted: boolean,
+  topOffset: number,
+  bottomMargin: number,
+): void {
+  useEffect(() => {
+    if (!mounted) return;
+    const update = () => {
+      const el = ref.current;
+      if (!el) return;
+      const available = Math.max(1, window.innerHeight - topOffset - bottomMargin);
+      const natural = el.offsetHeight;
+      const scale = natural > 0 ? Math.min(1, available / natural) : 1;
+      el.style.setProperty("--corner-fit-scale", String(scale));
+    };
+    update();
+    const resizeObserver = new ResizeObserver(update);
+    resizeObserver.observe(document.documentElement);
+    if (ref.current) resizeObserver.observe(ref.current);
+    window.visualViewport?.addEventListener("resize", update);
+    window.addEventListener("orientationchange", update);
+    return () => {
+      resizeObserver.disconnect();
+      window.visualViewport?.removeEventListener("resize", update);
+      window.removeEventListener("orientationchange", update);
+    };
+  }, [ref, mounted, topOffset, bottomMargin]);
+}
+
+function useFitScale(ref: RefObject<HTMLDivElement | null>, mounted: boolean, margin: number): void {
+  useEffect(() => {
+    if (!mounted) return;
+    const update = () => {
+      const el = ref.current;
+      if (!el) return;
+      const availableWidth = Math.max(1, window.innerWidth - margin * 2);
+      const availableHeight = Math.max(1, window.innerHeight - margin * 2);
+      const scale = Math.min(1, availableWidth / el.offsetWidth, availableHeight / el.offsetHeight);
+      el.style.setProperty("--fit-scale", String(scale));
+    };
+    update();
+    const resizeObserver = new ResizeObserver(update);
+    resizeObserver.observe(document.documentElement);
+    if (ref.current) resizeObserver.observe(ref.current);
+    window.visualViewport?.addEventListener("resize", update);
+    window.addEventListener("orientationchange", update);
+    return () => {
+      resizeObserver.disconnect();
+      window.visualViewport?.removeEventListener("resize", update);
+      window.removeEventListener("orientationchange", update);
+    };
+  }, [ref, mounted, margin]);
 }
 
 const MOBILE_BREAKPOINT_QUERY = "(max-width: 840px), (max-device-height: 500px) and (pointer: coarse)";
@@ -463,17 +577,46 @@ const HAND_TILE_W = 56;
 const HAND_TILE_H = 78;
 const MOBILE_HAND_TILE_W = 65;
 const MOBILE_HAND_TILE_H = 90;
+const MOBILE_LANDSCAPE_HAND_TILE_W = 90;
+const MOBILE_LANDSCAPE_HAND_TILE_H = 125;
 const HAND_GAP = 5;
 const HAND_PAD_X = 18;
 const HAND_PAD_Y = 14;
 const DRAWN_GAP = 10;
 
+const PLAYER_MELD_TILE_W = 36;
+const PLAYER_MELD_TILE_H = 49;
+
 const FLASH_TILE_W = 72;
 const FLASH_TILE_H = 98;
 const MOBILE_FLASH_TILE_W = 100;
 const MOBILE_FLASH_TILE_H = 136;
+const MOBILE_LANDSCAPE_FLASH_TILE_W = 108;
+const MOBILE_LANDSCAPE_FLASH_TILE_H = 147;
 const FLASH_DURATION_MS = 700;
 
+
+function TileLabelToggleButton({
+  className,
+  showTileLabels,
+  onToggle,
+}: {
+  className: string;
+  showTileLabels: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={className}
+      onClick={onToggle}
+      aria-pressed={showTileLabels}
+      aria-label={showTileLabels ? "Hide tile labels" : "Show tile labels"}
+    >
+      {showTileLabels ? "A" : <span className="zhong-glyph">中</span>}
+    </button>
+  );
+}
 
 function WindBadge({ seat, dealer }: { seat: Seat; dealer: Seat }) {
   const wind = seatWindOf(seat, dealer);
@@ -545,10 +688,10 @@ function Rotated({
   );
 }
 
-function BackTile({ side }: { side: Side }) {
+function BackTile({ side, size }: { side: Side; size?: { w: number; h: number } }) {
   const vertical = side === "left" || side === "right";
-  const w = vertical ? DISCARD_TILE_H : DISCARD_TILE_W;
-  const h = vertical ? DISCARD_TILE_W : DISCARD_TILE_H;
+  const w = size ? size.w : vertical ? DISCARD_TILE_H : DISCARD_TILE_W;
+  const h = size ? size.h : vertical ? DISCARD_TILE_W : DISCARD_TILE_H;
   const shadow =
     side === "top"
       ? "0 -3px 0 #1a3a2a, 0 -6px 0 #0c1c14, 0 -9px 10px rgba(0,0,0,.5)"
@@ -712,6 +855,55 @@ function OpponentPanel({
             </div>
           </>
         )}
+      </div>
+    </div>
+  );
+}
+
+function OpponentListItem({
+  seat,
+  game,
+  mySeat,
+  lobbySeats,
+  hoveredTile,
+  setHoveredTile,
+}: {
+  seat: Seat;
+  game: GameState;
+  mySeat: Seat;
+  lobbySeats?: (LobbySeat | null)[];
+  hoveredTile: TileId | null;
+  setHoveredTile: (t: TileId | null) => void;
+}) {
+  const player = game.players[seat]!;
+  const isTurn = (game.phase === "draw" || game.phase === "discard") && game.current === seat;
+  const count = concealedCount(player);
+  const maxOppTiles = maxHandTiles(game.ruleset);
+  const backsWidth = DISCARD_TILE_W * maxOppTiles + 3 * (maxOppTiles - 1);
+  return (
+    <div className={`opp-list-item${isTurn ? " opp-list-item--active" : ""}`}>
+      <div className="opp-list-label">
+        <span className={`opp-name${seat === game.dealer ? " opp-name--dealer" : ""}`}>
+          {seatDisplayName(seat, mySeat, lobbySeats)}
+        </span>
+        <WindBadge seat={seat} dealer={game.dealer} />
+      </div>
+      <div
+        className={`opp-list-backs${isTurn ? " opp-list-backs--active" : ""}`}
+        style={{ width: backsWidth }}
+      >
+        {Array.from({ length: count }).map((_, i) => (
+          <BackTile side="top" key={i} />
+        ))}
+      </div>
+      <div className="opp-list-melds">
+        <MeldGroup
+          melds={player.melds}
+          flowers={player.flowers}
+          rotation={0}
+          hoveredTile={hoveredTile}
+          setHoveredTile={setHoveredTile}
+        />
       </div>
     </div>
   );
@@ -895,15 +1087,16 @@ function DiscardFlash({
   tile,
   dx,
   dy,
-  isMobile,
+  flashW,
+  flashH,
 }: {
   zone: Side;
   tile: TileId;
   dx: number;
   dy: number;
-  isMobile: boolean;
+  flashW: number;
+  flashH: number;
 }) {
-  const flashW = isMobile ? MOBILE_FLASH_TILE_W : FLASH_TILE_W;
   return (
     <div className={`discard-cell discard-cell--${zone} discard-flash`}>
       <div
@@ -918,7 +1111,7 @@ function DiscardFlash({
           } as CSSProperties
         }
       >
-        <Tile face={tileFace(tile)} w={flashW} h={isMobile ? MOBILE_FLASH_TILE_H : FLASH_TILE_H} />
+        <Tile face={tileFace(tile)} w={flashW} h={flashH} />
       </div>
     </div>
   );
@@ -998,6 +1191,29 @@ function PatternTooltip({
       )}
       <p className="pattern-tooltip-desc">{description}</p>
     </div>
+  );
+}
+
+function InlinePatternDetail({
+  tiles,
+  fillerTiles = [],
+  description,
+  onToggle,
+}: PatternInfo & { onToggle: () => void }) {
+  return (
+    <li className="rules-row-detail" onClick={onToggle}>
+      {tiles.length > 0 && (
+        <div className="pattern-tooltip-tiles">
+          {tiles.map((tile, i) => (
+            <Tile face={tileFace(tile)} w={22} h={30} key={`t${i}`} />
+          ))}
+          {fillerTiles.map((tile, i) => (
+            <Tile face={tileFace(tile)} w={22} h={30} key={`f${i}`} style={PATTERN_FILLER_STYLE} />
+          ))}
+        </div>
+      )}
+      <p className="pattern-tooltip-desc">{description}</p>
+    </li>
   );
 }
 
@@ -1441,6 +1657,8 @@ function WinBanner({
   onNewGame: () => void;
   gameOver: boolean;
 }) {
+  const cardRef = useRef<HTMLDivElement>(null);
+  useFitScale(cardRef, true, 16);
   const settlement = settleScore(game);
   const finalStandings = gameOver && (
     <div className="win-score">
@@ -1460,7 +1678,7 @@ function WinBanner({
   if (game.phase === "draw-game") {
     return (
       <div className="win-overlay">
-        <div className="win-card">
+        <div className="win-card" ref={cardRef}>
           <h2>{gameOver ? "Game over" : "Draw game"}</h2>
           {!gameOver && <p>The wall is exhausted with no winner.</p>}
           <div className="win-hands">
@@ -1512,7 +1730,7 @@ function WinBanner({
   );
   return (
     <div className="win-overlay">
-      <div className="win-card">
+      <div className="win-card" ref={cardRef}>
         <h2>
           {seatDisplayName(game.winner, mySeat, lobbySeats)} won by {game.winnerType === "hu" ? "hu" : "zimo"}
         </h2>
@@ -2391,6 +2609,25 @@ function ConfirmLeaveOverlay({ onConfirm, onCancel }: { onConfirm: () => void; o
   );
 }
 
+function RotateFullscreenOverlay({ onConfirm, onCancel }: { onConfirm: () => void; onCancel: () => void }) {
+  return (
+    <div className="win-overlay" onClick={onCancel}>
+      <div className="win-card" onClick={(e) => e.stopPropagation()}>
+        <h2>Enter fullscreen?</h2>
+        <p>More room without the address bar.</p>
+        <div className="win-actions">
+          <button type="button" className="btn-pixel" onClick={onConfirm}>
+            Fullscreen
+          </button>
+          <button type="button" className="btn-pixel btn-pixel--ghost" onClick={onCancel}>
+            Not now
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function InfoOverlay({
   topics,
   openTopic,
@@ -2607,11 +2844,20 @@ function App() {
   const isMobile = useIsMobile();
   const isPortrait = usePortraitLayout();
   const tableRef = useRef<HTMLDivElement>(null);
+  const boardWidthRef = useRef<HTMLDivElement>(null);
+  const oppListRef = useRef<HTMLDivElement>(null);
   const handRowRef = useRef<HTMLDivElement>(null);
   const handFooterRef = useRef<HTMLDivElement>(null);
   const portraitTopBarRef = useRef<HTMLDivElement>(null);
+  const cornerLeftRef = useRef<HTMLDivElement>(null);
+  useCornerFit(cornerLeftRef, !showMenu, 18, 18);
   const boardChromeReserve = isMobile
-    ? { width: (isPortrait ? 0 : MOBILE_CORNER_RESERVE_WIDTH) * 2, height: 0 }
+    ? {
+        width: isPortrait
+          ? 0
+          : MOBILE_CORNER_RESERVE_WIDTH + MOBILE_LANDSCAPE_LEFT_GAP + MOBILE_LANDSCAPE_RIGHT_RESERVE_WIDTH,
+        height: 0,
+      }
     : { width: CORNER_RESERVE_WIDTH * 2, height: 0 };
   const boardShellPadding = isMobile
     ? { width: MOBILE_SHELL_HORIZONTAL_PADDING, height: SHELL_VERTICAL_PADDING }
@@ -2621,10 +2867,14 @@ function App() {
     !showMenu,
     boardShellPadding,
     boardChromeReserve,
-    isMobile ? MOBILE_HAND_MIN_SCALE : null,
+    isMobile ? (isPortrait ? MOBILE_HAND_MIN_SCALE : MOBILE_LANDSCAPE_HAND_MIN_SCALE) : null,
     isMobile ? handRowRef : null,
     isMobile ? handFooterRef : null,
     isMobile && isPortrait ? portraitTopBarRef : null,
+    isMobile,
+    isMobile && !isPortrait ? boardWidthRef : null,
+    isMobile && !isPortrait ? MOBILE_LANDSCAPE_HAND_RIGHT_RESERVE_WIDTH : null,
+    isMobile && !isPortrait ? oppListRef : null,
   );
   const [hoveredTile, setHoveredTile] = useState<TileId | null>(null);
   const [hoverIndex, setHoverIndex] = useState(-1);
@@ -2636,6 +2886,12 @@ function App() {
   const [infoOverlayOpen, setInfoOverlayOpen] = useState(false);
   const { isFullscreen, isSupported: fullscreenSupported, toggleFullscreen } = useFullscreen();
   const { isSupported: orientationLockSupported, toggleOrientation } = useOrientationLock();
+  const [rotatePromptDismissed, setRotatePromptDismissed] = useState(false);
+  useEffect(() => {
+    if (isPortrait) setRotatePromptDismissed(false);
+  }, [isPortrait]);
+  const rotateFullscreenPromptOpen =
+    !showMenu && isMobile && fullscreenSupported && !isPortrait && !isFullscreen && !rotatePromptDismissed;
   const fullscreenButton = isMobile && fullscreenSupported && (
     <button
       type="button"
@@ -2879,10 +3135,10 @@ function App() {
     isMyDiscardTurn && hoverIndex !== -1 ? waitsAfterDiscard(game, mySeat, handTiles[hoverIndex]!) : [];
 
   const maxHand = maxHandTiles(game.ruleset);
-  const handRowTiles = isMobile ? Math.min(MOBILE_HAND_ROW_TILES, maxHand) : maxHand;
-  const handTileW = isMobile ? MOBILE_HAND_TILE_W : HAND_TILE_W;
-  const handTileH = isMobile ? MOBILE_HAND_TILE_H : HAND_TILE_H;
-  const handRowWidth = handTileW * handRowTiles + HAND_GAP * (handRowTiles - 1) + HAND_PAD_X * 2 + DRAWN_GAP;
+  const handRowTiles = isMobile && isPortrait ? Math.min(MOBILE_HAND_ROW_TILES, maxHand) : maxHand;
+  const handTileW = isMobile ? (isPortrait ? MOBILE_HAND_TILE_W : MOBILE_LANDSCAPE_HAND_TILE_W) : HAND_TILE_W;
+  const handTileH = isMobile ? (isPortrait ? MOBILE_HAND_TILE_H : MOBILE_LANDSCAPE_HAND_TILE_H) : HAND_TILE_H;
+  const handRowWidth = handTileW * handRowTiles + HAND_GAP * (handRowTiles - 1) + HAND_PAD_X * 2 + DRAWN_GAP + 4;
   const handRowMaxRows = isMobile ? Math.ceil(maxHand / handRowTiles) : 1;
   const handRowMinHeight = handTileH * handRowMaxRows + HAND_GAP * (handRowMaxRows - 1) + HAND_PAD_Y * 2 + 4;
 
@@ -2890,37 +3146,45 @@ function App() {
     <>
       <ul className="rules-list">
         {FAN_VALUES_SORTED.filter((entry) => entry.name !== "No Flowers" || game.noFlowersBonus).map((entry) => (
-          <li
-            className="rules-row"
-            key={entry.name}
-            onMouseEnter={() => setHoveredPattern(entry.name)}
-            onMouseLeave={() => setHoveredPattern(null)}
-            onClick={() => togglePattern(entry.name)}
-          >
-            <span className="rules-name">{entry.name}</span>
-            <span className="rules-fan">{entry.fan}</span>
-            {(hoveredPattern === entry.name || pinnedPattern === entry.name) && PATTERN_INFO[entry.name] && (
-              <PatternTooltip {...PATTERN_INFO[entry.name]!} />
+          <Fragment key={entry.name}>
+            <li
+              className="rules-row"
+              onMouseEnter={() => setHoveredPattern(entry.name)}
+              onMouseLeave={() => setHoveredPattern(null)}
+              onClick={() => togglePattern(entry.name)}
+            >
+              <span className="rules-name">{entry.name}</span>
+              <span className="rules-fan">{entry.fan}</span>
+              {!isMobile && (hoveredPattern === entry.name || pinnedPattern === entry.name) && PATTERN_INFO[entry.name] && (
+                <PatternTooltip {...PATTERN_INFO[entry.name]!} />
+              )}
+            </li>
+            {isMobile && pinnedPattern === entry.name && PATTERN_INFO[entry.name] && (
+              <InlinePatternDetail {...PATTERN_INFO[entry.name]!} onToggle={() => togglePattern(entry.name)} />
             )}
-          </li>
+          </Fragment>
         ))}
       </ul>
       <div className="rules-divider" />
       <div className="rules-title">LIMIT HANDS</div>
       <ul className="rules-list">
         {LIMIT_HANDS.map((name) => (
-          <li
-            className="rules-row"
-            key={name}
-            onMouseEnter={() => setHoveredPattern(name)}
-            onMouseLeave={() => setHoveredPattern(null)}
-            onClick={() => togglePattern(name)}
-          >
-            <span className="rules-name rules-name--limit">{name}</span>
-            {(hoveredPattern === name || pinnedPattern === name) && PATTERN_INFO[name] && (
-              <PatternTooltip {...PATTERN_INFO[name]!} />
+          <Fragment key={name}>
+            <li
+              className="rules-row"
+              onMouseEnter={() => setHoveredPattern(name)}
+              onMouseLeave={() => setHoveredPattern(null)}
+              onClick={() => togglePattern(name)}
+            >
+              <span className="rules-name rules-name--limit">{name}</span>
+              {!isMobile && (hoveredPattern === name || pinnedPattern === name) && PATTERN_INFO[name] && (
+                <PatternTooltip {...PATTERN_INFO[name]!} />
+              )}
+            </li>
+            {isMobile && pinnedPattern === name && PATTERN_INFO[name] && (
+              <InlinePatternDetail {...PATTERN_INFO[name]!} onToggle={() => togglePattern(name)} />
             )}
-          </li>
+          </Fragment>
         ))}
       </ul>
     </>
@@ -3003,7 +3267,10 @@ function App() {
 
   return (
     <TileLabelContext.Provider value={showTileLabels}>
-    <div className="app-shell" style={{ "--portrait-nudge": portraitFullscreenNudge } as CSSProperties}>
+    <div
+      className={`app-shell${isMobile && !isPortrait ? " app-shell--landscape-board" : ""}`}
+      style={{ "--portrait-nudge": portraitFullscreenNudge } as CSSProperties}
+    >
       <div className="crt-overlay" />
       <div className="vignette-overlay" />
       {startPhase === "sweeping" && <div className="crt-sweep-line" />}
@@ -3029,12 +3296,13 @@ function App() {
               onClick={() => setInfoOverlayOpen(true)}
               aria-label="Rules & reference"
             >
-              i
+              <span className="pixel-i-icon" />
             </button>
-            <label className="portrait-header-tile-labels-toggle">
-              <span>Aa</span>
-              <input type="checkbox" checked={showTileLabels} onChange={(e) => setShowTileLabels(e.target.checked)} />
-            </label>
+            <TileLabelToggleButton
+              className="portrait-header-tile-labels-toggle"
+              showTileLabels={showTileLabels}
+              onToggle={() => setShowTileLabels((v) => !v)}
+            />
             {mode === "online" && (
               <span className="portrait-top-bar-online">
                 {onlineRealCount}P{onlineBotCount > 0 && ` · ${onlineBotCount}B`}
@@ -3074,7 +3342,7 @@ function App() {
           </div>
         </div>
       ) : (
-        <div className={`corner corner--left${cornerVisibility}`}>
+        <div className={`corner corner--left${cornerVisibility}`} ref={cornerLeftRef}>
           <div className="brand-box">
             <button type="button" className="brand-title" onClick={() => setConfirmLeaveOpen(true)}>MAHJONG</button>
             <div className="brand-rule" />
@@ -3136,11 +3404,45 @@ function App() {
         </div>
       )}
 
-      <div className={`table-scale${startPhase === "sweeping" ? " table-scale--sweeping" : ""}`} ref={tableRef}>
-      <main className="board">
-        <OpponentPanel side="top" game={game} mySeat={mySeat} lobbySeats={onlineLobbySeats} hoveredTile={hoveredTile} setHoveredTile={setHoveredTile} />
-        <OpponentPanel side="left" game={game} mySeat={mySeat} lobbySeats={onlineLobbySeats} hoveredTile={hoveredTile} setHoveredTile={setHoveredTile} />
-        <OpponentPanel side="right" game={game} mySeat={mySeat} lobbySeats={onlineLobbySeats} hoveredTile={hoveredTile} setHoveredTile={setHoveredTile} />
+      <div
+        className={`table-scale${startPhase === "sweeping" ? " table-scale--sweeping" : ""}`}
+        ref={tableRef}
+      >
+      <main className={`board${isMobile && !isPortrait ? " board--landscape-list" : ""}`} ref={boardWidthRef}>
+        {isMobile && !isPortrait ? (
+          <div className="opp-list" ref={oppListRef}>
+            {[1, 2, 3].map((offset) => {
+              const seat = ((mySeat + offset) % 4) as Seat;
+              return (
+                <OpponentListItem
+                  key={seat}
+                  seat={seat}
+                  game={game}
+                  mySeat={mySeat}
+                  lobbySeats={onlineLobbySeats}
+                  hoveredTile={hoveredTile}
+                  setHoveredTile={setHoveredTile}
+                />
+              );
+            })}
+            <div className="opp-list-player-melds">
+              <MeldGroup
+                melds={human.melds}
+                flowers={human.flowers}
+                rotation={0}
+                tileSize={{ w: PLAYER_MELD_TILE_W, h: PLAYER_MELD_TILE_H }}
+                hoveredTile={hoveredTile}
+                setHoveredTile={setHoveredTile}
+              />
+            </div>
+          </div>
+        ) : (
+          <>
+            <OpponentPanel side="top" game={game} mySeat={mySeat} lobbySeats={onlineLobbySeats} hoveredTile={hoveredTile} setHoveredTile={setHoveredTile} />
+            <OpponentPanel side="left" game={game} mySeat={mySeat} lobbySeats={onlineLobbySeats} hoveredTile={hoveredTile} setHoveredTile={setHoveredTile} />
+            <OpponentPanel side="right" game={game} mySeat={mySeat} lobbySeats={onlineLobbySeats} hoveredTile={hoveredTile} setHoveredTile={setHoveredTile} />
+          </>
+        )}
 
         <div className="felt">
           <div className="felt-inner">
@@ -3191,7 +3493,20 @@ function App() {
                     tile={flash!.tile}
                     dx={flash!.dx}
                     dy={flash!.dy}
-                    isMobile={isMobile}
+                    flashW={
+                      isMobile && !isPortrait
+                        ? MOBILE_LANDSCAPE_FLASH_TILE_W
+                        : isMobile
+                          ? MOBILE_FLASH_TILE_W
+                          : FLASH_TILE_W
+                    }
+                    flashH={
+                      isMobile && !isPortrait
+                        ? MOBILE_LANDSCAPE_FLASH_TILE_H
+                        : isMobile
+                          ? MOBILE_FLASH_TILE_H
+                          : FLASH_TILE_H
+                    }
                   />
                 )}
                 {(canZimo || canFlowerWin || gangActions.length > 0 || myClaim || canMaidi || canDingdi) && (
@@ -3219,24 +3534,34 @@ function App() {
 
       <footer className="hand-footer" ref={handFooterRef}>
         <div className="hand-footer-inner">
-          <div className="hand-label-float">
-            {!isMobile && (
-              <span className="hand-label-id">
-                <span className={`hand-label-name${mySeat === game.dealer ? " hand-label-name--dealer" : ""}`}>
-                  {seatDisplayName(mySeat, mySeat, onlineLobbySeats)}
+          {!(isMobile && !isPortrait) && (
+            <div className="hand-label-float">
+              {!isMobile && (
+                <span className="hand-label-id">
+                  <span className={`hand-label-name${mySeat === game.dealer ? " hand-label-name--dealer" : ""}`}>
+                    {seatDisplayName(mySeat, mySeat, onlineLobbySeats)}
+                  </span>
+                  <WindBadge seat={mySeat} dealer={game.dealer} />
                 </span>
-                <WindBadge seat={mySeat} dealer={game.dealer} />
+              )}
+              <MeldGroup
+                melds={human.melds}
+                flowers={human.flowers}
+                rotation={0}
+                tileSize={{ w: 30, h: 42 }}
+                hoveredTile={hoveredTile}
+                setHoveredTile={setHoveredTile}
+              />
+            </div>
+          )}
+          {isMobile && !isPortrait && (
+            <span className="hand-list-label">
+              <span className={`hand-label-name${mySeat === game.dealer ? " hand-label-name--dealer" : ""}`}>
+                {seatDisplayName(mySeat, mySeat, onlineLobbySeats)}
               </span>
-            )}
-            <MeldGroup
-              melds={human.melds}
-              flowers={human.flowers}
-              rotation={0}
-              tileSize={{ w: 30, h: 42 }}
-              hoveredTile={hoveredTile}
-              setHoveredTile={setHoveredTile}
-            />
-          </div>
+              <WindBadge seat={mySeat} dealer={game.dealer} />
+            </span>
+          )}
           <div
             className="hand-row"
             ref={handRowRef}
@@ -3279,7 +3604,7 @@ function App() {
                 </div>
               );
             })}
-            {isMobile && (
+            {isMobile && isPortrait && (
               <span className="hand-corner-label">
                 <span className={`hand-label-name${mySeat === game.dealer ? " hand-label-name--dealer" : ""}`}>
                   {seatDisplayName(mySeat, mySeat, onlineLobbySeats)}
@@ -3302,16 +3627,13 @@ function App() {
                 onClick={() => setInfoOverlayOpen(true)}
                 aria-label="Rules & reference"
               >
-                i
+                <span className="pixel-i-icon" />
               </button>
-              <label className="info-tile-labels-toggle">
-                <span>Aa</span>
-                <input
-                  type="checkbox"
-                  checked={showTileLabels}
-                  onChange={(e) => setShowTileLabels(e.target.checked)}
-                />
-              </label>
+              <TileLabelToggleButton
+                className="info-tile-labels-toggle"
+                showTileLabels={showTileLabels}
+                onToggle={() => setShowTileLabels((v) => !v)}
+              />
             </>
           )}
           {fullscreenButton}
@@ -3409,6 +3731,15 @@ function App() {
             goHome();
           }}
           onCancel={() => setConfirmLeaveOpen(false)}
+        />
+      )}
+      {rotateFullscreenPromptOpen && !confirmLeaveOpen && (
+        <RotateFullscreenOverlay
+          onConfirm={() => {
+            toggleFullscreen();
+            setRotatePromptDismissed(true);
+          }}
+          onCancel={() => setRotatePromptDismissed(true)}
         />
       )}
     </div>

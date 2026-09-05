@@ -556,7 +556,9 @@ export function getLegalActions(state: GameState, seat: Seat): Action[] {
       const claimant = state.players[own.seat]!;
       const kind = state.ruleset === "wenzhou" ? wenzhouDiscardKind(tile, state.jokerTile!) : "real";
       const restrictToReal = wenzhouNoWildcardClaims(state);
-      if (own.type === "chi") {
+      if (own.type === "hu") {
+        actions.push({ type: "claim", meld: [tile] });
+      } else if (own.type === "chi") {
         const chis =
           kind === "joker"
             ? possibleWenzhouChisFromWildcard(claimant.concealed, tile, state.jokerTile!, false, restrictToReal)

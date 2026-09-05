@@ -13,12 +13,15 @@ body {
   margin: 0;
   padding: 0;
   background: #1c130d;
+  /* Both, not just body: the browser's real scrolling box is whichever of
+     the two ends up establishing the viewport's scroll (spec-wise that's
+     usually html, propagated from body's own overflow under specific
+     conditions) — only setting this on body left a real, if empty,
+     scrollbar track showing on some mobile browsers regardless of whether
+     body's own content ever actually overflowed. */
+  overflow: hidden;
   -webkit-tap-highlight-color: transparent;
   -webkit-touch-callout: none;
-}
-
-body {
-  overflow: hidden;
 }
 
 a {
