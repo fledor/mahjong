@@ -15,13 +15,7 @@ import { tileFace } from "./tileArt";
 import { seatLabel } from "./seatLabel";
 import { orderHand } from "./handUtils";
 import { useTileDrag } from "./useTileDrag";
-import {
-  discardLocalSize,
-  discardTilePosition,
-  flashOffset,
-  ROTATION,
-  type DiscardGeometry,
-} from "./boardMath";
+import { discardLocalSize, discardTilePosition, ROTATION, type DiscardGeometry } from "./boardMath";
 import {
   DiscardFlash,
   MeldGroup,
@@ -225,27 +219,23 @@ export function MobileLandscapeBoard({
   const claimPanelActive = optionCount > 0;
 
   const [hoveredTile, setHoveredTile] = useState<TileId | null>(null);
-  const bottomZoneRef = useRef<HTMLDivElement>(null);
-  const pendingFlashOriginRef = useRef<{ dx: number; dy: number } | null>(null);
+  const pendingFlashOriginRef = useRef<{ x: number; y: number } | null>(null);
   const [flash, setFlash] = useState<{
     seat: Seat;
     tile: TileId;
     key: number;
     index: number;
-    dx: number;
-    dy: number;
-    startDx: number;
-    startDy: number;
+    startX?: number;
+    startY?: number;
   } | null>(null);
   const prevDiscardsRef = useRef(game.discards);
   useEffect(() => {
     if (game.discards > prevDiscardsRef.current && game.lastDiscard) {
       const { seat, tile } = game.lastDiscard;
       const index = game.players[seat]!.discards.length - 1;
-      const { dx, dy } = flashOffset(sideForSeat(seat, mySeat), index, ZONE_GEOMETRY);
       const origin = seat === mySeat ? pendingFlashOriginRef.current : null;
       pendingFlashOriginRef.current = null;
-      setFlash({ seat, tile, key: game.discards, index, dx, dy, startDx: origin?.dx ?? 0, startDy: origin?.dy ?? 0 });
+      setFlash({ seat, tile, key: game.discards, index, startX: origin?.x, startY: origin?.y });
     }
     prevDiscardsRef.current = game.discards;
   }, [game.discards, game.lastDiscard, game.players, mySeat]);
@@ -256,7 +246,7 @@ export function MobileLandscapeBoard({
   }, [flash]);
   const flashLive = flash !== null && game.players[flash.seat]!.discards.length > flash.index;
 
-  const discardTile = (tile: TileId, origin?: { dx: number; dy: number }) => {
+  const discardTile = (tile: TileId, origin?: { x: number; y: number }) => {
     pendingFlashOriginRef.current = origin ?? null;
     dispatch({ type: "discard", tile });
     setHoveredTile(null);
@@ -269,15 +259,7 @@ export function MobileLandscapeBoard({
     onDrop: (tile, x, y) => {
       if (!canCommitDiscard(tile)) return false;
       if (document.elementFromPoint(x, y)?.closest(".ml-hand-row") != null) return false;
-      const cellRect = bottomZoneRef.current?.getBoundingClientRect();
-      if (!cellRect) {
-        discardTile(tile);
-        return true;
-      }
-      discardTile(tile, {
-        dx: (x - (cellRect.left + cellRect.width / 2)) / scale,
-        dy: (y - (cellRect.top + cellRect.height / 2)) / scale,
-      });
+      discardTile(tile, { x, y });
       return true;
     },
     onDragStart: setHoveredTile,
@@ -408,7 +390,7 @@ export function MobileLandscapeBoard({
                   />
                 </Rotated>
               </div>
-              <div className="ml-zone ml-zone--bottom" ref={bottomZoneRef}>
+              <div className="ml-zone ml-zone--bottom">
                 <Rotated width={ZONE_LOCAL.w} height={ZONE_LOCAL.h} rotation={ROTATION.bottom}>
                   <ZoneSlots
                     tiles={game.players[mySeat]!.discards}
@@ -429,13 +411,12 @@ export function MobileLandscapeBoard({
                   key={flash!.key}
                   zone={sideForSeat(flash!.seat, mySeat)}
                   tile={flash!.tile}
-                  dx={flash!.dx}
-                  dy={flash!.dy}
-                  startDx={flash!.startDx}
-                  startDy={flash!.startDy}
+                  index={flash!.index}
+                  geometry={ZONE_GEOMETRY}
+                  startX={flash!.startX}
+                  startY={flash!.startY}
                   flashW={44}
                   flashH={60}
-                  landingTileW={ZONE_GEOMETRY.tileW}
                   anchorClassName={`ml-zone ml-zone--${sideForSeat(flash!.seat, mySeat)}`}
                 />
               )}

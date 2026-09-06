@@ -3,11 +3,12 @@ import { GameState, PlayerState, Seat } from "./game.js";
 
 export function redactGameStateFor(state: GameState, viewer: Seat): GameState {
   const revealAll = state.phase === "draw-game";
+  const revealWinner = state.phase === "won" && state.winner !== null ? state.winner : null;
   return {
     ...state,
     wall: state.wall.map(() => 0 as TileId),
     players: state.players.map((player, seat) =>
-      seat === viewer || revealAll ? player : redactedPlayer(player),
+      seat === viewer || revealAll || seat === revealWinner ? player : redactedPlayer(player),
     ),
     lastDraw: state.current === viewer ? state.lastDraw : null,
     openClaims: state.openClaims.filter((c) => c.seat === viewer),

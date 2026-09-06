@@ -36,7 +36,7 @@ function ConfirmationOverlay({
   onCancel: () => void;
 }) {
   return (
-    <OverlayCard className="win-card" onClose={onCancel}>
+    <OverlayCard className="win-card confirm-card" onClose={onCancel}>
       <h2>{title}</h2>
       <p>{description}</p>
       <div className="win-actions">

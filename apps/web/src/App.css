@@ -1240,6 +1240,16 @@
   border-color: #e85d5d;
 }
 
+/* Anchor to the actual screen corner on desktop instead of the felt's own corner, clear of the
+ * discard grid and prompt box. */
+@media (min-width: 841px) and (not ((max-height: 500px) and (pointer: coarse))) {
+  .turn-timer {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+  }
+}
+
 .felt-grid-outer {
   position: absolute;
   inset: 0;
@@ -1379,8 +1389,7 @@
   }
   100% {
     opacity: 1;
-    transform: translate(var(--flash-dx, 0px), var(--flash-dy, 0px)) rotate(var(--flash-rot, 0deg))
-      scale(var(--flash-landing-scale, 0.42));
+    transform: translate(0px, 0px) rotate(var(--flash-rot, 0deg)) scale(var(--flash-landing-scale, 0.42));
   }
 }
 
@@ -1597,7 +1606,7 @@
   gap: 18px;
 }
 
-@media (min-width: 841px) {
+@media (min-width: 841px) and (not ((max-height: 500px) and (pointer: coarse))) {
   .setup-shell-content:has(> .setup-shell-stack + :not(.setup-shell-stack)) {
     position: relative;
   }
@@ -1780,7 +1789,7 @@
   width: min(460px, 92vw);
 }
 
-@media (min-width: 841px) {
+@media (min-width: 841px) and (not ((max-height: 500px) and (pointer: coarse))) {
   .setup-card--settings:has(.setup-config-columns) {
     width: min(720px, 92vw);
   }
@@ -2101,12 +2110,19 @@
 .win-overlay {
   position: fixed;
   inset: 0;
-  z-index: 50;
+  z-index: 2000;
   background: rgba(8, 5, 3, 0.65);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 1rem;
+}
+
+@media (min-width: 841px) and (not ((max-height: 500px) and (pointer: coarse))) {
+  .win-overlay:has(> .confirm-card) {
+    align-items: flex-start;
+    padding-top: 30vh;
+  }
 }
 
 /* Shrink large result cards within the viewport without enlarging smaller cards. */

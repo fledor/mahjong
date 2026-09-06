@@ -151,6 +151,22 @@ describe("redactGameStateFor", () => {
     expect(redacted.players[2]!.concealed).toEqual(bot2);
   });
 
+  it("reveals only the winner's real concealed tiles once the hand ends in a win", () => {
+    const winnerHand = parseHand("2w 3w 4w 5t 6t 7t 8o 9o 9o dong dong nan nan");
+    const otherHand = parseHand("5w 6w 7w 2t 3t 4t 1o 2o 3o xi xi bei bei");
+    const state = makeState([empty(), winnerHand, otherHand, empty()], {
+      phase: "won",
+      winner: 1,
+      winnerType: "hu",
+    });
+    const redacted = redactGameStateFor(state, 0);
+    expect(redacted.players[1]!.concealed).toEqual(winnerHand);
+    // The non-winning seat's hand stays hidden — only the winning hand is shown at a real table.
+    const fake = redacted.players[2]!.concealed;
+    expect(fake.reduce((a, b) => a + b, 0)).toBe(otherHand.reduce((a, b) => a + b, 0));
+    expect(fake).not.toEqual(otherHand);
+  });
+
   it("leaves discards, melds, and flowers untouched for every seat", () => {
     const w1 = parseTile("1w");
     const player: PlayerState = {

@@ -73,7 +73,6 @@ import {
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
-  type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 import { HUMAN_SEAT, loadStoredSolo, useGame } from "./useGame";
@@ -82,13 +81,15 @@ import { Tile } from "./Tile";
 import { TileLabelContext } from "./TileLabelContext";
 import { tileFace } from "./tileArt";
 import {
+  DEFAULT_DISCARD_GEOMETRY,
   DISCARD_LOCAL_H,
   DISCARD_LOCAL_W,
   DISCARD_TILE_H,
   DISCARD_TILE_W,
+  discardLocalSize,
   discardTilePosition,
-  flashOffset,
   ROTATION,
+  type DiscardGeometry,
   type Side,
 } from "./boardMath";
 import { orderHand, tilesFromCounts } from "./handUtils";
@@ -200,9 +201,7 @@ export function TurnTimer({ deadlineAt }: { deadlineAt: number }) {
   }, [deadlineAt]);
   const seconds = Math.ceil(remainingMs / 1000);
   return (
-    <div className={`turn-timer${seconds <= 5 ? " turn-timer--low" : ""}`}>
-      {seconds}s
-    </div>
+    <div className={`turn-timer${seconds <= 5 ? " turn-timer--low" : ""}`}>{seconds}</div>
   );
 }
 
@@ -487,7 +486,6 @@ function DiscardZone({
   hideLastTile,
   hoveredTile,
   setHoveredTile,
-  zoneRef,
 }: {
   zone: Side;
   tiles: TileId[];
@@ -496,11 +494,10 @@ function DiscardZone({
   hideLastTile: TileId | null;
   hoveredTile: TileId | null;
   setHoveredTile: (t: TileId | null) => void;
-  zoneRef?: RefObject<HTMLDivElement | null>;
 }) {
   // Keep local discard coordinates unchanged; Rotated handles the outer dimensions.
   return (
-    <div className={`discard-cell discard-cell--${zone}`} ref={zoneRef}>
+    <div className={`discard-cell discard-cell--${zone}`}>
       <Rotated width={DISCARD_LOCAL_W} height={DISCARD_LOCAL_H} rotation={ROTATION[zone]}>
         <div className="discard-grid" style={{ width: DISCARD_LOCAL_W, height: DISCARD_LOCAL_H }}>
           {tiles.map((tile, i) => {
@@ -710,42 +707,42 @@ function ActionOverlay({
 export function DiscardFlash({
   zone,
   tile,
-  dx,
-  dy,
-  startDx,
-  startDy,
+  index,
+  geometry = DEFAULT_DISCARD_GEOMETRY,
+  startX,
+  startY,
   flashW,
   flashH,
-  landingTileW = DISCARD_TILE_W,
   anchorClassName,
   anchorStyle,
 }: {
   zone: Side;
   tile: TileId;
-  dx: number;
-  dy: number;
-  startDx: number;
-  startDy: number;
+  index: number;
+  geometry?: DiscardGeometry;
+  startX?: number;
+  startY?: number;
   flashW: number;
   flashH: number;
-  landingTileW?: number;
   anchorClassName?: string;
   anchorStyle?: CSSProperties;
 }) {
   const anchorRef = useRef<HTMLDivElement>(null);
-  const [anchorRect, setAnchorRect] = useState<{ left: number; top: number; width: number; height: number } | null>(
+  const probeRef = useRef<HTMLDivElement>(null);
+  const [targetRect, setTargetRect] = useState<{ left: number; top: number; width: number; height: number } | null>(
     null,
   );
   useLayoutEffect(() => {
     const update = () => {
-      const el = anchorRef.current;
+      const el = probeRef.current;
       if (!el) return;
       const r = el.getBoundingClientRect();
-      setAnchorRect({ left: r.left, top: r.top, width: r.width, height: r.height });
+      setTargetRect({ left: r.left, top: r.top, width: r.width, height: r.height });
     };
     update();
     const resizeObserver = new ResizeObserver(update);
     if (anchorRef.current) resizeObserver.observe(anchorRef.current);
+    if (probeRef.current) resizeObserver.observe(probeRef.current);
     window.addEventListener("resize", update);
     return () => {
       resizeObserver.disconnect();
@@ -753,42 +750,57 @@ export function DiscardFlash({
     };
   }, []);
 
+  const localSize = discardLocalSize(geometry);
+  const { x, y } = discardTilePosition(index, geometry);
+
   return (
     <div
       className={anchorClassName ?? `discard-cell discard-cell--${zone} discard-flash`}
       style={anchorStyle}
       ref={anchorRef}
     >
-      {anchorRect &&
-        createPortal(
-          <div
-            className="discard-flash-center"
-            style={{
-              position: "fixed",
-              left: anchorRect.left + anchorRect.width / 2,
-              top: anchorRect.top + anchorRect.height / 2,
-              transform: "translate(-50%, -50%) scale(var(--board-scale, 1))",
-            }}
-          >
+      <Rotated width={localSize.w} height={localSize.h} rotation={ROTATION[zone]}>
+        <div
+          ref={probeRef}
+          style={{ position: "absolute", left: x, top: y, width: geometry.tileW, height: geometry.tileH }}
+        />
+      </Rotated>
+      {targetRect &&
+        (() => {
+          const uniformScale = (targetRect.width / geometry.tileW + targetRect.height / geometry.tileH) / 2;
+          const targetCenterX = targetRect.left + targetRect.width / 2;
+          const targetCenterY = targetRect.top + targetRect.height / 2;
+          const startDx = startX !== undefined ? (startX - targetCenterX) / uniformScale : 0;
+          const startDy = startY !== undefined ? (startY - targetCenterY) / uniformScale : 0;
+          return createPortal(
             <div
-              className="discard-flash-tile"
-              style={
-                {
-                  "--flash-dx": `${dx}px`,
-                  "--flash-dy": `${dy}px`,
-                  "--flash-start-dx": `${startDx}px`,
-                  "--flash-start-dy": `${startDy}px`,
-                  "--flash-rot": `${FLASH_ROTATION[zone]}deg`,
-                  "--flash-landing-scale": String(landingTileW / flashW),
-                  animationDuration: `${FLASH_DURATION_MS}ms`,
-                } as CSSProperties
-              }
+              className="discard-flash-center"
+              style={{
+                position: "fixed",
+                left: targetCenterX,
+                top: targetCenterY,
+                transform: `translate(-50%, -50%) scale(${uniformScale})`,
+              }}
             >
-              <Tile face={tileFace(tile)} w={flashW} h={flashH} />
-            </div>
-          </div>,
-          document.body,
-        )}
+              <div
+                className="discard-flash-tile"
+                style={
+                  {
+                    "--flash-start-dx": `${startDx}px`,
+                    "--flash-start-dy": `${startDy}px`,
+                    "--flash-rot": `${FLASH_ROTATION[zone]}deg`,
+                    // Match the destination tile's true rendered width for every flash size.
+                    "--flash-landing-scale": String(geometry.tileW / flashW),
+                    animationDuration: `${FLASH_DURATION_MS}ms`,
+                  } as CSSProperties
+                }
+              >
+                <Tile face={tileFace(tile)} w={flashW} h={flashH} />
+              </div>
+            </div>,
+            document.body,
+          );
+        })()}
     </div>
   );
 }
@@ -1722,7 +1734,11 @@ function App() {
     if (!button) return;
     const target = pendingConfirmAlignTopRef.current;
     pendingConfirmAlignTopRef.current = null;
-    if (target === null || !window.matchMedia("(min-width: 841px)").matches) return;
+    if (
+      target === null ||
+      !window.matchMedia("(min-width: 841px) and (not ((max-height: 500px) and (pointer: coarse)))").matches
+    )
+      return;
     const card = button.closest<HTMLElement>(".setup-card");
     if (!card) return;
     const shift = target - button.getBoundingClientRect().top;
@@ -1886,15 +1902,14 @@ function App() {
   const [hoverIndex, setHoverIndex] = useState(-1);
   // Suppress synthetic hover after reordering until the pointer actually moves.
   const suppressHoverRef = useRef(false);
-  const bottomDiscardCellRef = useRef<HTMLDivElement>(null);
-  const pendingFlashOriginRef = useRef<{ dx: number; dy: number } | null>(null);
+  const pendingFlashOriginRef = useRef<{ x: number; y: number } | null>(null);
   const isMyDiscardTurn = game.phase === "discard" && game.current === mySeat;
   const legalDiscardTiles = isMyDiscardTurn
     ? new Set(getLegalActions(game, mySeat).filter((a) => a.type === "discard").map((a) => a.tile))
     : null;
   const canCommitDiscard = (tile: TileId) =>
     isMyDiscardTurn && (legalDiscardTiles === null || legalDiscardTiles.has(tile));
-  const discardTile = (tile: TileId, origin?: { dx: number; dy: number }) => {
+  const discardTile = (tile: TileId, origin?: { x: number; y: number }) => {
     pendingFlashOriginRef.current = origin ?? null;
     dispatch({ type: "discard", tile });
     setHoveredTile(null);
@@ -1911,16 +1926,7 @@ function App() {
         ? document.elementFromPoint(x, y)?.closest(".hand-row") == null
         : document.elementFromPoint(x, y)?.closest(".felt") != null;
       if (!droppedOnValidTarget) return false;
-      const cellRect = bottomDiscardCellRef.current?.getBoundingClientRect();
-      if (!cellRect) {
-        discardTile(tile);
-        return true;
-      }
-      const scale = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--board-scale")) || 1;
-      discardTile(tile, {
-        dx: (x - (cellRect.left + cellRect.width / 2)) / scale,
-        dy: (y - (cellRect.top + cellRect.height / 2)) / scale,
-      });
+      discardTile(tile, { x, y });
       return true;
     },
     onDragStart: setHoveredTile,
@@ -1973,20 +1979,17 @@ function App() {
     tile: TileId;
     key: number;
     index: number;
-    dx: number;
-    dy: number;
-    startDx: number;
-    startDy: number;
+    startX?: number;
+    startY?: number;
   } | null>(null);
   const prevDiscardsRef = useRef(0);
   useLayoutEffect(() => {
     if (game.discards > prevDiscardsRef.current && game.lastDiscard) {
       const { seat, tile } = game.lastDiscard;
       const index = game.players[seat]!.discards.length - 1;
-      const { dx, dy } = flashOffset(sideForSeat(seat, mySeat), index);
       const origin = seat === mySeat ? pendingFlashOriginRef.current : null;
       pendingFlashOriginRef.current = null;
-      setFlash({ seat, tile, key: game.discards, index, dx, dy, startDx: origin?.dx ?? 0, startDy: origin?.dy ?? 0 });
+      setFlash({ seat, tile, key: game.discards, index, startX: origin?.x, startY: origin?.y });
     }
     prevDiscardsRef.current = game.discards;
   }, [game.discards, game.lastDiscard, game.players, mySeat]);
@@ -2573,7 +2576,6 @@ function App() {
                   hideLastTile={flash?.seat === mySeat ? flash.tile : null}
                   hoveredTile={hoveredTile}
                   setHoveredTile={setHoveredTile}
-                  zoneRef={bottomDiscardCellRef}
                 />
                 <div className="prompt-box">
                   <span className="prompt-glyph">{WIND_GLYPH[game.prevalentWind]}</span>
@@ -2584,10 +2586,9 @@ function App() {
                     key={flash!.key}
                     zone={sideForSeat(flash!.seat, mySeat)}
                     tile={flash!.tile}
-                    dx={flash!.dx}
-                    dy={flash!.dy}
-                    startDx={flash!.startDx}
-                    startDy={flash!.startDy}
+                    index={flash!.index}
+                    startX={flash!.startX}
+                    startY={flash!.startY}
                     flashW={
                       isMobile && !isPortrait
                         ? MOBILE_LANDSCAPE_FLASH_TILE_W

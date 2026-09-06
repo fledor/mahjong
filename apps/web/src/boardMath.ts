@@ -44,24 +44,3 @@ export function discardTilePosition(
   }
   return { x: col * (geometry.tileW + geometry.gap), y: row * (geometry.tileH + geometry.gap) };
 }
-
-export function flashOffset(
-  zone: Side,
-  index: number,
-  geometry: DiscardGeometry = DEFAULT_DISCARD_GEOMETRY,
-): { dx: number; dy: number } {
-  const { x, y } = discardTilePosition(index, geometry);
-  const { w: localW, h: localH } = discardLocalSize(geometry);
-  const dxLocal = x + geometry.tileW / 2 - localW / 2;
-  const dyLocal = y + geometry.tileH / 2 - localH / 2;
-  switch (ROTATION[zone]) {
-    case 0:
-      return { dx: dxLocal, dy: dyLocal };
-    case 180:
-      return { dx: -dxLocal, dy: -dyLocal };
-    case 90:
-      return { dx: -dyLocal, dy: dxLocal };
-    case 270:
-      return { dx: dyLocal, dy: -dxLocal };
-  }
-}
