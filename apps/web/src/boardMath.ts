@@ -11,26 +11,49 @@ export const DISCARD_TILE_H = 41;
 /* Widen later rows into unused corner cells without moving the first row away from the prompt. */
 export const DISCARD_ROW_CAPACITY = [6, 8, 10];
 
+export interface DiscardGeometry {
+  tileW: number;
+  tileH: number;
+  gap: number;
+}
+
+export const DEFAULT_DISCARD_GEOMETRY: DiscardGeometry = { tileW: DISCARD_TILE_W, tileH: DISCARD_TILE_H, gap: 3 };
+
+export function discardLocalSize(geometry: DiscardGeometry = DEFAULT_DISCARD_GEOMETRY): { w: number; h: number } {
+  const maxCap = Math.max(...DISCARD_ROW_CAPACITY);
+  return {
+    w: maxCap * geometry.tileW + (maxCap - 1) * geometry.gap,
+    h: geometry.tileH * DISCARD_ROW_CAPACITY.length + geometry.gap * (DISCARD_ROW_CAPACITY.length - 1),
+  };
+}
+
 /* The unrotated content box shared by discard placement and flash offsets. */
-export const DISCARD_LOCAL_W =
-  Math.max(...DISCARD_ROW_CAPACITY) * DISCARD_TILE_W + (Math.max(...DISCARD_ROW_CAPACITY) - 1) * 3;
-export const DISCARD_LOCAL_H = DISCARD_TILE_H * DISCARD_ROW_CAPACITY.length + 3 * (DISCARD_ROW_CAPACITY.length - 1);
+export const DISCARD_LOCAL_W = discardLocalSize().w;
+export const DISCARD_LOCAL_H = discardLocalSize().h;
 
 /* Rows fill left to right; overflow extends the last row rather than adding depth to the zone. */
-export function discardTilePosition(index: number): { x: number; y: number } {
+export function discardTilePosition(
+  index: number,
+  geometry: DiscardGeometry = DEFAULT_DISCARD_GEOMETRY,
+): { x: number; y: number } {
   let row = 0;
   let col = index;
   while (row < DISCARD_ROW_CAPACITY.length - 1 && col >= DISCARD_ROW_CAPACITY[row]!) {
     col -= DISCARD_ROW_CAPACITY[row]!;
     row++;
   }
-  return { x: col * (DISCARD_TILE_W + 3), y: row * (DISCARD_TILE_H + 3) };
+  return { x: col * (geometry.tileW + geometry.gap), y: row * (geometry.tileH + geometry.gap) };
 }
 
-export function flashOffset(zone: Side, index: number): { dx: number; dy: number } {
-  const { x, y } = discardTilePosition(index);
-  const dxLocal = x + DISCARD_TILE_W / 2 - DISCARD_LOCAL_W / 2;
-  const dyLocal = y + DISCARD_TILE_H / 2 - DISCARD_LOCAL_H / 2;
+export function flashOffset(
+  zone: Side,
+  index: number,
+  geometry: DiscardGeometry = DEFAULT_DISCARD_GEOMETRY,
+): { dx: number; dy: number } {
+  const { x, y } = discardTilePosition(index, geometry);
+  const { w: localW, h: localH } = discardLocalSize(geometry);
+  const dxLocal = x + geometry.tileW / 2 - localW / 2;
+  const dyLocal = y + geometry.tileH / 2 - localH / 2;
   switch (ROTATION[zone]) {
     case 0:
       return { dx: dxLocal, dy: dyLocal };

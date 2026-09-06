@@ -94,29 +94,30 @@ import {
 import { orderHand, tilesFromCounts } from "./handUtils";
 import { seatLabel } from "./seatLabel";
 import { useTileDrag } from "./useTileDrag";
+import { MobileLandscapeBoard } from "./MobileLandscapeBoard";
 import "./App.css";
 
 /* Seat positions are relative to the viewer, including in multiplayer. */
 const SIDE_BY_OFFSET: readonly Side[] = ["bottom", "right", "top", "left"];
 
-function seatForSide(side: Side, mySeat: Seat): Seat {
+export function seatForSide(side: Side, mySeat: Seat): Seat {
   return (((SIDE_BY_OFFSET.indexOf(side) + mySeat) % 4) as Seat);
 }
 
-function sideForSeat(seat: Seat, mySeat: Seat): Side {
+export function sideForSeat(seat: Seat, mySeat: Seat): Side {
   return SIDE_BY_OFFSET[(seat - mySeat + 4) % 4]!;
 }
 
 /* Use the shortest signed rotation so the right-side flash turns -90 degrees instead of 270. */
 const FLASH_ROTATION: Record<Side, number> = { bottom: 0, top: 180, left: 90, right: -90 };
 
-const WIND_GLYPH: Record<WindName, string> = { dong: "東", nan: "南", xi: "西", bei: "北" };
+export const WIND_GLYPH: Record<WindName, string> = { dong: "東", nan: "南", xi: "西", bei: "北" };
 
 const WIND_PINYIN: Record<WindName, string> = { dong: "DONG", nan: "NAN", xi: "XI", bei: "BEI" };
 
 const WIND_ENGLISH: Record<WindName, string> = { dong: "EAST", nan: "SOUTH", xi: "WEST", bei: "NORTH" };
 
-function seatDisplayName(seat: Seat, mySeat: Seat, lobbySeats?: (LobbySeat | null)[]): string {
+export function seatDisplayName(seat: Seat, mySeat: Seat, lobbySeats?: (LobbySeat | null)[]): string {
   if (seat === mySeat) return lobbySeats?.[seat]?.name?.toUpperCase() ?? "YOU";
   const real = lobbySeats?.[seat]?.name;
   if (real) return real.toUpperCase();
@@ -156,7 +157,7 @@ const FLASH_DURATION_MS = 700;
 // Reserve full hands and meld capacity so exposing a meld cannot move the surrounding board.
 
 /* The Latin label icon uses a pixel grid so its shape is independent of font rendering. */
-function TileLabelToggleButton({
+export function TileLabelToggleButton({
   className,
   showTileLabels,
   onToggle,
@@ -178,7 +179,7 @@ function TileLabelToggleButton({
   );
 }
 
-function WindBadge({ seat, dealer }: { seat: Seat; dealer: Seat }) {
+export function WindBadge({ seat, dealer }: { seat: Seat; dealer: Seat }) {
   const wind = seatWindOf(seat, dealer);
   const showTileLabels = useContext(TileLabelContext);
   return (
@@ -189,7 +190,7 @@ function WindBadge({ seat, dealer }: { seat: Seat; dealer: Seat }) {
 }
 
 /* Show a deadline only to the player making the decision. */
-function TurnTimer({ deadlineAt }: { deadlineAt: number }) {
+export function TurnTimer({ deadlineAt }: { deadlineAt: number }) {
   const [remainingMs, setRemainingMs] = useState(() => Math.max(0, deadlineAt - Date.now()));
   useEffect(() => {
     const tick = () => setRemainingMs(Math.max(0, deadlineAt - Date.now()));
@@ -205,7 +206,7 @@ function TurnTimer({ deadlineAt }: { deadlineAt: number }) {
   );
 }
 
-function concealedCount(player: PlayerState): number {
+export function concealedCount(player: PlayerState): number {
   let n = 0;
   for (let i = 0; i < player.concealed.length; i++) n += player.concealed[i]!;
   return n;
@@ -213,7 +214,7 @@ function concealedCount(player: PlayerState): number {
 
 /* Swap the outer dimensions for quarter turns so rotated content occupies the correct layout
  * space. */
-function Rotated({
+export function Rotated({
   width,
   height,
   rotation,
@@ -252,7 +253,7 @@ function Rotated({
 }
 
 /* Concealed racks use shadows directed away from the felt. */
-function BackTile({ side, size }: { side: Side; size?: { w: number; h: number } }) {
+export function BackTile({ side, size }: { side: Side; size?: { w: number; h: number } }) {
   const vertical = side === "left" || side === "right";
   const w = size ? size.w : vertical ? DISCARD_TILE_H : DISCARD_TILE_W;
   const h = size ? size.h : vertical ? DISCARD_TILE_W : DISCARD_TILE_H;
@@ -282,7 +283,7 @@ function BackTile({ side, size }: { side: Side; size?: { w: number; h: number } 
 }
 
 /* Flowers follow melds as exposed tiles but remain separate groups. */
-function MeldGroup({
+export function MeldGroup({
   melds,
   flowers = [],
   rotation,
@@ -528,7 +529,7 @@ function DiscardZone({
   );
 }
 
-function gangActionTiles(
+export function gangActionTiles(
   action: Extract<Action, { type: "gang" }>,
   human: PlayerState,
   game: GameState,
@@ -706,7 +707,7 @@ function ActionOverlay({
   );
 }
 
-function DiscardFlash({
+export function DiscardFlash({
   zone,
   tile,
   dx,
@@ -715,6 +716,9 @@ function DiscardFlash({
   startDy,
   flashW,
   flashH,
+  landingTileW = DISCARD_TILE_W,
+  anchorClassName,
+  anchorStyle,
 }: {
   zone: Side;
   tile: TileId;
@@ -724,6 +728,9 @@ function DiscardFlash({
   startDy: number;
   flashW: number;
   flashH: number;
+  landingTileW?: number;
+  anchorClassName?: string;
+  anchorStyle?: CSSProperties;
 }) {
   const anchorRef = useRef<HTMLDivElement>(null);
   const [anchorRect, setAnchorRect] = useState<{ left: number; top: number; width: number; height: number } | null>(
@@ -747,7 +754,11 @@ function DiscardFlash({
   }, []);
 
   return (
-    <div className={`discard-cell discard-cell--${zone} discard-flash`} ref={anchorRef}>
+    <div
+      className={anchorClassName ?? `discard-cell discard-cell--${zone} discard-flash`}
+      style={anchorStyle}
+      ref={anchorRef}
+    >
       {anchorRect &&
         createPortal(
           <div
@@ -756,7 +767,7 @@ function DiscardFlash({
               position: "fixed",
               left: anchorRect.left + anchorRect.width / 2,
               top: anchorRect.top + anchorRect.height / 2,
-              transform: "scale(var(--board-scale, 1))",
+              transform: "translate(-50%, -50%) scale(var(--board-scale, 1))",
             }}
           >
             <div
@@ -768,7 +779,7 @@ function DiscardFlash({
                   "--flash-start-dx": `${startDx}px`,
                   "--flash-start-dy": `${startDy}px`,
                   "--flash-rot": `${FLASH_ROTATION[zone]}deg`,
-                  "--flash-landing-scale": String(DISCARD_TILE_W / flashW),
+                  "--flash-landing-scale": String(landingTileW / flashW),
                   animationDuration: `${FLASH_DURATION_MS}ms`,
                 } as CSSProperties
               }
@@ -2338,6 +2349,23 @@ function App() {
       <div className="vignette-overlay" />
       {startPhase === "sweeping" && <div className="crt-sweep-line" />}
 
+      {isMobile && !isPortrait ? (
+        <MobileLandscapeBoard
+          game={game}
+          mySeat={mySeat}
+          dispatch={dispatch}
+          onlineLobbySeats={onlineLobbySeats}
+          showTileLabels={showTileLabels}
+          onToggleTileLabels={() => setShowTileLabels((v) => !v)}
+          onOpenInfo={() => setInfoOverlayOpen(true)}
+          onOpenLeaveConfirm={() => setConfirmLeaveOpen(true)}
+          fullscreenSupported={fullscreenSupported}
+          isFullscreen={isFullscreen}
+          onToggleFullscreen={toggleFullscreen}
+          deadlineAt={deadlineAt}
+        />
+      ) : (
+        <>
       {isMobile && isPortrait ? (
         /* Portrait uses a top bar because a side column would overlap the narrow board. */
         <div className={`portrait-header-wrap${cornerVisibility}`} ref={portraitTopBarRef}>
@@ -2691,28 +2719,13 @@ function App() {
         </div>
       </footer>
       </div>
+        </>
+      )}
 
       {isMobile ? (
         <>
-          {!isPortrait && (
-            <>
-              <button
-                type="button"
-                className="info-button"
-                onClick={() => setInfoOverlayOpen(true)}
-                aria-label="Rules & reference"
-              >
-                <span className="pixel-i-icon" />
-              </button>
-              <TileLabelToggleButton
-                className="info-tile-labels-toggle"
-                showTileLabels={showTileLabels}
-                onToggle={() => setShowTileLabels((v) => !v)}
-              />
-            </>
-          )}
-          {fullscreenButton}
-          {rotateButton}
+          {!(isMobile && !isPortrait) && fullscreenButton}
+          {!(isMobile && !isPortrait) && rotateButton}
           {infoOverlayOpen && (
             <InfoOverlay
               topics={infoTopics}
