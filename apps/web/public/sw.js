@@ -1,4 +1,4 @@
-const CACHE = "mahjong-v3";
+const CACHE = "mahjong-v4";
 
 const TILE_FACES = [
   "Back.svg",
