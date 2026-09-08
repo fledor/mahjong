@@ -47,19 +47,17 @@ function useCardScale() {
   const [scale, setScale] = useState(1);
   useEffect(() => {
     const update = () => {
-      const vw = window.visualViewport?.width ?? window.innerWidth;
-      const vh = window.visualViewport?.height ?? window.innerHeight;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
       const s = Math.min(1, (vw - 24) / CARD_W, (vh - 24) / CARD_H);
       setScale(s);
       document.documentElement.style.setProperty("--board-scale", String(s));
     };
     update();
     window.addEventListener("resize", update);
-    window.visualViewport?.addEventListener("resize", update);
     window.addEventListener("orientationchange", update);
     return () => {
       window.removeEventListener("resize", update);
-      window.visualViewport?.removeEventListener("resize", update);
       window.removeEventListener("orientationchange", update);
     };
   }, []);

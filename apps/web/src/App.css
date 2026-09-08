@@ -1323,13 +1323,13 @@
   justify-content: center;
   gap: 10px;
   padding: 16px;
-  transform: scale(var(--mobile-legibility-boost, 1));
+  transform: scale(calc(1 + (var(--mobile-legibility-boost, 1) - 1) * 0.2));
   border: 2px solid #6a4a2c;
-  background: rgba(10, 7, 4, 0.95);
+  background: rgba(10, 7, 4, 0.88);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
   box-sizing: border-box;
-  max-width: calc((100vw - 24px) / var(--mobile-legibility-boost, 1));
-  max-height: calc((100dvh - 24px) / var(--mobile-legibility-boost, 1));
+  max-width: calc((100vw - 24px) / (1 + (var(--mobile-legibility-boost, 1) - 1) * 0.2));
+  max-height: calc((100dvh - 24px) / (1 + (var(--mobile-legibility-boost, 1) - 1) * 0.2));
   overflow-y: auto;
 }
 
@@ -1454,9 +1454,20 @@
   position: absolute;
   justify-content: flex-start;
   margin-top: 0;
-  top: var(--landscape-hand-top, auto);
+  top: var(--hand-top, auto);
   left: 0;
   transform-origin: top left;
+}
+
+@media (max-width: 840px), (max-height: 500px) and (pointer: coarse) {
+  .app-shell:not(.app-shell--landscape-board) .hand-footer {
+    position: absolute;
+    left: 50%;
+    margin-top: 0;
+    top: var(--hand-top, auto);
+    transform: translateX(-50%) translateY(var(--portrait-gap-boost-bottom, 0px)) scale(var(--hand-scale-ratio, 1));
+    transform-origin: top center;
+  }
 }
 
 /* Bottom-align label text with meld tiles so empty meld space cannot lift the label. */
@@ -1513,21 +1524,6 @@
     inset 0 0 0 1px rgba(233, 197, 134, 0.07),
     0 10px 30px rgba(0, 0, 0, 0.5);
   box-sizing: border-box;
-}
-
-.hand-corner-label {
-  position: absolute;
-  right: 8px;
-  bottom: 8px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 1px;
-  font-family: "Silkscreen", monospace;
-  font-size: 13px;
-  letter-spacing: 0.16em;
-  color: #9a7440;
-  pointer-events: none;
 }
 
 .hand-list-label {
@@ -2127,7 +2123,7 @@
 
 /* Shrink large result cards within the viewport without enlarging smaller cards. */
 .win-card {
-  background: linear-gradient(#241810, #150e09);
+  background: linear-gradient(rgba(36, 24, 16, 0.9), rgba(21, 14, 9, 0.9));
   border: 2px solid #7a5228;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
   padding: 2.2rem 2.4rem;
@@ -2336,7 +2332,7 @@
 }
 
 .info-card {
-  background: linear-gradient(#241810, #150e09);
+  background: linear-gradient(rgba(36, 24, 16, 0.9), rgba(21, 14, 9, 0.9));
   border: 2px solid #7a5228;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
   width: min(600px, 100%);

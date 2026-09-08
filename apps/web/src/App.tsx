@@ -31,7 +31,8 @@ import {
   MOBILE_LANDSCAPE_HAND_RIGHT_RESERVE_WIDTH,
   MOBILE_HAND_MIN_SCALE,
   MOBILE_LANDSCAPE_HAND_MIN_SCALE,
-  MOBILE_HAND_ROW_TILES,
+  MOBILE_LANDSCAPE_HAND_GAP,
+  MOBILE_PORTRAIT_HAND_GAP,
   useBoardScale,
 } from "./useBoardScale";
 import {
@@ -1882,7 +1883,10 @@ function App() {
   const boardShellPadding = isMobile
     ? { width: MOBILE_SHELL_HORIZONTAL_PADDING, height: SHELL_VERTICAL_PADDING }
     : { width: SHELL_HORIZONTAL_PADDING, height: SHELL_VERTICAL_PADDING };
-  useBoardScale(
+  const maxHand = maxHandTiles(game.ruleset);
+  const handTileW = isMobile ? (isPortrait ? MOBILE_HAND_TILE_W : MOBILE_LANDSCAPE_HAND_TILE_W) : HAND_TILE_W;
+  const handTileH = isMobile ? (isPortrait ? MOBILE_HAND_TILE_H : MOBILE_LANDSCAPE_HAND_TILE_H) : HAND_TILE_H;
+  const { handRowTiles: optimalPortraitHandRowTiles } = useBoardScale(
     tableRef,
     !showMenu,
     boardShellPadding,
@@ -1892,9 +1896,17 @@ function App() {
     isMobile ? handFooterRef : null,
     isMobile && isPortrait ? portraitTopBarRef : null,
     isMobile,
-    isMobile && !isPortrait ? boardWidthRef : null,
+    isMobile ? boardWidthRef : null,
     isMobile && !isPortrait ? MOBILE_LANDSCAPE_HAND_RIGHT_RESERVE_WIDTH : null,
     isMobile && !isPortrait ? oppListRef : null,
+    isPortrait ? MOBILE_PORTRAIT_HAND_GAP : MOBILE_LANDSCAPE_HAND_GAP,
+    maxHand,
+    handTileW,
+    handTileH,
+    HAND_GAP,
+    HAND_PAD_X,
+    HAND_PAD_Y,
+    DRAWN_GAP,
   );
   // Match visible tiles by identity across the entire board.
   const [hoveredTile, setHoveredTile] = useState<TileId | null>(null);
@@ -2209,10 +2221,8 @@ function App() {
   const waitsPreview: WaitInfo[] =
     isMyDiscardTurn && hoverIndex !== -1 ? waitsAfterDiscard(game, mySeat, handTiles[hoverIndex]!) : [];
 
-  const maxHand = maxHandTiles(game.ruleset);
-  const handRowTiles = isMobile && isPortrait ? Math.min(MOBILE_HAND_ROW_TILES, maxHand) : maxHand;
-  const handTileW = isMobile ? (isPortrait ? MOBILE_HAND_TILE_W : MOBILE_LANDSCAPE_HAND_TILE_W) : HAND_TILE_W;
-  const handTileH = isMobile ? (isPortrait ? MOBILE_HAND_TILE_H : MOBILE_LANDSCAPE_HAND_TILE_H) : HAND_TILE_H;
+  const handRowTiles =
+    isMobile && isPortrait ? (optimalPortraitHandRowTiles ?? Math.ceil(maxHand / 2)) : maxHand;
   // Include the two 2px borders in the row's border-box reservation.
   const handRowWidth = handTileW * handRowTiles + HAND_GAP * (handRowTiles - 1) + HAND_PAD_X * 2 + DRAWN_GAP + 4;
   // Reserve the maximum row count so exposing melds cannot resize or reposition the board.
@@ -2632,7 +2642,7 @@ function App() {
         <div className="hand-footer-inner">
           {!(isMobile && !isPortrait) && (
             <div className="hand-label-float">
-              {!isMobile && (
+              {(!isMobile || isPortrait) && (
                 <span className="hand-label-id">
                   <span className={`hand-label-name${mySeat === game.dealer ? " hand-label-name--dealer" : ""}`}>
                     {seatDisplayName(mySeat, mySeat, onlineLobbySeats)}
@@ -2708,14 +2718,6 @@ function App() {
                 </div>
               );
             })}
-            {isMobile && isPortrait && (
-              <span className="hand-corner-label">
-                <span className={`hand-label-name${mySeat === game.dealer ? " hand-label-name--dealer" : ""}`}>
-                  {seatDisplayName(mySeat, mySeat, onlineLobbySeats)}
-                </span>
-                <WindBadge seat={mySeat} dealer={game.dealer} />
-              </span>
-            )}
           </div>
         </div>
       </footer>

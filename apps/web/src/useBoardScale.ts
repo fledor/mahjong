@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from "react";
+import { useEffect, useState, type RefObject } from "react";
 /* Keep these padding values in sync with .app-shell in App.css. */
 export const SHELL_VERTICAL_PADDING = 10 + 16;
 
@@ -26,7 +26,9 @@ export const MOBILE_LANDSCAPE_HAND_RIGHT_RESERVE_WIDTH = 24;
 
 const MOBILE_LANDSCAPE_OPP_MAX_RATIO = 1.6;
 
-const LANDSCAPE_HAND_GAP = 45;
+export const MOBILE_LANDSCAPE_HAND_GAP = 45;
+
+export const MOBILE_PORTRAIT_HAND_GAP = 100;
 
 /* Keep mobile hand tiles readable when the board must shrink to fit. */
 export const MOBILE_HAND_MIN_SCALE = 0.8;
@@ -42,7 +44,7 @@ const MOBILE_LEGIBILITY_MIN_SCALE = 0.85;
 /* Cap the nested boost so labels cannot outgrow their surrounding cells. */
 const MOBILE_LEGIBILITY_MAX_RATIO = 1.8;
 
-export const MOBILE_HAND_ROW_TILES = 6;
+const MOBILE_HAND_ROW_CANDIDATES = [2, 3, 4, 5];
 
 /* Measure untransformed dimensions to fit the board on both axes. `mounted` must track the
  * rendered subtree, including the menu transition, so measurement runs after refs attach. */
@@ -59,26 +61,69 @@ export function useBoardScale(
   boardWidthRef: RefObject<HTMLDivElement | null> | null,
   landscapeRightReserve: number | null,
   oppListRef: RefObject<HTMLDivElement | null> | null,
-): void {
+  handGap: number,
+  maxHand: number,
+  handTileW: number,
+  handTileH: number,
+  handTileGap: number,
+  handPadX: number,
+  handPadY: number,
+  drawnGap: number,
+): { handRowTiles: number | null } {
+  const [handRowTiles, setHandRowTiles] = useState<number | null>(null);
+  const [prevMaxHand, setPrevMaxHand] = useState(maxHand);
+  if (maxHand !== prevMaxHand) {
+    setPrevMaxHand(maxHand);
+    setHandRowTiles(null);
+  }
   useEffect(() => {
     const update = () => {
       const el = scaleRef.current;
       if (!el) return;
       // Read the header directly to avoid using geometry from the previous render.
       const topBarHeight = topBarRef?.current?.getBoundingClientRect().height ?? 0;
-      const availableHeight = Math.max(
-        1,
-        (window.visualViewport?.height ?? window.innerHeight) - shellPadding.height - chromeReserve.height - topBarHeight,
-      );
-      const availableWidth = Math.max(
-        1,
-        (window.visualViewport?.width ?? window.innerWidth) - shellPadding.width - chromeReserve.width,
-      );
+      const availableHeight = Math.max(1, window.innerHeight - shellPadding.height - chromeReserve.height - topBarHeight);
+      const availableWidth = Math.max(1, window.innerWidth - shellPadding.width - chromeReserve.width);
       const widthEl = boardWidthRef?.current ?? el;
+      if (boardWidthRef && landscapeRightReserve === null) {
+        const handTop = widthEl.offsetTop + widthEl.offsetHeight + handGap;
+        let bestTiles = Math.ceil(maxHand / MOBILE_HAND_ROW_CANDIDATES[0]!);
+        let bestTileSize = -Infinity;
+        let bestFillingTiles: number | null = null;
+        let bestFillingTileSize = -Infinity;
+        for (const rows of MOBILE_HAND_ROW_CANDIDATES) {
+          const tiles = Math.ceil(maxHand / rows);
+          const rowNaturalWidth = handTileW * tiles + handTileGap * (tiles - 1) + handPadX * 2 + drawnGap + 4;
+          const handNaturalHeight = handTileH * rows + handTileGap * (rows - 1) + handPadY * 2 + 4;
+          let candidateScale = Math.min(
+            availableHeight / el.offsetHeight,
+            availableWidth / widthEl.offsetWidth,
+            availableHeight / (handTop + handNaturalHeight),
+          );
+          candidateScale = Math.max(candidateScale, MIN_BOARD_SCALE);
+          candidateScale = Math.min(candidateScale, MAX_BOARD_SCALE);
+          const targetWidthScale = availableWidth / rowNaturalWidth;
+          let candidateHandScale = targetWidthScale;
+          const candidateSpareHeight = Math.max(0, availableHeight - (handTop + handNaturalHeight) * candidateScale);
+          candidateHandScale = Math.min(candidateHandScale, candidateScale + candidateSpareHeight / handNaturalHeight);
+          const tileSize = handTileW * candidateHandScale;
+          if (tileSize > bestTileSize) {
+            bestTileSize = tileSize;
+            bestTiles = tiles;
+          }
+          if (candidateHandScale >= targetWidthScale * 0.999 && tileSize > bestFillingTileSize) {
+            bestFillingTileSize = tileSize;
+            bestFillingTiles = tiles;
+          }
+        }
+        const chosenTiles = bestFillingTiles ?? bestTiles;
+        setHandRowTiles((prev) => (prev === chosenTiles ? prev : chosenTiles));
+      }
+      // Include the separately positioned hand in the full-stack height budget.
       const handFooterNaturalHeight = handFooterRef?.current?.offsetHeight ?? 0;
       // Use Infinity for an inactive constraint; dividing by Infinity would force the scale to zero.
-      const landscapeFullStackHeightTerm = boardWidthRef
-        ? availableHeight / (widthEl.offsetTop + widthEl.offsetHeight + LANDSCAPE_HAND_GAP + handFooterNaturalHeight)
+      const fullStackHeightTerm = boardWidthRef
+        ? availableHeight / (widthEl.offsetTop + widthEl.offsetHeight + handGap + handFooterNaturalHeight)
         : Infinity;
       const widthFit = availableWidth / widthEl.offsetWidth;
       let scale: number;
@@ -86,15 +131,17 @@ export function useBoardScale(
         scale = availableHeight / el.offsetHeight;
         if (scale > 1) scale = Math.min(scale, Math.max(widthFit, 1));
       } else {
-        scale = Math.min(availableHeight / el.offsetHeight, widthFit, landscapeFullStackHeightTerm);
+        scale = Math.min(availableHeight / el.offsetHeight, widthFit, fullStackHeightTerm);
       }
 
       scale = Math.max(scale, MIN_BOARD_SCALE);
       scale = Math.min(scale, MAX_BOARD_SCALE);
       document.documentElement.style.setProperty("--board-scale", String(scale));
-      const landscapeHandTop = boardWidthRef ? widthEl.offsetTop + widthEl.offsetHeight + LANDSCAPE_HAND_GAP : null;
-      if (landscapeHandTop !== null) {
-        document.documentElement.style.setProperty("--landscape-hand-top", `${landscapeHandTop}px`);
+      // Position the separately-flowed hand in the scale container's local coordinates, avoiding
+      // measurements affected by the previous transform.
+      const handTop = boardWidthRef ? widthEl.offsetTop + widthEl.offsetHeight + handGap : null;
+      if (handTop !== null) {
+        document.documentElement.style.setProperty("--hand-top", `${handTop}px`);
       }
       // Nested scales multiply, so divide the desired hand scale by the board scale.
       let effectiveHandScale = handMinScale === null ? scale : Math.max(handMinScale, scale);
@@ -103,17 +150,17 @@ export function useBoardScale(
       if (handEl && handEl.offsetWidth > 0) {
         if (landscapeRightReserve !== null && handFooterElForWidth) {
           const handStartLeft = handFooterElForWidth.getBoundingClientRect().left;
-          const viewportWidthPx = window.visualViewport?.width ?? window.innerWidth;
+          const viewportWidthPx = window.innerWidth;
           const maxHandRowWidth = Math.max(1, viewportWidthPx - landscapeRightReserve - handStartLeft);
           effectiveHandScale = Math.min(effectiveHandScale, maxHandRowWidth / handEl.offsetWidth);
         } else {
-          effectiveHandScale = Math.min(effectiveHandScale, availableWidth / handEl.offsetWidth);
+          effectiveHandScale = availableWidth / handEl.offsetWidth;
         }
       }
       // Cap downward hand growth by the remaining viewport height.
       const spareHeight =
-        landscapeHandTop !== null
-          ? Math.max(0, availableHeight - (landscapeHandTop + handFooterNaturalHeight) * scale)
+        handTop !== null
+          ? Math.max(0, availableHeight - (handTop + handFooterNaturalHeight) * scale)
           : Math.max(0, availableHeight - el.offsetHeight * scale);
       const handFooterEl = handFooterRef?.current;
       if (handFooterEl && handFooterEl.offsetHeight > 0) {
@@ -160,11 +207,13 @@ export function useBoardScale(
     if (boardWidthRef?.current) resizeObserver.observe(boardWidthRef.current);
     // The portrait header can change height when room information appears.
     if (topBarRef?.current) resizeObserver.observe(topBarRef.current);
-    window.visualViewport?.addEventListener("resize", update);
+    if (boardWidthRef) {
+      if (handRowRef?.current) resizeObserver.observe(handRowRef.current);
+      if (handFooterRef?.current) resizeObserver.observe(handFooterRef.current);
+    }
     window.addEventListener("orientationchange", update);
     return () => {
       resizeObserver.disconnect();
-      window.visualViewport?.removeEventListener("resize", update);
       window.removeEventListener("orientationchange", update);
     };
   }, [
@@ -182,5 +231,14 @@ export function useBoardScale(
     boardWidthRef,
     landscapeRightReserve,
     oppListRef,
+    handGap,
+    maxHand,
+    handTileW,
+    handTileH,
+    handTileGap,
+    handPadX,
+    handPadY,
+    drawnGap,
   ]);
+  return { handRowTiles };
 }
