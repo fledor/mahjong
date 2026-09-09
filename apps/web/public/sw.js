@@ -1,4 +1,4 @@
-const CACHE = "mahjong-v4";
+const CACHE = "mahjong-v5";
 
 const TILE_FACES = [
   "Back.svg",
@@ -59,10 +59,10 @@ const PRECACHE = [
   "/",
   "/index.html",
   "/manifest.webmanifest",
-  "/favicon.svg",
-  "/icon-192.png",
-  "/icon-512.png",
-  "/apple-touch-icon.png",
+  "/favicon.svg?v=2",
+  "/icon-192.png?v=2",
+  "/icon-512.png?v=2",
+  "/apple-touch-icon.png?v=2",
   "/fonts/fonts.css",
   ...TILE_FACES.map((f) => `/tiles/${f}`),
   ...FONT_FILES.map((f) => `/fonts/${f}`),

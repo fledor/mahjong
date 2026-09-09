@@ -88,6 +88,10 @@ export function usePortraitLayout(): boolean {
   return isPortrait;
 }
 
+function isDisplayModeFullscreen(): boolean {
+  return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(display-mode: fullscreen)").matches;
+}
+
 /* Fullscreen requests must run directly from a user gesture. Gate the control on API availability
  * and permissions. */
 export function useFullscreen(): { isFullscreen: boolean; isSupported: boolean; toggleFullscreen: () => void } {
@@ -95,17 +99,25 @@ export function useFullscreen(): { isFullscreen: boolean; isSupported: boolean; 
     typeof document !== "undefined" &&
     typeof document.documentElement.requestFullscreen === "function" &&
     document.fullscreenEnabled !== false;
-  const [isFullscreen, setIsFullscreen] = useState(() => isSupported && document.fullscreenElement !== null);
+  const [isFullscreen, setIsFullscreen] = useState(
+    () => isDisplayModeFullscreen() || (isSupported && document.fullscreenElement !== null),
+  );
   // Resync on visibility changes because some browsers exit fullscreen without firing
   // fullscreenchange.
   useEffect(() => {
-    if (!isSupported) return;
-    const resync = () => setIsFullscreen(document.fullscreenElement !== null);
-    document.addEventListener("fullscreenchange", resync);
-    document.addEventListener("visibilitychange", resync);
+    const resync = () => setIsFullscreen(isDisplayModeFullscreen() || (isSupported && document.fullscreenElement !== null));
+    if (isSupported) {
+      document.addEventListener("fullscreenchange", resync);
+      document.addEventListener("visibilitychange", resync);
+    }
+    const mql = typeof window !== "undefined" && typeof window.matchMedia === "function" ? window.matchMedia("(display-mode: fullscreen)") : null;
+    mql?.addEventListener("change", resync);
     return () => {
-      document.removeEventListener("fullscreenchange", resync);
-      document.removeEventListener("visibilitychange", resync);
+      if (isSupported) {
+        document.removeEventListener("fullscreenchange", resync);
+        document.removeEventListener("visibilitychange", resync);
+      }
+      mql?.removeEventListener("change", resync);
     };
   }, [isSupported]);
   // Prevent overlapping requests while the browser's fullscreen state is still changing.
