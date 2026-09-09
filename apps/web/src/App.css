@@ -2926,7 +2926,7 @@
 }
 
 .ml-felt-status {
-  white-space: nowrap;
+  max-width: 200px;
   font-size: 9px;
   letter-spacing: 0.1em;
   color: #e9d8b8;

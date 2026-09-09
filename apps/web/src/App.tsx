@@ -126,6 +126,11 @@ export function seatDisplayName(seat: Seat, mySeat: Seat, lobbySeats?: (LobbySea
   return `BOT ${(seat - mySeat + 4) % 4}`;
 }
 
+export function turnAnnouncement(seat: Seat, mySeat: Seat, lobbySeats?: (LobbySeat | null)[]): string {
+  if (seat === mySeat) return "YOUR TURN";
+  return `${seatDisplayName(seat, mySeat, lobbySeats).toUpperCase()}'S TURN`;
+}
+
 /* Reserve the maximum hand size, including a draw, so live tile counts cannot resize the board. */
 function maxHandTiles(ruleset: Ruleset): number {
   return ruleset === "wenzhou" ? 17 : 14;
@@ -2212,9 +2217,9 @@ function App() {
         ? `${seatLabel(game.dealer, game.dealer).toUpperCase()} MAIDI?`
         : "DINGDI?";
   } else if (myClaim) status = "CLAIM?";
-  else if (game.phase === "claim") status = `${seatLabel(game.lastDiscard!.seat, game.dealer).toUpperCase()}'S TURN`;
+  else if (game.phase === "claim") status = turnAnnouncement(game.lastDiscard!.seat, mySeat, onlineLobbySeats);
   else if (game.phase === "discard" && game.current === mySeat) status = "DISCARD?";
-  else status = `${seatLabel(game.current, game.dealer).toUpperCase()}'S TURN`;
+  else status = turnAnnouncement(game.current, mySeat, onlineLobbySeats);
 
   const isMyTurn = game.current === mySeat && (game.phase === "discard" || game.phase === "draw");
 

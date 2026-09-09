@@ -28,6 +28,7 @@ import {
   seatDisplayName,
   seatForSide,
   sideForSeat,
+  turnAnnouncement,
 } from "./App";
 
 const CARD_W = 932;
@@ -274,18 +275,18 @@ export function MobileLandscapeBoard({
         : "DINGDI? — COUNTER OR SKIP";
   } else if (myClaim) {
     banner = `${seatLabel(game.lastDiscard!.seat, game.dealer).toUpperCase()} DISCARDED — CLAIM OR PASS`;
-  } else if (game.phase === "claim") banner = `${seatLabel(game.lastDiscard!.seat, game.dealer).toUpperCase()}'S TURN`;
+  } else if (game.phase === "claim") banner = turnAnnouncement(game.lastDiscard!.seat, mySeat, onlineLobbySeats);
   else if (isMyDiscardTurn) banner = `YOUR TURN — TAP A TILE TO DISCARD · ${concealedCount(human)} CONCEALED`;
-  else banner = `${seatLabel(game.current, game.dealer).toUpperCase()}'S TURN`;
+  else banner = turnAnnouncement(game.current, mySeat, onlineLobbySeats);
 
   let shortStatus: string;
   if (game.phase === "won") shortStatus = "HAND OVER";
   else if (game.phase === "draw-game") shortStatus = "DRAW GAME";
   else if (game.phase === "maidi") shortStatus = game.maidiActive === null ? "MAIDI?" : "DINGDI?";
   else if (myClaim) shortStatus = "CLAIM?";
-  else if (game.phase === "claim") shortStatus = `${seatLabel(game.lastDiscard!.seat, game.dealer).toUpperCase()}'S TURN`;
+  else if (game.phase === "claim") shortStatus = turnAnnouncement(game.lastDiscard!.seat, mySeat, onlineLobbySeats);
   else if (isMyDiscardTurn) shortStatus = "DISCARD?";
-  else shortStatus = `${seatLabel(game.current, game.dealer).toUpperCase()}'S TURN`;
+  else shortStatus = turnAnnouncement(game.current, mySeat, onlineLobbySeats);
 
   const handTileW = wenzhou ? 48 : 60;
   const handTileH = wenzhou ? 66 : 82;
