@@ -3084,3 +3084,19 @@
   align-items: flex-end;
   gap: 4px;
 }
+
+.connection-notice {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10000;
+  max-width: calc(100vw - 24px);
+  padding: 12px 16px;
+  background: #161d19;
+  color: #fff;
+  border: 1px solid #bca66b;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}

@@ -49,10 +49,22 @@ pnpm --filter @mahjong/web test
 pnpm --filter @mahjong/web build
 pnpm --filter @mahjong/web lint
 pnpm --filter @mahjong/server build
+pnpm --filter @mahjong/server test
+pnpm --filter @mahjong/web exec playwright install chromium firefox webkit
+pnpm --filter @mahjong/web test:e2e
 ```
 
-Web unit tests cover utility functions. Component, visual, and multiplayer
-integration tests are not part of the checked-in suite.
+Web unit tests cover utility functions. Server tests use local WebSockets.
+Playwright starts isolated game and preview servers on ports 18080 and 4173,
+builds the web app, and exercises solo play, multiplayer reconnect, and
+offline reload. Engine, protocol, and server must be built first. Browser
+tests run Chromium, Firefox, WebKit, and portrait/landscape touch emulation;
+offline service-worker coverage runs in Chromium. CI installs browser OS
+dependencies with Playwright's `--with-deps` option.
+
+Physical-device checks use the [manual matrix](docs/device-checks.md).
+Rooms require no accounts and expire after 30 minutes with no connected
+players, checked once per minute. A server restart also clears all rooms.
 
 ## Documentation
 

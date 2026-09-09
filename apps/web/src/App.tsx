@@ -2017,12 +2017,22 @@ function App() {
   }, [flash]);
   const flashLive = flash !== null && game.players[flash.seat]!.discards.length > flash.index;
 
+  const connectionNotice = mode === "online" && online.connectionStatus !== "idle" && online.connectionStatus !== "connected" ? (
+    <output className="connection-notice">
+      <span>{online.connectionStatus === "connecting" ? "Connecting…" : online.error ?? "Connection lost."}</span>
+      {online.connectionStatus === "disconnected" && online.hasStoredSession && (
+        <button type="button" className="btn-pixel" onClick={() => online.reconnect({ resumeEvenIfSolo: true })}>Reconnect</button>
+      )}
+    </output>
+  ) : null;
+
   // Keep one menu shell mounted so background animations and the brand remain stable between screens.
   if (showMenu) {
     // Hide menu content while its background tiles finish despawning.
     const menuHidden = startPhase !== "idle";
     return (
       <div className="app-shell">
+        {connectionNotice}
         <div className="crt-overlay" />
         <div className="vignette-overlay" />
         {!isMobile && <AmbientTileLayer forceDespawn={startPhase === "despawning"} avoidRef={menuContentRef} />}
@@ -2363,6 +2373,7 @@ function App() {
       className={`app-shell${isMobile && !isPortrait ? " app-shell--landscape-board" : ""}`}
       style={{ "--portrait-nudge": portraitFullscreenNudge } as CSSProperties}
     >
+      {connectionNotice}
       <div className="crt-overlay" />
       <div className="vignette-overlay" />
       {startPhase === "sweeping" && <div className="crt-sweep-line" />}

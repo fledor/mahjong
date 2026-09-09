@@ -1,0 +1,86 @@
+import { test, expect, type Page, type Locator } from '@playwright/test';
+
+async function tapTile(tile: Locator) {
+  if (test.info().project.use.hasTouch) await tile.tap();
+  else await tile.click();
+}
+
+async function solo(page: Page) {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Play solo', exact: true }).click();
+  await page.getByRole('button', { name: 'Start game', exact: true }).click();
+  await expect(page.locator(':is(.hand-row, .ml-hand-row)')).toBeVisible();
+}
+
+for (const ruleset of ['Hong Kong', 'Wenzhou']) {
+  test(`${ruleset} solo starts, discards, and restores on reload`, async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: new RegExp(ruleset) }).click();
+    await page.getByRole('button', { name: 'Play solo', exact: true }).click();
+    await page.getByRole('button', { name: 'Start game', exact: true }).click();
+    await expect(page.locator(':is(.hand-row, .ml-hand-row)')).toBeVisible();
+    await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('mahjong-solo-session')!).game.phase)).toBe('discard');
+    const hand = page.locator(':is(.hand-row, .ml-hand-row) .hand-tile-wrap').first();
+    await tapTile(hand);
+    await expect.poll(() => page.evaluate(() => {
+      const session = JSON.parse(sessionStorage.getItem('mahjong-solo-session')!);
+      return session.game.players.some((p: { discards: number[] }) => p.discards.length > 0);
+    })).toBe(true);
+    await page.reload();
+    await expect(page.locator(':is(.hand-row, .ml-hand-row)')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Play solo', exact: true })).toHaveCount(0);
+  });
+}
+
+test('two players join and restore the same seat after reload', async ({ page, context }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Play online', exact: true }).click();
+  await page.locator('.setup-name-section input').fill('Host');
+  await page.getByRole('button', { name: 'Create', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Start game', exact: true })).toBeVisible();
+  const session = await page.evaluate(() => JSON.parse(sessionStorage.getItem('mahjong-mp-session')!));
+  const guest = await context.newPage();
+  await guest.addInitScript(() => {
+    const NativeWebSocket = window.WebSocket;
+    window.WebSocket = class extends NativeWebSocket {
+      constructor(url: string | URL, protocols?: string | string[]) {
+        super(url, protocols);
+        (window as unknown as { testSocket: WebSocket }).testSocket = this;
+      }
+    };
+  });
+  await guest.goto('/');
+  await guest.getByRole('button', { name: 'Play online', exact: true }).click();
+  await guest.locator('.setup-name-section input').fill('Guest');
+  await guest.getByLabel('Room code', { exact: true }).fill(session.code);
+  await guest.getByRole('button', { name: 'Join', exact: true }).click();
+  await expect(guest.getByText('Waiting for the host to start the game…')).toBeVisible();
+  await expect(page.getByText('Guest', { exact: true })).toBeVisible();
+  const before = await guest.evaluate(() => sessionStorage.getItem('mahjong-mp-session'));
+  await page.getByRole('button', { name: 'Start game', exact: true }).click();
+  await expect(guest.locator(':is(.hand-row, .ml-hand-row)')).toBeVisible();
+  await guest.evaluate(() => (window as unknown as { testSocket: WebSocket }).testSocket.close());
+  await expect(guest.getByRole('status').filter({ hasText: 'Connecting' })).toBeVisible();
+  await expect(guest.getByRole('status').filter({ hasText: 'Connecting' })).toHaveCount(0);
+  expect(await guest.evaluate(() => sessionStorage.getItem('mahjong-mp-session'))).toBe(before);
+  await guest.reload();
+  await expect(guest.locator(':is(.hand-row, .ml-hand-row)')).toBeVisible();
+  expect(await guest.evaluate(() => sessionStorage.getItem('mahjong-mp-session'))).toBe(before);
+  await expect(guest.getByRole('status').filter({ hasText: 'Connecting' })).toHaveCount(0);
+});
+
+test('installed app reloads and plays solo offline', async ({ page, context, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Offline service-worker automation runs in Chromium.');
+  await solo(page);
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+    if (!navigator.serviceWorker.controller) await new Promise<void>(resolve => navigator.serviceWorker.addEventListener('controllerchange', () => resolve(), { once: true }));
+  });
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.locator(':is(.hand-row, .ml-hand-row)')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('mahjong-solo-session')!).game.phase)).toBe('discard');
+  await tapTile(page.locator(':is(.hand-row, .ml-hand-row) .hand-tile-wrap').first());
+  await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('mahjong-solo-session')!).game.players.some((p: { discards: number[] }) => p.discards.length > 0))).toBe(true);
+  await expect.poll(() => page.locator(':is(.hand-row, .ml-hand-row) img').evaluateAll(images => images.every(img => (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth > 0))).toBe(true);
+});

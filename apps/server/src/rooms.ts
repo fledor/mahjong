@@ -22,6 +22,7 @@ export interface PendingDeadline {
 
 export interface Room {
   code: string;
+  emptySince: number | null;
   seats: (RoomSeat | null)[];
   game: GameState | null;
   /* Match settings persist across hands; the engine state describes the current hand. */
@@ -32,6 +33,9 @@ export interface Room {
   timeBankMs: number[];
   hasDiscardedThisHand: boolean;
 }
+
+export const ROOM_TTL_MS = 30 * 60 * 1000;
+const MAX_ROOMS = 1000;
 
 const rooms = new Map<string, Room>();
 
@@ -55,11 +59,13 @@ export function generateToken(): string {
 }
 
 export function createRoom(hostName: string, hostWs: WebSocket): Room {
+  if (rooms.size >= MAX_ROOMS) throw new Error("Room limit reached. Try again later.");
   const code = generateRoomCode();
   const seats: (RoomSeat | null)[] = [null, null, null, null];
   seats[0] = { name: hostName, token: generateToken(), ws: hostWs };
   const room: Room = {
     code,
+    emptySince: null,
     seats,
     game: null,
     config: null,
@@ -113,4 +119,26 @@ export function broadcast(room: Room, build: (seat: Seat) => object): void {
     const ws = room.seats[seat]?.ws;
     if (ws && ws.readyState === ws.OPEN) ws.send(JSON.stringify(build(seat), jsonReplacer));
   }
+}
+
+export function updateRoomPresence(room: Room, now = Date.now()): void {
+  if (room.seats.some(s => s?.ws)) room.emptySince = null;
+  else room.emptySince ??= now;
+}
+
+export function cleanupRooms(now = Date.now()): void {
+  for (const room of rooms.values()) {
+    if (room.emptySince !== null && now - room.emptySince >= ROOM_TTL_MS) {
+      for (const deadline of room.pendingDeadlines) if (deadline) clearTimeout(deadline.timer);
+      room.pendingDeadlines.fill(null);
+      rooms.delete(room.code);
+    }
+  }
+}
+
+export function disposeRooms(): void {
+  for (const room of rooms.values()) {
+    for (const deadline of room.pendingDeadlines) if (deadline) clearTimeout(deadline.timer);
+  }
+  rooms.clear();
 }

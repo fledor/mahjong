@@ -51,25 +51,27 @@ export function broadcastState(room: Room): void {
   });
 }
 
-function clearPendingDeadline(room: Room, seat: Seat): void {
+/* Membership changes debit elapsed time but only a completed decision earns the increment. */
+function clearPendingDeadline(room: Room, seat: Seat, completed: boolean): void {
   const deadline = room.pendingDeadlines[seat];
   if (!deadline) return;
   clearTimeout(deadline.timer);
   room.pendingDeadlines[seat] = null;
   if (deadline.kind === "bank") {
     const elapsedMs = Date.now() - deadline.armedAt;
-    const incrementMs = (room.config?.timeBankIncrementSeconds ?? 0) * 1000;
+    const incrementMs = completed ? (room.config?.timeBankIncrementSeconds ?? 0) * 1000 : 0;
     room.timeBankMs[seat] = Math.max(0, room.timeBankMs[seat]! - elapsedMs) + incrementMs;
   }
 }
 
-function clearAllPendingDeadlines(room: Room): void {
-  for (const seat of SEATS) clearPendingDeadline(room, seat);
+function clearAllPendingDeadlines(room: Room, completedSeat?: Seat): void {
+  for (const seat of SEATS) clearPendingDeadline(room, seat, seat === completedSeat);
 }
 
 /* Rearm current decisions after every state change so broadcasts see their new deadlines. */
-export function scheduleNext(room: Room): void {
-  clearAllPendingDeadlines(room);
+export function scheduleNext(room: Room, completedSeat?: Seat): void {
+  const previous = [...room.pendingDeadlines];
+  clearAllPendingDeadlines(room, completedSeat);
   const game = room.game;
   if (!game) return;
   const seats = actingSeats(game);
@@ -96,7 +98,8 @@ export function scheduleNext(room: Room): void {
       // Unlimited human decisions leave bot and draw automation active.
     } else if (game.phase === "discard" && !room.hasDiscardedThisHand) {
     } else if (overrideWindow) {
-      arm(seat, OVERRIDE_DELAY_MS, "override");
+      const old = previous[seat];
+      arm(seat, old?.kind === "override" ? Math.max(0, old.firesAt - armedAt) : OVERRIDE_DELAY_MS, "override");
     } else {
       arm(seat, Math.max(0, room.timeBankMs[seat] ?? 0), "bank");
     }
@@ -115,7 +118,7 @@ export function applyValidatedAction(room: Room, seat: Seat, action: Action): vo
   if (!room.game) return;
   room.game = applyAction(room.game, seat, action);
   if (action.type === "discard") room.hasDiscardedThisHand = true;
-  scheduleNext(room);
+  scheduleNext(room, seat);
   broadcastState(room);
 }
 
@@ -152,7 +155,7 @@ function actionsEqual(a: Action, b: Action): boolean {
 }
 
 export function advanceToNextHand(room: Room): void {
-  if (!room.game || roomMatchIsOver(room)) return;
+  if (!room.game || (room.game.phase !== "won" && room.game.phase !== "draw-game") || roomMatchIsOver(room)) return;
   room.game = createGame(nextHandConfig(room.game));
   // Reset clocks each hand, including when the dealer retains the deal.
   if (room.config) room.timeBankMs = SEATS.map(() => room.config!.timeBankSeconds * 1000);

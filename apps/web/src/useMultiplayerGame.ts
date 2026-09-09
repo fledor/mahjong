@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   createGame,
   type Action,
@@ -54,16 +54,25 @@ export function useMultiplayerGame() {
   // Epoch milliseconds for this viewer's decision deadline; null hides the countdown.
   const [deadlineAt, setDeadlineAt] = useState<number | null>(null);
 
+  const [connectionStatus, setConnectionStatus] = useState<"idle" | "connecting" | "connected" | "disconnected">("idle");
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const retryCount = useRef(0);
   const wsRef = useRef<WebSocket | null>(null);
   const sessionRef = useRef<StoredSession | null>(null);
   const reconnectingRef = useRef(false);
   const resumeEvenIfSoloRef = useRef(false);
 
   const resetToFreshMenu = useCallback(() => {
-    wsRef.current?.close();
+    if (retryTimer.current) clearTimeout(retryTimer.current);
+    retryCount.current = 0;
+    reconnectingRef.current = false;
+    const previous = wsRef.current;
     wsRef.current = null;
+    previous?.close();
+    setConnectionStatus("idle");
     sessionRef.current = null;
     sessionStorage.removeItem(SESSION_KEY);
+    setGameOver(false);
     setStarted(false);
     setRoomCode(null);
     setMySeat(null);
@@ -80,12 +89,16 @@ export function useMultiplayerGame() {
       case "joined":
         sessionRef.current = { code: message.code, seat: message.seat, token: message.token };
         sessionStorage.setItem(SESSION_KEY, JSON.stringify(sessionRef.current));
+        setConnectionStatus("connected");
+        retryCount.current = 0;
         setRoomCode(message.code);
         setMySeat(message.seat);
         setError(null);
         return;
       case "reconnected":
         setMySeat(message.seat);
+        retryCount.current = 0;
+        setConnectionStatus("connected");
         setError(null);
         return;
       case "lobby":
@@ -112,8 +125,10 @@ export function useMultiplayerGame() {
         if (reconnectingRef.current) {
           reconnectingRef.current = false;
           resetToFreshMenu();
+          setError("This room is no longer available. Create or join a new room.");
           return;
         }
+        setConnectionStatus("connected");
         setError(message.message);
         return;
     }
@@ -121,33 +136,66 @@ export function useMultiplayerGame() {
 
   const connect = useCallback(
     (onOpen: (send: (m: ClientMessage) => void) => void) => {
-      wsRef.current?.close();
-      const ws = new WebSocket(SERVER_URL);
-      const send = (m: ClientMessage) => ws.send(JSON.stringify(m));
-      ws.onopen = () => onOpen(send);
-      ws.onmessage = (event) => {
-        if (wsRef.current !== ws) return;
-        handleMessage(JSON.parse(event.data as string) as ServerMessage);
+      if (retryTimer.current) clearTimeout(retryTimer.current);
+      const openSocket = (resume: boolean) => {
+        const previous = wsRef.current;
+        wsRef.current = null;
+        previous?.close();
+        setConnectionStatus("connecting");
+        const ws = new WebSocket(SERVER_URL);
+        wsRef.current = ws;
+        const timeout = setTimeout(() => ws.close(), 10_000);
+        ws.onopen = () => {
+          if (wsRef.current !== ws) return;
+          const send = (m: ClientMessage) => ws.send(JSON.stringify(m));
+          const session = sessionRef.current;
+          if (resume && session) {
+            reconnectingRef.current = true;
+            resumeEvenIfSoloRef.current = true;
+            send({ type: "reconnect", ...session });
+          } else onOpen(send);
+        };
+        ws.onmessage = (event) => {
+          clearTimeout(timeout);
+          if (wsRef.current !== ws) return;
+          handleMessage(JSON.parse(event.data as string) as ServerMessage);
+        };
+        ws.onerror = () => {
+          if (wsRef.current === ws) setError("Couldn't reach the game server.");
+        };
+        ws.onclose = (event) => {
+          clearTimeout(timeout);
+          if (wsRef.current !== ws) return;
+          wsRef.current = null;
+          setConnectionStatus("disconnected");
+          setDeadlineAt(null);
+          if (event.code === 4001) {
+            sessionRef.current = null;
+            sessionStorage.removeItem(SESSION_KEY);
+            setError("This seat was opened in another tab. Leave this game to continue.");
+            return;
+          }
+          if (sessionRef.current && retryCount.current < 5) {
+            const delay = Math.min(1000 * 2 ** retryCount.current++, 10_000);
+            setConnectionStatus("connecting");
+            retryTimer.current = setTimeout(() => openSocket(true), delay);
+          } else setError("Connection lost. Reconnect to continue.");
+        };
       };
-      ws.onerror = () => {
-        if (wsRef.current !== ws) return;
-        if (reconnectingRef.current) {
-          reconnectingRef.current = false;
-          resetToFreshMenu();
-          return;
-        }
-        setError("Couldn't reach the game server. Check your connection and try again.");
-      };
-      ws.onclose = () => {
-        if (wsRef.current === ws) wsRef.current = null;
-      };
-      wsRef.current = ws;
+      openSocket(false);
     },
-    [handleMessage, resetToFreshMenu],
+    [handleMessage],
   );
 
+  useEffect(() => () => {
+    if (retryTimer.current) clearTimeout(retryTimer.current);
+    const ws = wsRef.current;
+    wsRef.current = null;
+    ws?.close();
+  }, []);
+
   const send = useCallback((message: ClientMessage) => {
-    wsRef.current?.send(JSON.stringify(message));
+    if (wsRef.current?.readyState === WebSocket.OPEN) wsRef.current.send(JSON.stringify(message));
   }, []);
 
   const createRoom = useCallback(
@@ -163,6 +211,7 @@ export function useMultiplayerGame() {
   const reconnect = useCallback((options?: { resumeEvenIfSolo?: boolean }) => {
     const session = sessionRef.current ?? loadStoredSession();
     if (!session) return;
+    retryCount.current = 0;
     sessionRef.current = session;
     reconnectingRef.current = true;
     resumeEvenIfSoloRef.current = options?.resumeEvenIfSolo ?? false;
@@ -196,6 +245,7 @@ export function useMultiplayerGame() {
     mySeat,
     lobbySeats,
     error,
+    connectionStatus,
     createRoom,
     joinRoom,
     reconnect,

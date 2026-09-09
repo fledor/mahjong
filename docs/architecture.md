@@ -34,7 +34,15 @@ creation, join, or reconnect request.
 The server stores rooms in memory. An empty seat is bot-controlled. A
 disconnected seat retains its token and becomes bot-controlled until its
 owner reconnects. An explicit leave vacates the seat. Joining during a
-match can replace an unclaimed bot seat.
+match can replace an unclaimed bot seat. Only the seat's current socket can
+act or disconnect it; reconnect closes the replaced socket. Incoming
+messages and configuration are validated before handling. Messages are
+limited to 8 KiB and 100 per connection per 10 seconds; the server caps
+rooms at 1,000. Heartbeats detect lost connections.
+
+A minute sweep expires rooms after 30 minutes without a connected player
+and cancels their timers. Reconnecting resets that grace period. Rooms
+remain temporary and require no accounts.
 
 Before broadcasting, the server redacts each recipient's view separately:
 other players' concealed tiles and private claim options are unavailable.
@@ -42,7 +50,9 @@ Each recipient receives only their own decision deadline. Concealed counts
 travel as JSON arrays and are revived as `Uint8Array` values.
 
 Decision clocks reset each hand. Elapsed decision time drains the bank;
-clearing a bank deadline credits the increment, including on timeout.
+completing a decision credits the increment, including on timeout.
+Rescheduling for membership changes or another seat does not award an
+increment, and existing human provisional-claim deadlines are preserved.
 The dealer's opening discard is untimed. Provisional claims use a fixed
 response window, while bot and draw delays do not consume a human bank.
 Scheduling precedes broadcasting so clients receive the new deadlines.
@@ -50,7 +60,10 @@ Scheduling precedes broadcasting so clients receive the new deadlines.
 Solo games and room reconnect tokens use `sessionStorage`, scoped to the
 tab. The player's last name uses `localStorage`. Restoring a page may resume
 an otherwise empty room; returning to the online screen during the same
-visit offers a fresh lobby when no other player is present.
+visit offers a fresh lobby when no other player is present. Lost connections show
+status and retry up to five times with bounded exponential delays, followed
+by a manual reconnect action. A replaced tab does not reclaim the seat.
+An expired room returns the client to the lobby with an explanation.
 
 ## Web modules
 
