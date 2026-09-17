@@ -347,6 +347,7 @@ function OpponentPanel({
   lobbySeats,
   hoveredTile,
   setHoveredTile,
+  showScore,
 }: {
   side: Side;
   game: GameState;
@@ -354,6 +355,7 @@ function OpponentPanel({
   lobbySeats?: (LobbySeat | null)[];
   hoveredTile: TileId | null;
   setHoveredTile: (t: TileId | null) => void;
+  showScore?: boolean;
 }) {
   const seat = seatForSide(side, mySeat);
   const player = game.players[seat]!;
@@ -365,6 +367,7 @@ function OpponentPanel({
     <div className={`opp-label${isTurn ? " opp-label--active" : ""}`}>
       <span className={`opp-name${seat === game.dealer ? " opp-name--dealer" : ""}`}>{seatDisplayName(seat, mySeat, lobbySeats)}</span>
       <WindBadge seat={seat} dealer={game.dealer} />
+      {showScore && <span className="opp-score">{game.scores[seat]}</span>}
     </div>
   );
 
@@ -2410,7 +2413,15 @@ function App() {
               <span className="portrait-title-box-ruleset">
                 {game.ruleset === "wenzhou" ? "WENZHOU" : "HONG KONG"}
               </span>
+              <span className="portrait-title-box-meta">
+                WALL {tilesRemaining(game)} · RND {game.roundNumber}
+              </span>
             </div>
+            {game.ruleset === "wenzhou" && game.jokerTile !== null && (
+              <div className="portrait-joker-badge">
+                <Tile face={tileFace(game.jokerTile)} w={18} h={25} />
+              </div>
+            )}
             <button
               type="button"
               className="portrait-header-info-button"
@@ -2430,36 +2441,6 @@ function App() {
                 {onlineBotCount > 0 && online.roomCode && ` · ${online.roomCode}`}
               </span>
             )}
-          </div>
-          <div className="portrait-stat-bar">
-            <div className="portrait-stat-box">
-              <span className="stat-label">WALL</span>
-              <span className="portrait-stat-value">{tilesRemaining(game)}</span>
-            </div>
-            <div className="portrait-stat-box">
-              <span className="stat-label">RND</span>
-              <span className="portrait-stat-value">{game.roundNumber}</span>
-            </div>
-            {game.ruleset === "wenzhou" && game.jokerTile !== null && (
-              <div className="portrait-stat-box">
-                <span className="stat-label">JOKER</span>
-                <Tile face={tileFace(game.jokerTile)} w={18} h={25} />
-              </div>
-            )}
-            {game.scores.map((pts, seatIndex) => {
-              const seat = seatIndex as Seat;
-              return (
-                <div className="portrait-stat-box" key={seat}>
-                  <span className="portrait-stat-box-id">
-                    <span className={`score-name${seat === game.dealer ? " score-name--dealer" : ""}`}>
-                      {seatDisplayName(seat, mySeat, onlineLobbySeats)}
-                    </span>
-                    <WindBadge seat={seat} dealer={game.dealer} />
-                  </span>
-                  <span className={`portrait-stat-value${seat === mySeat ? " score-pts--mine" : ""}`}>{pts}</span>
-                </div>
-              );
-            })}
           </div>
         </div>
       ) : (
@@ -2559,9 +2540,9 @@ function App() {
           </div>
         ) : (
           <>
-            <OpponentPanel side="top" game={game} mySeat={mySeat} lobbySeats={onlineLobbySeats} hoveredTile={hoveredTile} setHoveredTile={setHoveredTile} />
-            <OpponentPanel side="left" game={game} mySeat={mySeat} lobbySeats={onlineLobbySeats} hoveredTile={hoveredTile} setHoveredTile={setHoveredTile} />
-            <OpponentPanel side="right" game={game} mySeat={mySeat} lobbySeats={onlineLobbySeats} hoveredTile={hoveredTile} setHoveredTile={setHoveredTile} />
+            <OpponentPanel side="top" game={game} mySeat={mySeat} lobbySeats={onlineLobbySeats} hoveredTile={hoveredTile} setHoveredTile={setHoveredTile} showScore={isMobile && isPortrait} />
+            <OpponentPanel side="left" game={game} mySeat={mySeat} lobbySeats={onlineLobbySeats} hoveredTile={hoveredTile} setHoveredTile={setHoveredTile} showScore={isMobile && isPortrait} />
+            <OpponentPanel side="right" game={game} mySeat={mySeat} lobbySeats={onlineLobbySeats} hoveredTile={hoveredTile} setHoveredTile={setHoveredTile} showScore={isMobile && isPortrait} />
           </>
         )}
 
@@ -2664,6 +2645,7 @@ function App() {
                     {seatDisplayName(mySeat, mySeat, onlineLobbySeats)}
                   </span>
                   <WindBadge seat={mySeat} dealer={game.dealer} />
+                  {isMobile && isPortrait && <span className="hand-label-score">{game.scores[mySeat]}</span>}
                 </span>
               )}
               <MeldGroup

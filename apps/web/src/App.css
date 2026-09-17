@@ -293,55 +293,22 @@
   margin-left: auto;
 }
 
-.portrait-stat-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  padding: 8px 10px;
-  background: rgba(14, 9, 5, 0.92);
-  border: 2px solid #4a3520;
-  box-sizing: border-box;
-}
-
-.portrait-stat-box {
-  display: flex;
-  flex: 1 1 0;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  min-width: 42px;
-  padding: 3px 4px;
-  border: 2px solid #4a3520;
-  background: rgba(0, 0, 0, 0.18);
-  box-sizing: border-box;
-}
-
-.portrait-stat-box .stat-label {
-  font-size: 8px;
-}
-
-.portrait-stat-box-id {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0;
-  white-space: nowrap;
-}
-
-.portrait-stat-box-id .score-name {
-  font-size: 9px;
-  letter-spacing: 0.06em;
-}
-
-.portrait-stat-box-id .wind-badge {
-  font-size: 8px;
-}
-
-.portrait-stat-value {
+.portrait-title-box-meta {
   font-family: "Silkscreen", monospace;
-  font-size: 14px;
-  color: #e8d3ad;
+  font-size: 8px;
+  letter-spacing: 0.06em;
+  color: #8a6c42;
   font-variant-numeric: tabular-nums;
+}
+
+.portrait-joker-badge {
+  display: flex;
+  align-items: center;
+  margin-top: 8px;
+  padding: 2px 4px;
+  border: 2px solid #6a4a2c;
+  background: rgba(14, 9, 5, 0.92);
+  flex: none;
 }
 
 /* Keep the brand's dimensions stable across setup screens. */
@@ -912,6 +879,14 @@
 .opp-name--dealer {
   color: #ff8a3d;
   text-shadow: 0 0 6px rgba(255, 138, 61, 0.55);
+}
+
+/* Portrait mobile only — see OpponentPanel's showScore prop. */
+.opp-score {
+  font-family: "Silkscreen", monospace;
+  font-size: 12px;
+  color: #e8d3ad;
+  font-variant-numeric: tabular-nums;
 }
 
 .opp-label--active .opp-name {
@@ -1500,6 +1475,13 @@
 .hand-label-name--dealer {
   color: #ff8a3d;
   text-shadow: 0 0 6px rgba(255, 138, 61, 0.55);
+}
+
+.hand-label-score {
+  font-family: "Silkscreen", monospace;
+  font-size: 12px;
+  color: #e8d3ad;
+  font-variant-numeric: tabular-nums;
 }
 
 .hand-footer-inner {

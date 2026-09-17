@@ -18,3 +18,17 @@ if ('serviceWorker' in navigator) {
     })
   })
 }
+
+const TILE_FACES = [
+  'Back', 'Chun', 'Flower1', 'Flower2', 'Flower3', 'Flower4', 'Haku', 'Hatsu',
+  'Man1', 'Man2', 'Man3', 'Man4', 'Man5', 'Man6', 'Man7', 'Man8', 'Man9',
+  'Nan', 'Pei', 'Pin1', 'Pin2', 'Pin3', 'Pin4', 'Pin5', 'Pin6', 'Pin7', 'Pin8', 'Pin9',
+  'Season1', 'Season2', 'Season3', 'Season4', 'Shaa',
+  'Sou1', 'Sou2', 'Sou3', 'Sou4', 'Sou5', 'Sou6', 'Sou7', 'Sou8', 'Sou9', 'Ton',
+]
+window.addEventListener('load', () => {
+  for (const face of TILE_FACES) {
+    const img = new Image()
+    img.src = `/tiles/${face}.svg`
+  }
+})
