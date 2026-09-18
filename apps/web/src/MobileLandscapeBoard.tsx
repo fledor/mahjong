@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   currentHandFan,
@@ -14,7 +14,7 @@ import { Tile } from "./Tile";
 import { tileFace } from "./tileArt";
 import { seatLabel } from "./seatLabel";
 import { orderHand } from "./handUtils";
-import { useTileDrag } from "./useTileDrag";
+import { captureHandPositions, nearestHandIndex, useTileDrag, type HandTilePosition } from "./useTileDrag";
 import { discardLocalSize, discardTilePosition, ROTATION, type DiscardGeometry } from "./boardMath";
 import {
   DiscardFlash,
@@ -251,6 +251,8 @@ export function MobileLandscapeBoard({
     setHoveredTile(null);
   };
 
+  const handPositionsRef = useRef<HandTilePosition[]>([]);
+  const dragOriginIndexRef = useRef<number | null>(null);
   const tileDrag = useTileDrag({
     onTap: (tile) => {
       if (canCommitDiscard(tile)) discardTile(tile);
@@ -261,8 +263,23 @@ export function MobileLandscapeBoard({
       discardTile(tile, { x, y });
       return true;
     },
-    onDragStart: setHoveredTile,
+    onDragStart: (tile, key) => {
+      setHoveredTile(tile);
+      dragOriginIndexRef.current = key;
+      handPositionsRef.current = captureHandPositions();
+    },
     onDragEnd: () => setHoveredTile(null),
+    getHoverIndex: (x, y, prevHoverIndex) =>
+      dragOriginIndexRef.current === null
+        ? null
+        : nearestHandIndex(
+            handPositionsRef.current,
+            dragOriginIndexRef.current,
+            prevHoverIndex,
+            (wenzhou ? 48 : 60) + HAND_GAP,
+            x,
+            y,
+          ),
   });
 
   let banner: string;
@@ -543,30 +560,37 @@ export function MobileLandscapeBoard({
               const canDiscardThis = legalDiscardTiles === null || legalDiscardTiles.has(tile);
               const carried = tileDrag.drag?.key === i;
               const isCollapsed = carried && tileDrag.collapsed;
+              const isHoverTarget = !carried && tileDrag.hoverGapIndex === i;
               return (
-                <div
-                  key={i}
-                  className="hand-tile-wrap"
-                  style={
-                    isCollapsed
-                      ? { width: 0, marginRight: -HAND_GAP }
-                      : isDrawn
-                        ? { width: handTileW, marginLeft: DRAWN_GAP }
-                        : { width: handTileW }
-                  }
-                  {...tileDrag.handlers(i, tile)}
-                >
-                  {!carried && (
-                    <Tile
-                      face={tileFace(tile)}
-                      w={handTileW}
-                      h={handTileH}
-                      highlight={isDrawn || isMyTurn || hoveredTile === tile}
-                      dimmed={!canDiscardThis || (hoveredTile !== null && !(isMyTurn || hoveredTile === tile))}
-                      style={isDrawn ? { transform: "translateY(-6px)" } : undefined}
-                    />
-                  )}
-                </div>
+                <Fragment key={i}>
+                  <div
+                    className="hand-tile-spacer"
+                    style={isHoverTarget ? { width: handTileW, height: handTileH } : { width: 0, height: handTileH, marginRight: -HAND_GAP }}
+                  />
+                  <div
+                    className="hand-tile-wrap"
+                    data-hand-index={i}
+                    style={
+                      isCollapsed
+                        ? { width: 0, height: handTileH, marginRight: -HAND_GAP }
+                        : isDrawn
+                          ? { width: handTileW, height: handTileH, marginLeft: DRAWN_GAP }
+                          : { width: handTileW, height: handTileH }
+                    }
+                    {...tileDrag.handlers(i, tile)}
+                  >
+                    {!carried && (
+                      <Tile
+                        face={tileFace(tile)}
+                        w={handTileW}
+                        h={handTileH}
+                        highlight={isDrawn || isMyTurn || hoveredTile === tile}
+                        dimmed={!canDiscardThis || (hoveredTile !== null && !(isMyTurn || hoveredTile === tile))}
+                        style={isDrawn ? { transform: "translateY(-6px)" } : undefined}
+                      />
+                    )}
+                  </div>
+                </Fragment>
               );
             })}
           </div>

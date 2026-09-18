@@ -1549,6 +1549,11 @@
   transform: translateY(-12px);
 }
 
+.hand-tile-spacer {
+  flex: none;
+  transition: width 0.22s cubic-bezier(0.22, 1, 0.36, 1), margin 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 /* Illegal discards remain hoverable for inspection but cannot be clicked. */
 .hand-tile-wrap--disabled {
   cursor: default;

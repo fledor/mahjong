@@ -95,7 +95,7 @@ import {
 } from "./boardMath";
 import { orderHand, tilesFromCounts } from "./handUtils";
 import { seatLabel } from "./seatLabel";
-import { useTileDrag } from "./useTileDrag";
+import { captureHandPositions, nearestHandIndex, useTileDrag, type HandTilePosition } from "./useTileDrag";
 import { MobileLandscapeBoard } from "./MobileLandscapeBoard";
 import "./App.css";
 
@@ -1936,6 +1936,8 @@ function App() {
     setHoverIndex(-1);
     suppressHoverRef.current = true;
   };
+  const handPositionsRef = useRef<HandTilePosition[]>([]);
+  const dragOriginIndexRef = useRef<number | null>(null);
   const tileDrag = useTileDrag({
     onTap: (tile) => {
       if (canCommitDiscard(tile)) discardTile(tile);
@@ -1949,8 +1951,17 @@ function App() {
       discardTile(tile, { x, y });
       return true;
     },
-    onDragStart: setHoveredTile,
+    onDragStart: (tile, key) => {
+      setHoveredTile(tile);
+      setHoverIndex((h) => (h === key ? -1 : h));
+      dragOriginIndexRef.current = key;
+      handPositionsRef.current = captureHandPositions();
+    },
     onDragEnd: () => setHoveredTile(null),
+    getHoverIndex: (x, y, prevHoverIndex) =>
+      dragOriginIndexRef.current === null
+        ? null
+        : nearestHandIndex(handPositionsRef.current, dragOriginIndexRef.current, prevHoverIndex, handTileW + HAND_GAP, x, y),
   });
   // Keep reference groups mutually exclusive to limit the column's height.
   const [openReferencePanel, setOpenReferencePanel] = useState<"fan" | "joker" | "turnOrder" | string | null>(null);
@@ -2678,42 +2689,49 @@ function App() {
               const canDiscardThis = legalDiscardTiles === null || legalDiscardTiles.has(tile);
               const carried = tileDrag.drag?.key === i;
               const isCollapsed = carried && tileDrag.collapsed;
+              const isHoverTarget = !carried && tileDrag.hoverGapIndex === i;
               return (
-                <div
-                  className={`hand-tile-wrap${hoverIndex === i ? " hand-tile-wrap--hover" : ""}${
-                    isMyDiscardTurn && !canDiscardThis ? " hand-tile-wrap--disabled" : ""
-                  }`}
-                  key={i}
-                  style={
-                    isCollapsed
-                      ? { width: 0, marginRight: -HAND_GAP }
-                      : isDrawn
-                        ? { width: handTileW, marginLeft: DRAWN_GAP }
-                        : { width: handTileW }
-                  }
-                  onPointerEnter={(e) => {
-                    if (e.pointerType !== "mouse" || suppressHoverRef.current) return;
-                    setHoverIndex(i);
-                    setHoveredTile(tile);
-                  }}
-                  onPointerLeave={(e) => {
-                    if (e.pointerType !== "mouse") return;
-                    setHoverIndex((h) => (h === i ? -1 : h));
-                    setHoveredTile(null);
-                  }}
-                  {...tileDrag.handlers(i, tile)}
-                >
-                  {!carried && (
-                    <Tile
-                      face={tileFace(tile)}
-                      w={handTileW}
-                      h={handTileH}
-                      highlight={isMyTurn || hoveredTile === tile}
-                      dimmed={!canDiscardThis || (hoveredTile !== null && !(isMyTurn || hoveredTile === tile))}
-                    />
-                  )}
-                  {!carried && hoverIndex === i && waitsPreview.length > 0 && <WaitsTooltip waits={waitsPreview} />}
-                </div>
+                <Fragment key={i}>
+                  <div
+                    className="hand-tile-spacer"
+                    style={isHoverTarget ? { width: handTileW, height: handTileH } : { width: 0, height: handTileH, marginRight: -HAND_GAP }}
+                  />
+                  <div
+                    className={`hand-tile-wrap${hoverIndex === i ? " hand-tile-wrap--hover" : ""}${
+                      isMyDiscardTurn && !canDiscardThis ? " hand-tile-wrap--disabled" : ""
+                    }`}
+                    data-hand-index={i}
+                    style={
+                      isCollapsed
+                        ? { width: 0, height: handTileH, marginRight: -HAND_GAP }
+                        : isDrawn
+                          ? { width: handTileW, height: handTileH, marginLeft: DRAWN_GAP }
+                          : { width: handTileW, height: handTileH }
+                    }
+                    onPointerEnter={(e) => {
+                      if (e.pointerType !== "mouse" || suppressHoverRef.current) return;
+                      setHoverIndex(i);
+                      setHoveredTile(tile);
+                    }}
+                    onPointerLeave={(e) => {
+                      if (e.pointerType !== "mouse") return;
+                      setHoverIndex((h) => (h === i ? -1 : h));
+                      setHoveredTile(null);
+                    }}
+                    {...tileDrag.handlers(i, tile)}
+                  >
+                    {!carried && (
+                      <Tile
+                        face={tileFace(tile)}
+                        w={handTileW}
+                        h={handTileH}
+                        highlight={isMyTurn || hoveredTile === tile}
+                        dimmed={!canDiscardThis || (hoveredTile !== null && !(isMyTurn || hoveredTile === tile))}
+                      />
+                    )}
+                    {!carried && hoverIndex === i && waitsPreview.length > 0 && <WaitsTooltip waits={waitsPreview} />}
+                  </div>
+                </Fragment>
               );
             })}
           </div>
