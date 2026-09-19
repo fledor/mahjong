@@ -530,6 +530,7 @@
   color: inherit;
   background: none;
   border: none;
+  text-align: left;
   cursor: pointer;
 }
 
