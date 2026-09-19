@@ -123,7 +123,7 @@ export function seatDisplayName(seat: Seat, mySeat: Seat, lobbySeats?: (LobbySea
   if (seat === mySeat) return lobbySeats?.[seat]?.name?.toUpperCase() ?? "YOU";
   const real = lobbySeats?.[seat]?.name;
   if (real) return real.toUpperCase();
-  return `BOT ${(seat - mySeat + 4) % 4}`;
+  return `BOT ${seat + 1}`;
 }
 
 export function turnAnnouncement(seat: Seat, mySeat: Seat, lobbySeats?: (LobbySeat | null)[]): string {
@@ -1106,7 +1106,7 @@ function WinBanner({
     <div className="win-overlay">
       <div className="win-card" ref={cardRef}>
         <h2>
-          {seatDisplayName(game.winner, mySeat, lobbySeats)} won by {game.winnerType === "hu" ? "hu" : "zimo"}
+          {seatDisplayName(game.winner, mySeat, lobbySeats)} won!{game.winnerType === "zimo" ? " (self-draw)" : ""}
         </h2>
         <div className="win-hand">
           {tilesFromCounts(counts).map((tile, i) => (

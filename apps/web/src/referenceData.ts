@@ -49,10 +49,10 @@ export const PATTERN_INFO: Record<string, PatternInfo> = {
     fillerTiles: t("1w", "2w", "3w", "4t", "5t", "6t"),
     description: "Two dragon pengs plus a pair of the third dragon.",
   },
-  "All Pungs": {
+  "All Pengs": {
     tiles: t("2w", "2w", "2w", "7o", "7o", "7o", "4w", "4w", "4w", "dong", "dong", "dong"),
     fillerTiles: t("9t", "9t"),
-    description: "Every set is a peng or gang — no chows.",
+    description: "Every set is a peng or gang — no chi.",
   },
   "Mixed One Suit": {
     // Every tile is constrained (wan or honor, no other suit) — no filler.
@@ -71,16 +71,16 @@ export const PATTERN_INFO: Record<string, PatternInfo> = {
     tiles: FLOWER_TILE_IDS,
     description: "Collecting all four flower tiles (梅蘭菊竹).",
   },
-  "Win by Kong": {
+  "Win by Gang": {
     tiles: t("6w", "6w", "6w", "6w"),
     fillerTiles: GENERIC_REST_OF_HAND,
     description: "Self-drawing your winning tile as the replacement after declaring a gang.",
   },
-  "Self-Pick": {
+  "Zimo (self-draw)": {
     tiles: [],
     description: "Winning by drawing your own winning tile, not by claiming a discard.",
   },
-  "Robbing the Kong": {
+  "Robbing the Gang": {
     tiles: t("9t", "9t", "9t"),
     fillerTiles: GENERIC_REST_OF_HAND,
     description: "Winning on the tile another player just used to upgrade a peng into a gang.",
@@ -102,10 +102,10 @@ export const PATTERN_INFO: Record<string, PatternInfo> = {
     description:
       "Each season/flower tile is printed with a fixed number 1-4 (春/梅=1, 夏/蘭=2, 秋/菊=3, 冬/竹=4), matching seat order (East/South/West/North). Holding the one numbered for your own seat: 1 fan each. Any other number scores nothing on its own. All 4 seasons or all 4 flowers is a separate +2 fan bonus.",
   },
-  "All Chow": {
+  "All Chi": {
     tiles: t("1w", "2w", "3w", "4t", "5t", "6t", "1o", "2o", "3o", "7o", "8o", "9o"),
     fillerTiles: t("5w", "5w"),
-    description: "Every set is a chow (run) — no pengs or gangs.",
+    description: "Every set is a chi (run) — no pengs or gangs.",
   },
   "Mixed Orphans": {
     tiles: t("1w", "1w", "1w", "9w", "9w", "9w", "zhong", "zhong", "zhong", "bei", "bei", "bei", "dong", "dong"),
@@ -134,10 +134,10 @@ export const PATTERN_INFO: Record<string, PatternInfo> = {
     tiles: [],
     description: "A non-dealer wins by claiming the dealer's very first discard.",
   },
-  "All Kongs": {
+  "All Gangs": {
     tiles: t("3w", "3w", "3w", "3w", "7t", "7t", "7t", "7t", "2o", "2o", "2o", "2o", "dong", "dong", "dong", "dong"),
     fillerTiles: t("5o", "5o"),
-    description: "Four gangs (kongs) in one hand.",
+    description: "Four gangs in one hand.",
   },
   "All Terminals": {
     // Every tile is constrained (1 or 9 of any suit) — no filler.
@@ -179,7 +179,7 @@ export const PATTERN_INFO: Record<string, PatternInfo> = {
     fillerTiles: t("1w"),
     description: "One of every terminal and honor tile, plus a second copy of any one.",
   },
-  "Win by Double Kong": {
+  "Win by Double Gang": {
     tiles: t("8t", "8t", "8t", "8t", "3o", "3o", "3o", "3o"),
     fillerTiles: t("1w", "2w", "3w", "dong", "dong", "dong", "9w", "9w"),
     description: "Self-drawing your winning tile as the replacement after a second consecutive gang.",

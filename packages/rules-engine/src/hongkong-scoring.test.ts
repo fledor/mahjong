@@ -25,7 +25,7 @@ describe("scoreHongKongHand", () => {
     const hand = parseHand("1w 2w 3w 4t 5t 6t 7o 8o 9o 2o 3o 4o dong dong");
     const score = scoreHongKongHand(hand, silent);
     expect(score?.fan).toBe(1);
-    expect(names(score!.entries)).toEqual(["All Chow"]);
+    expect(names(score!.entries)).toEqual(["All Chi"]);
   });
 
   it("stacks self-pick and fully-concealed bonuses onto the base hand", () => {
@@ -37,7 +37,7 @@ describe("scoreHongKongHand", () => {
     });
     expect(score?.fan).toBe(3);
     expect(names(score!.entries)).toEqual(
-      ["All Chow", "Fully Concealed Hand", "Self-Pick"].sort(),
+      ["All Chi", "Fully Concealed Hand", "Zimo (self-draw)"].sort(),
     );
   });
 
@@ -45,7 +45,7 @@ describe("scoreHongKongHand", () => {
     const hand = parseHand("1w 1w 1w 4w 4w 4w 7w 7w 7w 2w 2w 2w 5w 5w");
     const score = scoreHongKongHand(hand, silent);
     expect(score?.fan).toBe(10);
-    expect(names(score!.entries)).toEqual(["All One Suit", "All Pungs"].sort());
+    expect(names(score!.entries)).toEqual(["All One Suit", "All Pengs"].sort());
   });
 
   it("scores mixed one suit (one suit + honors)", () => {
@@ -81,13 +81,14 @@ describe("scoreHongKongHand", () => {
     expect(names(score!.entries)).toEqual(["Small Three Dragons"]);
   });
 
-  it("still stacks All Pungs with Small Three Dragons (only the per-dragon bonus is suppressed)", () => {
+  it("still stacks All Pengs with Small Three Dragons (only the per-dragon bonus is suppressed)", () => {
+    // 小三元 對對糊 = 5 + 3: All Pengs still stacks.
     const hand = parseHand(
       "zhong zhong zhong fa fa fa bai bai 2w 2w 2w 8t 8t 8t",
     );
     const score = scoreHongKongHand(hand, silent);
     expect(score?.fan).toBe(8);
-    expect(names(score!.entries)).toEqual(["All Pungs", "Small Three Dragons"].sort());
+    expect(names(score!.entries)).toEqual(["All Pengs", "Small Three Dragons"].sort());
   });
 
   it("treats Great Three Dragons as a limit hand, discarding other bonuses", () => {
@@ -185,14 +186,14 @@ describe("scoreHongKongHand", () => {
   });
 
   describe("gangs", () => {
-    it("scores four gangs + pair as the All Kongs limit hand", () => {
+    it("scores four gangs + pair as the All Gangs limit hand", () => {
       // Four pengs (each standing in for a gang, already reduced) + pair.
       const hand = parseHand(
         "1w 1w 1w 2w 2w 2w 3w 3w 3w 4w 4w 4w dong dong",
       );
       const score = scoreHongKongHand(hand, { ...silent, gangCount: 4 });
       expect(score?.fan).toBe("limit");
-      expect(names(score!.entries)).toEqual(["All Kongs"]);
+      expect(names(score!.entries)).toEqual(["All Gangs"]);
     });
 
     it("scores win-by-gang as 2 fan instead of a normal self-pick", () => {
@@ -202,22 +203,22 @@ describe("scoreHongKongHand", () => {
         selfDrawn: true,
         winByGang: true,
       });
-      expect(names(score!.entries)).toContain("Win by Kong");
-      expect(score!.entries.find((e) => e.name === "Win by Kong")!.fan).toBe(2);
-      expect(names(score!.entries)).not.toContain("Self-Pick");
+      expect(names(score!.entries)).toContain("Win by Gang");
+      expect(score!.entries.find((e) => e.name === "Win by Gang")!.fan).toBe(2);
+      expect(names(score!.entries)).not.toContain("Zimo (self-draw)");
     });
 
     it("adds 1 fan for robbing a gang", () => {
       const hand = parseHand("1w 1w 1w 2w 3w 4w 5w 6w 7w 8w 8w 8w 9w 9w");
       const score = scoreHongKongHand(hand, { ...silent, robbingGang: true });
-      expect(score!.entries.find((e) => e.name === "Robbing the Kong")!.fan).toBe(1);
+      expect(score!.entries.find((e) => e.name === "Robbing the Gang")!.fan).toBe(1);
     });
 
     it("scores win-by-double-gang as a limit hand", () => {
       const hand = parseHand("1w 1w 1w 2w 3w 4w 5w 6w 7w 8w 8w 8w 9w 9w");
       const score = scoreHongKongHand(hand, { ...silent, winByDoubleGang: true });
       expect(score?.fan).toBe("limit");
-      expect(names(score!.entries)).toEqual(["Win by Double Kong"]);
+      expect(names(score!.entries)).toEqual(["Win by Double Gang"]);
     });
   });
 

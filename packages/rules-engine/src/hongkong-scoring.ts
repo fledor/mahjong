@@ -47,17 +47,17 @@ export interface HongKongScore {
 const FAN = {
   allOneSuit: { name: "All One Suit", fan: 7 },
   mixedOneSuit: { name: "Mixed One Suit", fan: 3 },
-  winByKong: { name: "Win by Kong", fan: 2 },
-  selfPick: { name: "Self-Pick", fan: 1 },
-  robbingKong: { name: "Robbing the Kong", fan: 1 },
+  winByKong: { name: "Win by Gang", fan: 2 },
+  selfPick: { name: "Zimo (self-draw)", fan: 1 },
+  robbingKong: { name: "Robbing the Gang", fan: 1 },
   winByLastCatch: { name: "Win by Last Catch", fan: 1 },
   fullyConcealed: { name: "Fully Concealed Hand", fan: 1 },
   noFlowers: { name: "No Flowers", fan: 1 },
   completeSeasons: { name: "Complete Seasons", fan: 2 },
   completeFlowers: { name: "Complete Flowers", fan: 2 },
   flower: { name: "Flower", fan: 1 },
-  allChow: { name: "All Chow", fan: 1 },
-  allPungs: { name: "All Pungs", fan: 3 },
+  allChow: { name: "All Chi", fan: 1 },
+  allPungs: { name: "All Pengs", fan: 3 },
   mixedOrphans: { name: "Mixed Orphans", fan: 1 },
   smallThreeDragons: { name: "Small Three Dragons", fan: 5 },
   seatWind: { name: "Seat Wind", fan: 1 },
@@ -69,7 +69,7 @@ export const FAN_VALUES: readonly { name: string; fan: number }[] = Object.value
 const LIMIT = {
   heavenlyHand: "Heavenly Hand",
   earthlyHand: "Earthly Hand",
-  allKongs: "All Kongs",
+  allKongs: "All Gangs",
   allTerminals: "All Terminals",
   allHonors: "All Honors",
   nineGates: "Nine Gates",
@@ -78,7 +78,7 @@ const LIMIT = {
   greatFourWinds: "Great Four Winds",
   smallFourWinds: "Small Four Winds",
   thirteenOrphans: "Thirteen Orphans",
-  winByDoubleKong: "Win by Double Kong",
+  winByDoubleKong: "Win by Double Gang",
 } as const satisfies Record<string, string>;
 
 export const LIMIT_HAND_NAMES: readonly string[] = Object.values(LIMIT);

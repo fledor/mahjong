@@ -447,7 +447,7 @@ describe("gang", () => {
     expect(won.robbingGang).toBe(true);
 
     const score = scoreWinner(won);
-    expect(score!.entries.map((e) => e.name)).toContain("Robbing the Kong");
+    expect(score!.entries.map((e) => e.name)).toContain("Robbing the Gang");
   });
 
   it("respects the minimum fan when offering a gang to rob", () => {
@@ -545,7 +545,7 @@ describe("gang", () => {
     expect(won.winByGang).toBe(true);
     expect(won.winByDoubleGang).toBe(false);
     const score = scoreWinner(won);
-    expect(score!.entries.map((e) => e.name)).toContain("Win by Kong");
+    expect(score!.entries.map((e) => e.name)).toContain("Win by Gang");
   });
 });
 
@@ -688,6 +688,7 @@ describe("settlement & next hand", () => {
       dealer: 0,
     });
     const s = settleScore(state)!;
+    // All Chi (1) + Zimo (1) + Fully Concealed (1) = 3 fan → 8 points.
     expect(s.fan).toBe(3);
     expect(s.deltas).toEqual([-16, 32, -8, -8]);
   });
@@ -815,6 +816,7 @@ describe("settlement & next hand", () => {
 
 describe("minimum fan", () => {
   it("blocks a win below the configured minimum fan", () => {
+    // 2 chis + 2 pengs + pair, mixed suits: only Zimo + Fully Concealed (2 fan).
     const winning = parseHand("1w 2w 3w 4w 5w 6w 7t 7t 7t 8t 8t 8t 9o 9o");
 
     const noMin = makeState([winning, empty(), empty(), empty()], {
@@ -837,6 +839,8 @@ describe("minimum fan", () => {
   });
 
   it("counts the no-flowers bonus toward the minimum fan", () => {
+    // Same 2-fan hand (Zimo + Fully Concealed); the no-flowers house rule
+    // adds the 3rd fan, so it clears the minimum where it otherwise wouldn't.
     const winning = parseHand("1w 2w 3w 4w 5w 6w 7t 7t 7t 8t 8t 8t 9o 9o");
     const state = makeState([winning, empty(), empty(), empty()], {
       phase: "discard",
@@ -2211,8 +2215,8 @@ describe("currentHandFan", () => {
   it("previews the fan a self-drawn win would score right now", () => {
     const hand = parseHand("1w 1w 1w 2w 2w 2w 3w 4w 5w 6w 7w 8w 9w 9w");
     const state = makeState([hand, empty(), empty(), empty()], { discards: 4 });
-    expect(currentHandFan(state, 0, true)).toBe(9);
-    expect(currentHandFan(state, 0, false)).toBe(8);
+    expect(currentHandFan(state, 0, true)).toBe(9); // All One Suit(7) + Fully Concealed(1) + Zimo(1)
+    expect(currentHandFan(state, 0, false)).toBe(8); // no Zimo bonus without a self-draw
   });
 
   it("is null when the hand isn't actually complete", () => {
@@ -2240,7 +2244,7 @@ describe("waitsAfterDiscard", () => {
     expect(waits.map((w) => w.tile).sort((a, b) => a - b)).toEqual([five, eight].sort((a, b) => a - b));
     for (const wait of waits) {
       expect(wait.remaining).toBe(4);
-      expect(wait.fan).toBe(9);
+      expect(wait.fan).toBe(9); // All One Suit(7) + Fully Concealed(1) + All Chi(1), claimed
     }
   });
 
