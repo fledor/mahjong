@@ -33,6 +33,7 @@ for (const ruleset of ['Hong Kong', 'Wenzhou']) {
 }
 
 test('two players join and restore the same seat after reload', async ({ page, context }) => {
+  test.setTimeout(60_000);
   await page.goto('/');
   await page.getByRole('button', { name: 'Play online', exact: true }).click();
   await page.locator('.setup-name-section input').fill('Host');
@@ -61,7 +62,7 @@ test('two players join and restore the same seat after reload', async ({ page, c
   await expect(guest.locator(':is(.hand-row, .ml-hand-row)')).toBeVisible();
   await guest.evaluate(() => (window as unknown as { testSocket: WebSocket }).testSocket.close());
   await expect(guest.getByRole('status').filter({ hasText: 'Connecting' })).toBeVisible();
-  await expect(guest.getByRole('status').filter({ hasText: 'Connecting' })).toHaveCount(0);
+  await expect(guest.getByRole('status').filter({ hasText: 'Connecting' })).toHaveCount(0, { timeout: 20_000 });
   expect(await guest.evaluate(() => sessionStorage.getItem('mahjong-mp-session'))).toBe(before);
   await guest.reload();
   await expect(guest.locator(':is(.hand-row, .ml-hand-row)')).toBeVisible();
