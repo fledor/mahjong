@@ -2348,6 +2348,18 @@ function App() {
       <li className="rules-row rules-row--text">
         With the consecutive-dealer bonus on, each extra hand a dealer holds the deal adds +1 fan to the winner.
       </li>
+      {game.ruleset === "wenzhou" ? (
+        <li className="rules-row rules-row--text">
+          {game.wenzhouRules?.scoringTiers
+            ? "Scoring tiers on: wins score Soft/Hard/Double-Limit multipliers on a rising dealer-progression stake — see Scoring Tiers below."
+            : "No fan or points here — each win just adds one to that seat's tally."}
+        </li>
+      ) : (
+        <li className="rules-row rules-row--text">
+          Fan converts to points as 2^fan, capped at 256 (8+ fan or a limit hand). A self-draw is paid by all three
+          opponents; a discard win is paid by the discarder alone. Either way, the dealer pays or collects double.
+        </li>
+      )}
     </ul>
   );
 
@@ -2376,7 +2388,7 @@ function App() {
       title: group.title,
       content: () => renderRuleGroupContent(group),
     })),
-    { key: "turnOrder", title: "TURN ORDER", content: renderTurnOrderContent },
+    { key: "turnOrder", title: "TURN ORDER & SCORING", content: renderTurnOrderContent },
   ];
 
   const portraitFullscreenNudge = isMobile && isPortrait && isFullscreen ? "14px" : "0px";
@@ -2809,9 +2821,11 @@ function App() {
               type="button"
               className="rules-header"
               onClick={() => setOpenReferencePanel((p) => (p === "turnOrder" ? null : "turnOrder"))}
-              aria-label={openReferencePanel === "turnOrder" ? "Collapse turn order" : "Expand turn order"}
+              aria-label={
+                openReferencePanel === "turnOrder" ? "Collapse turn order & scoring" : "Expand turn order & scoring"
+              }
             >
-              <span className="rules-title">TURN ORDER</span>
+              <span className="rules-title">TURN ORDER & SCORING</span>
               <span className="rules-toggle">{openReferencePanel === "turnOrder" ? "−" : "+"}</span>
             </button>
             {openReferencePanel === "turnOrder" && renderTurnOrderContent()}
