@@ -26,9 +26,14 @@ const TILE_FACES = [
   'Season1', 'Season2', 'Season3', 'Season4', 'Shaa',
   'Sou1', 'Sou2', 'Sou3', 'Sou4', 'Sou5', 'Sou6', 'Sou7', 'Sou8', 'Sou9', 'Ton',
 ]
-window.addEventListener('load', () => {
+const warmTileCache = () => {
   for (const face of TILE_FACES) {
     const img = new Image()
     img.src = `/tiles/${face}.svg`
   }
-})
+}
+if ('requestIdleCallback' in window) {
+  requestIdleCallback(warmTileCache)
+} else {
+  setTimeout(warmTileCache, 0)
+}
