@@ -3,6 +3,7 @@ import {
   FLOWER_START,
   TILE_TYPE_COUNT,
   DragonName,
+  TileId,
   WindName,
   dragonOf,
   isDragon,
@@ -350,3 +351,54 @@ const DRAGON_LABEL: Record<DragonName, string> = {
   fa: "Green",
   bai: "White",
 };
+
+export interface LockedInEntry {
+  name: string;
+  fan: number;
+  tiles: TileId[];
+}
+
+export function lockedInFan(
+  melds: { kind: "chi" | "peng" | "gang"; tiles: TileId[] }[],
+  flowers: TileId[],
+  seatWind: WindName,
+  prevalentWind: WindName,
+): { fan: number; entries: LockedInEntry[] } {
+  const entries: LockedInEntry[] = [];
+
+  for (const meld of melds) {
+    if (meld.kind === "chi") continue;
+    const tile = meld.tiles[0]!;
+    if (isDragon(tile)) {
+      entries.push({ name: `${DRAGON_LABEL[dragonOf(tile)]} Dragon`, fan: 1, tiles: meld.tiles });
+    } else if (isWind(tile)) {
+      const wind = windOf(tile);
+      if (wind === seatWind) entries.push({ name: FAN.seatWind.name, fan: FAN.seatWind.fan, tiles: meld.tiles });
+      if (wind === prevalentWind) {
+        entries.push({ name: FAN.prevalentWind.name, fan: FAN.prevalentWind.fan, tiles: meld.tiles });
+      }
+    }
+  }
+
+  const has = (f: number) => flowers.includes(f);
+  const seasons = [0, 1, 2, 3].map((i) => FLOWER_START + i);
+  const blooms = [4, 5, 6, 7].map((i) => FLOWER_START + i);
+  const hasAllSeasons = seasons.every(has);
+  const hasAllFlowers = blooms.every(has);
+  if (hasAllSeasons) entries.push({ name: FAN.completeSeasons.name, fan: FAN.completeSeasons.fan, tiles: seasons });
+  if (hasAllFlowers) entries.push({ name: FAN.completeFlowers.name, fan: FAN.completeFlowers.fan, tiles: blooms });
+  const seatIndex = SEAT_ORDER.indexOf(seatWind);
+  for (let i = 0; i < seasons.length; i++) {
+    if (has(seasons[i]!) && !hasAllSeasons && i === seatIndex) {
+      entries.push({ name: FAN.flower.name, fan: FAN.flower.fan, tiles: [seasons[i]!] });
+    }
+  }
+  for (let i = 0; i < blooms.length; i++) {
+    if (has(blooms[i]!) && !hasAllFlowers && i === seatIndex) {
+      entries.push({ name: FAN.flower.name, fan: FAN.flower.fan, tiles: [blooms[i]!] });
+    }
+  }
+
+  const fan = entries.reduce((sum, e) => sum + e.fan, 0);
+  return { fan, entries };
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ScoringContext, scoreHongKongHand } from "./hongkong-scoring.js";
-import { parseHand } from "./tiles.js";
+import { ScoringContext, lockedInFan, scoreHongKongHand } from "./hongkong-scoring.js";
+import { parseHand, parseTile } from "./tiles.js";
 
 const silent: ScoringContext = {
   seatWind: "nan",
@@ -353,5 +353,63 @@ describe("scoreHongKongHand", () => {
         expect(score?.fan).toBe(3 + bonus);
       }
     });
+  });
+});
+
+describe("lockedInFan", () => {
+  const peng = (...tokens: string[]) => ({ kind: "peng" as const, tiles: tokens.map(parseTile) });
+  const gang = (...tokens: string[]) => ({ kind: "gang" as const, tiles: tokens.map(parseTile) });
+  const chi = (...tokens: string[]) => ({ kind: "chi" as const, tiles: tokens.map(parseTile) });
+
+  it("is zero with no melds or flowers", () => {
+    expect(lockedInFan([], [], "nan", "bei")).toEqual({ fan: 0, entries: [] });
+  });
+
+  it("credits a dragon peng regardless of seat/prevalent wind", () => {
+    const result = lockedInFan([peng("fa", "fa", "fa")], [], "nan", "bei");
+    expect(result.fan).toBe(1);
+    expect(result.entries).toEqual([{ name: "Green Dragon", fan: 1, tiles: [parseTile("fa"), parseTile("fa"), parseTile("fa")] }]);
+  });
+
+  it("credits a dragon gang the same as a peng", () => {
+    const result = lockedInFan([gang("zhong", "zhong", "zhong", "zhong")], [], "nan", "bei");
+    expect(result.fan).toBe(1);
+    expect(result.entries[0]!.name).toBe("Red Dragon");
+  });
+
+  it("ignores a chi even of dragon-adjacent tiles", () => {
+    expect(lockedInFan([chi("1w", "2w", "3w")], [], "nan", "bei")).toEqual({ fan: 0, entries: [] });
+  });
+
+  it("credits a wind peng only when it matches seat or prevalent wind", () => {
+    expect(lockedInFan([peng("xi", "xi", "xi")], [], "nan", "bei").fan).toBe(0);
+    expect(lockedInFan([peng("nan", "nan", "nan")], [], "nan", "bei").fan).toBe(1);
+    expect(lockedInFan([peng("bei", "bei", "bei")], [], "nan", "bei").fan).toBe(1);
+  });
+
+  it("stacks both bonuses when seat and prevalent wind are the same", () => {
+    const result = lockedInFan([peng("dong", "dong", "dong")], [], "dong", "dong");
+    expect(result.fan).toBe(2);
+    expect(result.entries.map((e) => e.name).sort()).toEqual(["Prevalent Wind", "Seat Wind"]);
+  });
+
+  it("credits a flower only when it matches the seat's own number", () => {
+    // Flower ids 34-37 are seasons in East/South/West/North seat order.
+    const east = lockedInFan([], [34], "dong", "bei");
+    expect(east.fan).toBe(1);
+    expect(east.entries).toEqual([{ name: "Flower", fan: 1, tiles: [34] }]);
+    expect(lockedInFan([], [34], "nan", "bei").fan).toBe(0);
+  });
+
+  it("credits the complete-seasons bonus instead of four individual flowers", () => {
+    const result = lockedInFan([], [34, 35, 36, 37], "dong", "bei");
+    expect(result.fan).toBe(2);
+    expect(result.entries).toEqual([{ name: "Complete Seasons", fan: 2, tiles: [34, 35, 36, 37] }]);
+  });
+
+  it("sums melds and flowers together", () => {
+    // Flower id 35 is seat index 1 (nan), matching the seatWind below.
+    const result = lockedInFan([peng("fa", "fa", "fa"), peng("nan", "nan", "nan")], [35], "nan", "bei");
+    expect(result.fan).toBe(3); // Green Dragon (1) + Seat Wind (1) + Flower (1)
   });
 });

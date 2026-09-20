@@ -13,6 +13,7 @@ import {
   canWin,
   createGame,
   currentHandFan,
+  currentWaits,
   fanToPoints,
   fullHandCounts,
   getLegalActions,
@@ -2274,5 +2275,34 @@ describe("waitsAfterDiscard", () => {
     const hand = parseHand("1w 1w 1w 2w 2w 2w 3w 3w 3w 4w 4w 6w 7w 9w");
     const state = makeState([hand, empty(), empty(), empty()], { discards: 4, ruleset: "wenzhou" });
     expect(waitsAfterDiscard(state, 0, parseTile("9w"))).toEqual([]);
+  });
+});
+
+describe("currentWaits", () => {
+  it("lists the completing tiles, remaining copies, and fan for a hand already in tenpai", () => {
+    const hand = parseHand("1w 1w 1w 2w 2w 2w 3w 3w 3w 4w 4w 6w 7w");
+    const state = makeState([hand, empty(), empty(), empty()], { discards: 4 });
+    const five = parseTile("5w");
+    const eight = parseTile("8w");
+
+    const waits = currentWaits(state, 0);
+    expect(waits.map((w) => w.tile).sort((a, b) => a - b)).toEqual([five, eight].sort((a, b) => a - b));
+    for (const wait of waits) {
+      expect(wait.remaining).toBe(4);
+      expect(wait.fan).toBe(9); // All One Suit(7) + Fully Concealed(1) + All Chi(1), claimed
+      expect(wait.entries.map((e) => e.name).sort()).toEqual(["All Chi", "All One Suit", "Fully Concealed Hand"]);
+    }
+  });
+
+  it("is empty when not already in tenpai", () => {
+    const hand = parseHand("1w 2w 4w 5w 7w 8w dong nan xi bei zhong fa bai");
+    const state = makeState([hand, empty(), empty(), empty()], { discards: 4 });
+    expect(currentWaits(state, 0)).toEqual([]);
+  });
+
+  it("is empty outside Hong Kong", () => {
+    const hand = parseHand("1w 1w 1w 2w 2w 2w 3w 3w 3w 4w 4w 6w 7w");
+    const state = makeState([hand, empty(), empty(), empty()], { discards: 4, ruleset: "wenzhou" });
+    expect(currentWaits(state, 0)).toEqual([]);
   });
 });

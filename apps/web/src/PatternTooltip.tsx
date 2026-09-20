@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
-import type { WaitInfo } from "@mahjong/rules-engine";
+import type { LockedInEntry, TileId, WaitInfo } from "@mahjong/rules-engine";
 import type { PatternInfo } from "./referenceData";
 import { Tile } from "./Tile";
 import { tileFace } from "./tileArt";
@@ -116,6 +116,51 @@ export function WaitsTooltip({ waits }: { waits: WaitInfo[] }) {
             <span className="waits-tooltip-fan">
               {wait.fan === null ? "—" : wait.fan === "limit" ? "LIMIT" : `${wait.fan} fan`}
             </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function LockedFanTooltip({ entries }: { entries: LockedInEntry[] }) {
+  return (
+    <div className="pattern-tooltip pattern-tooltip--below">
+      <p className="pattern-tooltip-desc waits-tooltip-title">Fan locked in</p>
+      <div className="waits-tooltip-rows">
+        {entries.map((entry, i) => (
+          <div className="waits-tooltip-row" key={i}>
+            <div className="pattern-tooltip-tiles" style={{ marginBottom: 0 }}>
+              {entry.tiles.map((tile, j) => (
+                <Tile face={tileFace(tile)} w={18} h={26} key={j} />
+              ))}
+            </div>
+            <span className="waits-tooltip-fan">
+              {entry.name} +{entry.fan}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function MaxFanTooltip({ wait, handTiles }: { wait: WaitInfo; handTiles: TileId[] }) {
+  return (
+    <div className="pattern-tooltip pattern-tooltip--above-center">
+      <p className="pattern-tooltip-desc waits-tooltip-title">
+        {wait.fan === "limit" ? "Limit hand" : `${wait.fan} fan`} if you complete this
+      </p>
+      <div className="pattern-tooltip-tiles">
+        {[...handTiles, wait.tile].map((tile, i) => (
+          <Tile face={tileFace(tile)} w={20} h={28} key={i} />
+        ))}
+      </div>
+      <div className="waits-tooltip-rows">
+        {wait.entries.map((entry, i) => (
+          <div className="waits-tooltip-row" key={i}>
+            <span>{entry.name}</span>
+            <span className="waits-tooltip-fan">{String(entry.fan)}</span>
           </div>
         ))}
       </div>

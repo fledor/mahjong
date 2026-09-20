@@ -10,7 +10,7 @@ import {
   totalTileCount,
 } from "./tiles.js";
 import { decomposeStandardHand } from "./decomposition.js";
-import { scoreHongKongHand, HongKongScore } from "./hongkong-scoring.js";
+import { scoreHongKongHand, FanEntry, HongKongScore } from "./hongkong-scoring.js";
 import {
   canCompleteWenzhouEightPairs,
   canCompleteWenzhouHand,
@@ -216,18 +216,18 @@ function winningFan(
   if (!hasConcealedWinShape(player, extraTile)) return null;
   const counts = winningCounts(player);
   if (extraTile !== undefined) counts[extraTile]!++;
-  return fanForWinningCounts(state, seat, player, counts, selfDrawn, robbingGang);
+  return scoreForWinningCounts(state, seat, player, counts, selfDrawn, robbingGang)?.fan ?? null;
 }
 
-function fanForWinningCounts(
+function scoreForWinningCounts(
   state: GameState,
   seat: Seat,
   player: PlayerState,
   counts: Uint8Array,
   selfDrawn: boolean,
   robbingGang: boolean,
-): number | "limit" | null {
-  const result = scoreHongKongHand(counts, {
+): HongKongScore | null {
+  return scoreHongKongHand(counts, {
     seatWind: seatWindOf(seat, state.dealer),
     prevalentWind: state.prevalentWind,
     selfDrawn,
@@ -244,7 +244,6 @@ function fanForWinningCounts(
     consecutiveDealerBonus: state.consecutiveDealerBonus,
     dealerStreak: state.dealerStreak,
   });
-  return result ? result.fan : null;
 }
 
 export function currentHandFan(state: GameState, seat: Seat, selfDrawn: boolean): number | "limit" | null {
@@ -256,9 +255,35 @@ export interface WaitInfo {
   tile: TileId;
   remaining: number;
   fan: number | "limit" | null;
+  entries: FanEntry[];
 }
 
 const COPIES_PER_TILE = 4;
+
+function waitsFor(state: GameState, seat: Seat, player: PlayerState, concealed: Uint8Array): WaitInfo[] {
+  const waits: WaitInfo[] = [];
+  for (let tile = 0; tile < TILE_TYPE_COUNT; tile++) {
+    if (isFlower(tile)) continue;
+    if (!hasConcealedWinShape({ ...player, concealed }, tile)) continue;
+
+    const counts = winningCountsFor(concealed, player);
+    counts[tile]!++;
+    const score = scoreForWinningCounts(state, seat, player, counts, false, false);
+
+    let seen = concealed[tile]!;
+    for (const p of state.players) {
+      for (const meld of p.melds) for (const t of meld.tiles) if (t === tile) seen++;
+      for (const d of p.discards) if (d === tile) seen++;
+    }
+    waits.push({
+      tile,
+      remaining: Math.max(0, COPIES_PER_TILE - seen),
+      fan: score?.fan ?? null,
+      entries: score?.entries ?? [],
+    });
+  }
+  return waits;
+}
 
 export function waitsAfterDiscard(state: GameState, seat: Seat, discardTile: TileId): WaitInfo[] {
   if (state.ruleset !== "hongkong") return [];
@@ -267,24 +292,13 @@ export function waitsAfterDiscard(state: GameState, seat: Seat, discardTile: Til
 
   const afterDiscard = Uint8Array.from(player.concealed);
   afterDiscard[discardTile]!--;
+  return waitsFor(state, seat, player, afterDiscard);
+}
 
-  const waits: WaitInfo[] = [];
-  for (let tile = 0; tile < TILE_TYPE_COUNT; tile++) {
-    if (isFlower(tile)) continue;
-    if (!hasConcealedWinShape({ ...player, concealed: afterDiscard }, tile)) continue;
-
-    const counts = winningCountsFor(afterDiscard, player);
-    counts[tile]!++;
-    const fan = fanForWinningCounts(state, seat, player, counts, false, false);
-
-    let seen = afterDiscard[tile]!;
-    for (const p of state.players) {
-      for (const meld of p.melds) for (const t of meld.tiles) if (t === tile) seen++;
-      for (const d of p.discards) if (d === tile) seen++;
-    }
-    waits.push({ tile, remaining: Math.max(0, COPIES_PER_TILE - seen), fan });
-  }
-  return waits;
+export function currentWaits(state: GameState, seat: Seat): WaitInfo[] {
+  if (state.ruleset !== "hongkong") return [];
+  const player = state.players[seat]!;
+  return waitsFor(state, seat, player, player.concealed);
 }
 
 function meetsMinFan(fan: number | "limit" | null, minFan: number): boolean {

@@ -1,6 +1,6 @@
 import { AboutOverlay, ConfirmLeaveOverlay, RotateFullscreenOverlay, InfoOverlay } from "./Overlays";
 import { AmbientTileLayer } from "./AmbientTileLayer";
-import { PatternTooltip, InlinePatternDetail, WaitsTooltip } from "./PatternTooltip";
+import { PatternTooltip, InlinePatternDetail, WaitsTooltip, LockedFanTooltip, MaxFanTooltip } from "./PatternTooltip";
 import {
   FAN_VALUES_SORTED,
   LIMIT_HANDS,
@@ -39,8 +39,10 @@ import {
   CANONICAL_WENZHOU_RULES,
   currentHandFan,
   currentlyOfferedClaims,
+  currentWaits,
   fullHandCounts,
   getLegalActions,
+  lockedInFan,
   nextHandConfig,
   scoreWinner,
   seatWindOf,
@@ -68,6 +70,7 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -1970,6 +1973,8 @@ function App() {
   const togglePattern = (name: string) => setPinnedPattern((p) => (p === name ? null : name));
   // Track overlay visibility separately from the selected topic; null means the topic list.
   const [infoOverlayOpen, setInfoOverlayOpen] = useState(false);
+  const [lockedFanHovered, setLockedFanHovered] = useState(false);
+  const [maxFanHovered, setMaxFanHovered] = useState(false);
   const { isFullscreen, isSupported: fullscreenSupported, toggleFullscreen } = useFullscreen();
   const { isSupported: orientationLockSupported, toggleOrientation } = useOrientationLock();
   // Offer fullscreen when entering landscape during a game, where browser chrome limits height.
@@ -2030,6 +2035,17 @@ function App() {
     return () => clearTimeout(timer);
   }, [flash]);
   const flashLive = flash !== null && game.players[flash.seat]!.discards.length > flash.index;
+
+  const bestWait = useMemo(() => {
+    const waits = game.ruleset === "hongkong" ? currentWaits(game, mySeat) : [];
+    return waits.reduce<WaitInfo | null>((best, wait) => {
+      if (wait.fan === null) return best;
+      if (best === null) return wait;
+      if (best.fan === "limit") return best;
+      if (wait.fan === "limit") return wait;
+      return wait.fan > best.fan! ? wait : best;
+    }, null);
+  }, [game, mySeat]);
 
   const connectionNotice = mode === "online" && online.connectionStatus !== "idle" && online.connectionStatus !== "connected" ? (
     <output className="connection-notice">
@@ -2249,6 +2265,11 @@ function App() {
 
   const waitsPreview: WaitInfo[] =
     isMyDiscardTurn && hoverIndex !== -1 ? waitsAfterDiscard(game, mySeat, handTiles[hoverIndex]!) : [];
+
+  const lockedIn =
+    game.ruleset === "hongkong"
+      ? lockedInFan(human.melds, human.flowers, seatWindOf(mySeat, game.dealer), game.prevalentWind)
+      : null;
 
   const handRowTiles =
     isMobile && isPortrait ? (optimalPortraitHandRowTiles ?? Math.ceil(maxHand / 2)) : maxHand;
@@ -2679,6 +2700,16 @@ function App() {
                 hoveredTile={hoveredTile}
                 setHoveredTile={setHoveredTile}
               />
+              {!isMobile && lockedIn && lockedIn.fan > 0 && (
+                <span
+                  className="locked-fan-badge"
+                  onMouseEnter={() => setLockedFanHovered(true)}
+                  onMouseLeave={() => setLockedFanHovered(false)}
+                >
+                  +{lockedIn.fan}
+                  {lockedFanHovered && <LockedFanTooltip entries={lockedIn.entries} />}
+                </span>
+              )}
             </div>
           )}
           {isMobile && !isPortrait && (
@@ -2695,6 +2726,16 @@ function App() {
             style={{ width: handRowWidth, minHeight: isMobile ? handRowMinHeight : undefined }}
             onMouseMove={() => (suppressHoverRef.current = false)}
           >
+            {!isMobile && bestWait && (
+              <span
+                className="max-fan-badge"
+                onMouseEnter={() => setMaxFanHovered(true)}
+                onMouseLeave={() => setMaxFanHovered(false)}
+              >
+                {bestWait.fan === "limit" ? "LIMIT" : bestWait.fan}
+                {maxFanHovered && <MaxFanTooltip wait={bestWait} handTiles={handTiles} />}
+              </span>
+            )}
             {handTiles.map((tile, i) => {
               const isDrawn = i === drawnIndex;
               // Apply restrictions only during the player's discard decision.
