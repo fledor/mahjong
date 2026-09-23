@@ -11,7 +11,10 @@ function loadBuffer(src: string): Promise<AudioBuffer | null> {
   return fetch(src)
     .then((res) => res.arrayBuffer())
     .then((data) => ctx.decodeAudioData(data))
-    .catch(() => null);
+    .catch((err) => {
+      console.warn(`[sound] failed to load ${src}`, err);
+      return null;
+    });
 }
 
 const discardBuffer = loadBuffer(DISCARD_SRC);
