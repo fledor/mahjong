@@ -1,5 +1,6 @@
 import { AboutOverlay, ConfirmLeaveOverlay, RotateFullscreenOverlay, InfoOverlay } from "./Overlays";
 import { AmbientTileLayer } from "./AmbientTileLayer";
+import { isMuted, playClickSound, playDiscardSound, setMuted } from "./sound";
 import { PatternTooltip, InlinePatternDetail, WaitsTooltip, LockedFanTooltip, MaxFanTooltip } from "./PatternTooltip";
 import {
   FAN_VALUES_SORTED,
@@ -163,6 +164,7 @@ const MOBILE_FLASH_TILE_H = 136;
 const MOBILE_LANDSCAPE_FLASH_TILE_W = 108;
 const MOBILE_LANDSCAPE_FLASH_TILE_H = 147;
 const FLASH_DURATION_MS = 700;
+const DISCARD_SOUND_DELAY_MS = 460;
 
 // Reserve full hands and meld capacity so exposing a meld cannot move the surrounding board.
 
@@ -1129,6 +1131,23 @@ function WinBanner({
                 </li>
               ))}
             </ul>
+            {settlement && (
+              <>
+                <div className="win-subheading">
+                  Base {settlement.base}
+                  {settlement.payments.length > 1 ? ` × ${settlement.payments.length} (self-draw)` : ""}
+                </div>
+                <ul>
+                  {settlement.payments.map((p, i) => (
+                    <li key={i}>
+                      {seatDisplayName(p.seat, mySeat, lobbySeats)}
+                      {p.dealerDoubled ? " (dealer ×2)" : ""}
+                      <span className="win-val">{p.points}</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
           </div>
         )}
         {!gameOver && wenzhouTally}
@@ -1707,6 +1726,12 @@ function App() {
   // Distinguish restoring a page session from re-entering the lobby during the same visit.
   const isInitialOnlineResume = useRef(mode === "online");
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [muted, setMutedState] = useState(() => isMuted());
+  const toggleMuted = () => {
+    const next = !muted;
+    setMuted(next);
+    setMutedState(next);
+  };
 
   const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
   // The ruleset is selected before entering either setup flow.
@@ -1875,6 +1900,15 @@ function App() {
   }, []);
   // Keep the menu mounted through despawning so its ambient tiles can finish animating.
   const showMenu = !started || startPhase === "despawning";
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      if (e.target instanceof Element && e.target.closest(".btn-pixel, .ml-claim-btn, .ml-icon-btn")) {
+        playClickSound();
+      }
+    };
+    document.addEventListener("click", onClick);
+    return () => document.removeEventListener("click", onClick);
+  }, []);
   // Online clients may occupy any seat; all board positions are relative to this one.
   const mySeat: Seat = mode === "online" ? (online.mySeat ?? HUMAN_SEAT) : HUMAN_SEAT;
 
@@ -2071,6 +2105,7 @@ function App() {
       const origin = seat === mySeat ? pendingFlashOriginRef.current : null;
       pendingFlashOriginRef.current = null;
       setFlash({ seat, tile, key: game.discards, index, startX: origin?.x, startY: origin?.y });
+      setTimeout(playDiscardSound, DISCARD_SOUND_DELAY_MS);
     }
     prevDiscardsRef.current = game.discards;
   }, [game.discards, game.lastDiscard, game.players, mySeat]);
@@ -2105,9 +2140,14 @@ function App() {
         <div className="crt-overlay" />
         <div className="vignette-overlay" />
         {!isMobile && <AmbientTileLayer forceDespawn={startPhase === "despawning"} avoidRef={menuContentRef} />}
-        <button type="button" className="about-button" onClick={() => setAboutOpen(true)}>
-          About
-        </button>
+        <div className="top-right-controls">
+          <button type="button" className="about-button" onClick={toggleMuted}>
+            {muted ? "Muted" : "Sound"}
+          </button>
+          <button type="button" className="about-button" onClick={() => setAboutOpen(true)}>
+            About
+          </button>
+        </div>
         {aboutOpen && <AboutOverlay onClose={() => setAboutOpen(false)} />}
         {fullscreenButton}
         {rotateButton}
@@ -2405,9 +2445,11 @@ function App() {
         A round is four dealer terms, each seat dealing once. Holding the deal still counts as one term, so a round
         can run past four hands. Wind moves on after each round; a full game is four rounds.
       </li>
-      <li className="rules-row rules-row--text">
-        With the consecutive-dealer bonus on, each extra hand a dealer holds the deal adds +1 fan to the winner.
-      </li>
+      {game.consecutiveDealerBonus && (
+        <li className="rules-row rules-row--text">
+          With the consecutive-dealer bonus on, each extra hand a dealer holds the deal adds +1 fan to the winner.
+        </li>
+      )}
       {game.ruleset === "wenzhou" ? (
         <li className="rules-row rules-row--text">
           {game.wenzhouRules?.scoringTiers
@@ -2441,6 +2483,7 @@ function App() {
 
   const activeRuleGroups =
     game.ruleset === "wenzhou" ? WENZHOU_RULE_GROUPS.filter((g) => g.rules.some((r) => game.wenzhouRules?.[r.key])) : [];
+  const fanTopicKey = game.ruleset === "wenzhou" ? "joker" : "fan";
 
   const infoTopics: { key: string; title: string; content: () => ReactNode }[] = [
     game.ruleset === "wenzhou"
@@ -2480,6 +2523,8 @@ function App() {
           fullscreenSupported={fullscreenSupported}
           isFullscreen={isFullscreen}
           onToggleFullscreen={toggleFullscreen}
+          muted={muted}
+          onToggleMuted={toggleMuted}
           deadlineAt={deadlineAt}
         />
       ) : (
@@ -2865,69 +2910,56 @@ function App() {
         </>
       ) : (
         <div className={`corner corner--right${cornerVisibility}`}>
-          {game.ruleset === "wenzhou" ? (
-            <div className="rules-box">
-              <button
-                type="button"
-                className="rules-header"
-                onClick={() => setOpenReferencePanel((p) => (p === "joker" ? null : "joker"))}
-                aria-label={
-                  openReferencePanel === "joker" ? "Collapse joker and caishen" : "Expand joker and caishen"
-                }
-              >
-                <span className="rules-title">JOKER &amp; CAISHEN</span>
-                <span className="rules-toggle">{openReferencePanel === "joker" ? "−" : "+"}</span>
-              </button>
-              {openReferencePanel === "joker" && renderJokerCaishenContent()}
-            </div>
-          ) : (
-            <div className="rules-box">
-              <button
-                type="button"
-                className="rules-header"
-                onClick={() => setOpenReferencePanel((p) => (p === "fan" ? null : "fan"))}
-                aria-label={openReferencePanel === "fan" ? "Collapse fan values" : "Expand fan values"}
-              >
-                <span className="rules-title">FAN VALUES</span>
-                <span className="rules-toggle">{openReferencePanel === "fan" ? "−" : "+"}</span>
-              </button>
-              {openReferencePanel === "fan" && renderFanValuesContent()}
-            </div>
-          )}
-          {activeRuleGroups.map((group) => (
-            <div className="rules-box" key={group.groupKey}>
-              <button
-                type="button"
-                className="rules-header"
-                onClick={() => setOpenReferencePanel((p) => (p === group.groupKey ? null : group.groupKey))}
-                aria-label={
-                  openReferencePanel === group.groupKey ? `Collapse ${group.title}` : `Expand ${group.title}`
-                }
-              >
-                <span className="rules-title">{group.title}</span>
-                <span className="rules-toggle">{openReferencePanel === group.groupKey ? "−" : "+"}</span>
-              </button>
-              {openReferencePanel === group.groupKey && renderRuleGroupContent(group)}
-            </div>
-          ))}
-          <div className="rules-box">
+          <div className="corner-icon-row">
+            <TileLabelToggleButton
+              className={`ml-icon-btn${showTileLabels ? " ml-icon-btn--active" : ""}`}
+              showTileLabels={showTileLabels}
+              onToggle={() => setShowTileLabels((v) => !v)}
+            />
             <button
               type="button"
-              className="rules-header"
-              onClick={() => setOpenReferencePanel((p) => (p === "turnOrder" ? null : "turnOrder"))}
-              aria-label={
-                openReferencePanel === "turnOrder" ? "Collapse turn order & scoring" : "Expand turn order & scoring"
-              }
+              className={`ml-icon-btn ml-icon-btn--wide${openReferencePanel === fanTopicKey ? " ml-icon-btn--active" : ""}`}
+              onClick={() => setOpenReferencePanel((p) => (p === fanTopicKey ? null : fanTopicKey))}
+              aria-label={openReferencePanel === fanTopicKey ? "Collapse fan values" : "Expand fan values"}
             >
-              <span className="rules-title">TURN ORDER & SCORING</span>
-              <span className="rules-toggle">{openReferencePanel === "turnOrder" ? "−" : "+"}</span>
+              FAN
             </button>
-            {openReferencePanel === "turnOrder" && renderTurnOrderContent()}
+            <button
+              type="button"
+              className={`ml-icon-btn${openReferencePanel === "info" ? " ml-icon-btn--active" : ""}`}
+              onClick={() => setOpenReferencePanel((p) => (p === "info" ? null : "info"))}
+              aria-label={openReferencePanel === "info" ? "Collapse rules & reference" : "Expand rules & reference"}
+            >
+              <span className="pixel-i-icon" />
+            </button>
+            <button
+              type="button"
+              className={`ml-icon-btn${muted ? "" : " ml-icon-btn--active"}`}
+              onClick={toggleMuted}
+              aria-pressed={!muted}
+              aria-label={muted ? "Unmute" : "Mute"}
+            >
+              <span className={muted ? "pixel-speaker-icon" : "pixel-speaker-icon pixel-speaker-icon--on"} />
+            </button>
           </div>
-          <label className="corner-toggle">
-            <span>Tile labels</span>
-            <input type="checkbox" checked={showTileLabels} onChange={(e) => setShowTileLabels(e.target.checked)} />
-          </label>
+          {openReferencePanel === fanTopicKey && (
+            <div className="rules-box">
+              {game.ruleset === "wenzhou" ? renderJokerCaishenContent() : renderFanValuesContent()}
+            </div>
+          )}
+          {openReferencePanel === "info" && (
+            <div className="rules-box">
+              {activeRuleGroups.map((group) => (
+                <Fragment key={group.groupKey}>
+                  <div className="rules-title">{group.title}</div>
+                  {renderRuleGroupContent(group)}
+                  <div className="rules-divider" />
+                </Fragment>
+              ))}
+              <div className="rules-title">TURN ORDER &amp; SCORING</div>
+              {renderTurnOrderContent()}
+            </div>
+          )}
         </div>
       )}
 

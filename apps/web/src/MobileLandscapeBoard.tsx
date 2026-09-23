@@ -145,6 +145,8 @@ export interface MobileLandscapeBoardProps {
   fullscreenSupported: boolean;
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
+  muted: boolean;
+  onToggleMuted: () => void;
   deadlineAt: number | null;
 }
 
@@ -160,6 +162,8 @@ export function MobileLandscapeBoard({
   fullscreenSupported,
   isFullscreen,
   onToggleFullscreen,
+  muted,
+  onToggleMuted,
   deadlineAt,
 }: MobileLandscapeBoardProps) {
   const scale = useCardScale();
@@ -357,6 +361,15 @@ export function MobileLandscapeBoard({
               />
               <button type="button" className="ml-icon-btn" onClick={onOpenInfo} aria-label="Rules & reference">
                 <span className="pixel-i-icon" />
+              </button>
+              <button
+                type="button"
+                className={`ml-icon-btn${muted ? "" : " ml-icon-btn--active"}`}
+                onClick={onToggleMuted}
+                aria-pressed={!muted}
+                aria-label={muted ? "Unmute" : "Mute"}
+              >
+                <span className={muted ? "pixel-speaker-icon" : "pixel-speaker-icon pixel-speaker-icon--on"} />
               </button>
               {fullscreenSupported && (
                 <button

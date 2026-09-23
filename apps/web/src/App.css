@@ -2055,18 +2055,6 @@
   color: #e85d5d;
 }
 
-.corner-toggle {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-family: "Silkscreen", monospace;
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  color: #dcb173;
-  cursor: pointer;
-}
-
-.corner-toggle input[type="checkbox"],
 .setup-field--check input[type="checkbox"] {
   appearance: none;
   width: 14px;
@@ -2078,25 +2066,21 @@
   cursor: pointer;
 }
 
-.corner-toggle input[type="checkbox"]:hover,
 .setup-field--check input[type="checkbox"]:hover {
   border-color: #6b4526;
 }
 
-.corner-toggle input[type="checkbox"]:checked,
 .setup-field--check input[type="checkbox"]:checked {
   border-color: #e8a33d;
   background-color: #e8a33d;
 }
 
-.corner-toggle input[type="checkbox"]:disabled,
 .setup-field--check input[type="checkbox"]:disabled {
   border-color: #4a3520;
   background: rgba(14, 9, 5, 0.6);
   cursor: not-allowed;
 }
 
-.corner-toggle input[type="checkbox"]:disabled:checked,
 .setup-field--check input[type="checkbox"]:disabled:checked {
   border-color: #8a6a3e;
   background-color: #8a6a3e;
@@ -2315,6 +2299,32 @@
     0 18px currentColor;
 }
 
+.pixel-speaker-icon {
+  position: relative;
+  width: 3px;
+  height: 3px;
+  background: currentColor;
+  transform: translate(-3px, -3px);
+  box-shadow:
+    0 -3px currentColor,
+    3px -3px currentColor,
+    3px 0 currentColor,
+    6px 0 currentColor,
+    0 3px currentColor,
+    3px 3px currentColor;
+}
+
+.pixel-speaker-icon--on {
+  box-shadow:
+    0 -3px currentColor,
+    3px -3px currentColor,
+    3px 0 currentColor,
+    6px 0 currentColor,
+    0 3px currentColor,
+    3px 3px currentColor,
+    12px 0 currentColor;
+}
+
 /* Use the Chinese glyph font for a recognizable label at this size. */
 .zhong-glyph {
   font-family: "Noto Serif SC", serif;
@@ -2455,11 +2465,16 @@
   overflow-y: auto;
 }
 
-.about-button {
+.top-right-controls {
   position: absolute;
   right: calc(20px + var(--safe-right, 0px));
   top: calc(18px + var(--safe-top, 0px));
   z-index: 3;
+  display: flex;
+  gap: 8px;
+}
+
+.about-button {
   height: 34px;
   display: inline-flex;
   align-items: center;
@@ -2480,14 +2495,15 @@
 }
 
 @media (max-width: 840px), (max-height: 500px) and (pointer: coarse) {
-  .about-button {
+  .top-right-controls {
     left: calc(20px + var(--safe-left, 0px));
     right: auto;
   }
 }
 
+/* Move the controls below the menu in landscape to free the top-left corner. */
 @media (max-height: 500px) and (pointer: coarse) {
-  .about-button {
+  .top-right-controls {
     top: auto;
     bottom: calc(20px + var(--safe-bottom, 0px));
     left: var(--brand-left, 34px);
@@ -2552,6 +2568,12 @@
   font-size: 1.25rem;
   color: #f0cf90;
   margin-bottom: 0.7rem;
+}
+
+.win-subheading {
+  font-size: 0.95rem;
+  color: #9a7440;
+  margin: 0.9rem 0 0.4rem;
 }
 
 .win-score ul {
@@ -2721,6 +2743,12 @@
   gap: 4px;
 }
 
+.corner-icon-row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
 .ml-icon-btn {
   flex: none;
   width: 30px;
@@ -2730,7 +2758,7 @@
   justify-content: center;
   border: 2px solid #6a4a2c;
   background: rgba(14, 9, 5, 0.92);
-  font-family: "Noto Serif SC", serif;
+  font-family: "Silkscreen", monospace;
   font-size: 16px;
   color: #e9d8b8;
   padding: 0;
@@ -2740,6 +2768,13 @@
 .ml-icon-btn--active {
   border-color: #a67c3d;
   color: #f4e0bb;
+}
+
+.ml-icon-btn--wide {
+  width: auto;
+  padding: 0 6px;
+  font-size: 10px;
+  letter-spacing: 0.05em;
 }
 
 .ml-body {

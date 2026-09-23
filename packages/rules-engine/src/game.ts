@@ -1103,12 +1103,20 @@ export interface SettlementConfig {
   halfSpicy?: boolean;
 }
 
+export interface SettlementPayment {
+  seat: Seat;
+  points: number;
+  dealerDoubled: boolean;
+}
+
 export interface Settlement {
   winner: Seat;
   winnerType: "hu" | "zimo";
   fan: HongKongScore["fan"];
   points: number;
   deltas: number[];
+  base: number;
+  payments: SettlementPayment[];
 }
 
 export function fanToPoints(fan: HongKongScore["fan"], config: SettlementConfig = {}): number {
@@ -1135,24 +1143,29 @@ export function settleScore(state: GameState, config: SettlementConfig = {}): Se
   const winner = state.winner;
   const base = fanToPoints(score.fan, { halfSpicy: state.halfSpicy, ...config });
   const deltas = [0, 0, 0, 0];
+  const payments: SettlementPayment[] = [];
 
   if (state.winnerType === "zimo") {
     const winnerIsDealer = winner === state.dealer;
     for (const seat of SEATS) {
       if (seat === winner) continue;
-      const pay = winnerIsDealer ? 2 * base : seat === state.dealer ? 2 * base : base;
+      const dealerDoubled = winnerIsDealer || seat === state.dealer;
+      const pay = dealerDoubled ? 2 * base : base;
       deltas[winner]! += pay;
       deltas[seat]! -= pay;
+      payments.push({ seat, points: pay, dealerDoubled });
     }
   } else {
     const payer = state.discarderSeat;
     if (payer === null) return null;
-    const pay = winner === state.dealer || payer === state.dealer ? 2 * base : base;
+    const dealerDoubled = winner === state.dealer || payer === state.dealer;
+    const pay = dealerDoubled ? 2 * base : base;
     deltas[winner]! += pay;
     deltas[payer]! -= pay;
+    payments.push({ seat: payer, points: pay, dealerDoubled });
   }
 
-  return { winner, winnerType: state.winnerType, fan: score.fan, points: deltas[winner]!, deltas };
+  return { winner, winnerType: state.winnerType, fan: score.fan, points: deltas[winner]!, deltas, base, payments };
 }
 
 function wenzhouBaseStake(dealerStreak: number): number {

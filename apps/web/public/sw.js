@@ -1,4 +1,4 @@
-const CACHE = "mahjong-v6";
+const CACHE = "mahjong-v7";
 
 const TILE_FACES = [
   "Back.svg",
@@ -53,6 +53,8 @@ const FONT_FILES = [
   "mashanzheng-400.woff2",
 ];
 
+const SOUND_FILES = ["discard.m4a", "click.m4a"];
+
 const BUILD_ASSETS = [];
 
 const PRECACHE = [
@@ -66,6 +68,7 @@ const PRECACHE = [
   "/fonts/fonts.css",
   ...TILE_FACES.map((f) => `/tiles/${f}`),
   ...FONT_FILES.map((f) => `/fonts/${f}`),
+  ...SOUND_FILES.map((f) => `/sounds/${f}`),
   ...BUILD_ASSETS,
 ];
 

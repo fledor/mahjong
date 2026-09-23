@@ -715,6 +715,31 @@ describe("settlement & next hand", () => {
     // All Chi (1) + Zimo (1) + Fully Concealed (1) = 3 fan → 8 points.
     expect(s.fan).toBe(3);
     expect(s.deltas).toEqual([-16, 32, -8, -8]);
+    expect(s.base).toBe(8);
+    expect(s.payments).toEqual([
+      { seat: 0, points: 16, dealerDoubled: true },
+      { seat: 2, points: 8, dealerDoubled: false },
+      { seat: 3, points: 8, dealerDoubled: false },
+    ]);
+  });
+
+  it("doubles every payment on a self-draw when the winner themself is dealer", () => {
+    const winner = makePlayer(parseHand("1w 2w 3w 4t 5t 6t 7o 8o 9o 2w 3w 4w dong dong"));
+    const state = makeState([empty(), empty(), empty(), empty()], {
+      players: [winner, makePlayer(empty()), makePlayer(empty()), makePlayer(empty())],
+      phase: "won",
+      winner: 0,
+      winnerType: "zimo",
+      dealer: 0,
+    });
+    const s = settleScore(state)!;
+    expect(s.base).toBe(8);
+    expect(s.payments).toEqual([
+      { seat: 1, points: 16, dealerDoubled: true },
+      { seat: 2, points: 16, dealerDoubled: true },
+      { seat: 3, points: 16, dealerDoubled: true },
+    ]);
+    expect(s.points).toBe(48);
   });
 
   it("uses the game's own halfSpicy setting by default, without needing an explicit config", () => {
@@ -763,6 +788,24 @@ describe("settlement & next hand", () => {
     const s = settleScore(state)!;
     expect(s.fan).toBe(2);
     expect(s.deltas).toEqual([-8, 8, 0, 0]);
+    expect(s.base).toBe(4);
+    expect(s.payments).toEqual([{ seat: 0, points: 8, dealerDoubled: true }]);
+  });
+
+  it("leaves a discard payment undoubled when neither winner nor discarder is dealer", () => {
+    const winner = makePlayer(parseHand("1w 2w 3w 4t 5t 6t 7o 8o 9o 2w 3w 4w nan"));
+    const state = makeState([empty(), empty(), empty(), empty()], {
+      players: [makePlayer(empty()), winner, makePlayer(empty()), makePlayer(empty())],
+      phase: "won",
+      winner: 1,
+      winnerType: "hu",
+      dealer: 0,
+      discarderSeat: 2,
+      winningTile: parseTile("nan"),
+    });
+    const s = settleScore(state)!;
+    expect(s.base).toBe(4);
+    expect(s.payments).toEqual([{ seat: 2, points: 4, dealerDoubled: false }]);
   });
 
   it("passes the deal to the fixed next seat when a non-dealer wins, and carries scores", () => {
