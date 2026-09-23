@@ -12,6 +12,7 @@ import {
   applyAction,
   canWin,
   createGame,
+  bestReachableFan,
   currentHandFan,
   currentWaits,
   fanToPoints,
@@ -78,6 +79,7 @@ function makeState(
     scores: [0, 0, 0, 0],
     minFan: 0,
     noFlowersBonus: false,
+    halfSpicy: false,
     consecutiveDealerBonus: false,
     ruleset: "hongkong",
     jokerTile: null,
@@ -679,6 +681,27 @@ describe("settlement & next hand", () => {
     expect(fanToPoints(9)).toBe(256);
   });
 
+  it("halves the halfSpicy growth rate past 4 fan (doubling every two fan instead of one)", () => {
+    // Fan 1-4 unaffected: identical to the default 2^fan curve.
+    expect(fanToPoints(1, { halfSpicy: true })).toBe(2);
+    expect(fanToPoints(2, { halfSpicy: true })).toBe(4);
+    expect(fanToPoints(3, { halfSpicy: true })).toBe(8);
+    expect(fanToPoints(4, { halfSpicy: true })).toBe(16);
+    // Past 4: each odd fan is 1.5x the fan below it; each even fan is 2x the fan two below it.
+    expect(fanToPoints(5, { halfSpicy: true })).toBe(24);
+    expect(fanToPoints(6, { halfSpicy: true })).toBe(32);
+    expect(fanToPoints(7, { halfSpicy: true })).toBe(48);
+    expect(fanToPoints(8, { halfSpicy: true })).toBe(64);
+    expect(fanToPoints(9, { halfSpicy: true })).toBe(96);
+    expect(fanToPoints(10, { halfSpicy: true })).toBe(128);
+    expect(fanToPoints("limit", { halfSpicy: true })).toBe(256);
+  });
+
+  it("still clamps halfSpicy points to capPoints once the curve reaches it", () => {
+    expect(fanToPoints(12, { halfSpicy: true })).toBe(256);
+    expect(fanToPoints(13, { halfSpicy: true })).toBe(256);
+  });
+
   it("settles a self-draw win: all three pay, dealer pays double", () => {
     const winner = makePlayer(parseHand("1w 2w 3w 4t 5t 6t 7o 8o 9o 2w 3w 4w dong dong"));
     const state = makeState([empty(), empty(), empty(), empty()], {
@@ -692,6 +715,38 @@ describe("settlement & next hand", () => {
     // All Chi (1) + Zimo (1) + Fully Concealed (1) = 3 fan → 8 points.
     expect(s.fan).toBe(3);
     expect(s.deltas).toEqual([-16, 32, -8, -8]);
+  });
+
+  it("uses the game's own halfSpicy setting by default, without needing an explicit config", () => {
+    const winner = makePlayer(parseHand("1w 2w 3w 4t 5t 6t 7o 8o 9o 2w 3w 4w dong dong"));
+    const state = makeState([empty(), empty(), empty(), empty()], {
+      players: [makePlayer(empty()), winner, makePlayer(empty()), makePlayer(empty())],
+      phase: "won",
+      winner: 1,
+      winnerType: "zimo",
+      dealer: 0,
+      halfSpicy: true,
+    });
+    const s = settleScore(state)!;
+    expect(s.fan).toBe(3);
+    expect(s.deltas).toEqual([-16, 32, -8, -8]);
+  });
+
+  it("pays less under halfSpicy once fan climbs past the 4-fan kink, for the same hand", () => {
+    const winner = makePlayer(parseHand("1w 1w 1w 2w 2w 2w 3w 3w 3w 4w 4w 5w 6w 7w"));
+    const baseConfig = {
+      players: [makePlayer(empty()), winner, makePlayer(empty()), makePlayer(empty())],
+      phase: "won" as const,
+      winner: 1 as const,
+      winnerType: "zimo" as const,
+      dealer: 0 as const,
+    };
+    const full = settleScore(makeState([empty(), empty(), empty(), empty()], baseConfig))!;
+    const half = settleScore(
+      makeState([empty(), empty(), empty(), empty()], { ...baseConfig, halfSpicy: true }),
+    )!;
+    expect(full.fan).toBe(half.fan); // same hand — halfSpicy changes points, never fan
+    expect(half.points).toBeLessThan(full.points);
   });
 
   it("settles a discard win: only the discarder pays, doubled if dealer", () => {
@@ -2304,5 +2359,37 @@ describe("currentWaits", () => {
     const hand = parseHand("1w 1w 1w 2w 2w 2w 3w 3w 3w 4w 4w 6w 7w");
     const state = makeState([hand, empty(), empty(), empty()], { discards: 4, ruleset: "wenzhou" });
     expect(currentWaits(state, 0)).toEqual([]);
+  });
+});
+
+describe("bestReachableFan", () => {
+  it("has a null discard when the hand is already tenpai as held", () => {
+    const hand = parseHand("1w 1w 1w 2w 2w 2w 3w 3w 3w 4w 4w 6w 7w");
+    const state = makeState([hand, empty(), empty(), empty()], { discards: 4 });
+    const best = bestReachableFan(state, 0);
+    expect(best?.discard).toBeNull();
+    expect(best?.wait.fan).toBe(9); // All One Suit(7) + Fully Concealed(1) + All Chi(1), claimed
+  });
+
+  it("finds a discard reaching the best tenpai, from a 14-tile hand", () => {
+    const hand = parseHand("1w 1w 1w 2w 2w 2w 3w 3w 3w 4w 4w 6w 7w 9w");
+    const state = makeState([hand, empty(), empty(), empty()], { discards: 4 });
+    const best = bestReachableFan(state, 0);
+    expect(best?.discard).not.toBeNull();
+    expect(best?.wait.fan).toBe(9);
+    const waits = waitsAfterDiscard(state, 0, best!.discard!);
+    expect(waits.find((w) => w.tile === best!.wait.tile)?.fan).toBe(9);
+  });
+
+  it("is null when no single discard reaches tenpai", () => {
+    const hand = parseHand("1w 2w 4w 5w 7w 8w 9w dong nan xi bei zhong fa bai");
+    const state = makeState([hand, empty(), empty(), empty()], { discards: 4 });
+    expect(bestReachableFan(state, 0)).toBeNull();
+  });
+
+  it("is null outside Hong Kong", () => {
+    const hand = parseHand("1w 1w 1w 2w 2w 2w 3w 3w 3w 4w 4w 6w 7w 9w");
+    const state = makeState([hand, empty(), empty(), empty()], { discards: 4, ruleset: "wenzhou" });
+    expect(bestReachableFan(state, 0)).toBeNull();
   });
 });

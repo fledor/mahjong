@@ -144,6 +144,7 @@ export interface GameState {
   scores: number[];
   minFan: number;
   noFlowersBonus: boolean;
+  halfSpicy: boolean;
   consecutiveDealerBonus: boolean;
   ruleset: Ruleset;
   jokerTile: TileId | null;
@@ -301,6 +302,35 @@ export function currentWaits(state: GameState, seat: Seat): WaitInfo[] {
   return waitsFor(state, seat, player, player.concealed);
 }
 
+export interface ReachableFan {
+  discard: TileId | null;
+  wait: WaitInfo;
+}
+
+function fanBeats(a: number | "limit", b: number | "limit"): boolean {
+  if (a === "limit") return b !== "limit";
+  if (b === "limit") return false;
+  return a > b;
+}
+
+export function bestReachableFan(state: GameState, seat: Seat): ReachableFan | null {
+  if (state.ruleset !== "hongkong") return null;
+  const player = state.players[seat]!;
+  let best: ReachableFan | null = null;
+  const consider = (discard: TileId | null, waits: WaitInfo[]) => {
+    for (const wait of waits) {
+      if (wait.fan === null) continue;
+      if (best === null || fanBeats(wait.fan, best.wait.fan!)) best = { discard, wait };
+    }
+  };
+  consider(null, currentWaits(state, seat));
+  for (let tile = 0; tile < TILE_TYPE_COUNT; tile++) {
+    if (player.concealed[tile]! < 1) continue;
+    consider(tile, waitsAfterDiscard(state, seat, tile));
+  }
+  return best;
+}
+
 function meetsMinFan(fan: number | "limit" | null, minFan: number): boolean {
   if (fan === null) return false;
   if (minFan <= 0) return true;
@@ -429,6 +459,7 @@ export interface GameConfig {
   minFan?: number;
   useFlowers?: boolean;
   noFlowersBonus?: boolean;
+  halfSpicy?: boolean;
   consecutiveDealerBonus?: boolean;
   ruleset?: Ruleset;
   wenzhouRules?: WenzhouRules;
@@ -499,6 +530,7 @@ export function createGame(config: GameConfig = {}): GameState {
     scores: config.scores ?? [0, 0, 0, 0],
     minFan: config.minFan ?? 0,
     noFlowersBonus: config.noFlowersBonus ?? false,
+    halfSpicy: config.halfSpicy ?? false,
     consecutiveDealerBonus: config.consecutiveDealerBonus ?? false,
     ruleset,
     jokerTile,
@@ -1068,6 +1100,7 @@ export function scoreWinner(state: GameState): HongKongScore | null {
 export interface SettlementConfig {
   capFan?: number;
   capPoints?: number;
+  halfSpicy?: boolean;
 }
 
 export interface Settlement {
@@ -1079,11 +1112,18 @@ export interface Settlement {
 }
 
 export function fanToPoints(fan: HongKongScore["fan"], config: SettlementConfig = {}): number {
-  const capFan = config.capFan ?? 8;
   const capPoints = config.capPoints ?? 256;
   if (fan === "limit") return capPoints;
-  if (fan >= capFan) return capPoints;
-  return 2 ** fan;
+  if (!config.halfSpicy) {
+    const capFan = config.capFan ?? 8;
+    if (fan >= capFan) return capPoints;
+    return 2 ** fan;
+  }
+  if (fan <= 4) return Math.min(2 ** fan, capPoints);
+  const stepsPastFour = fan - 4;
+  const doubleSteps = Math.floor(stepsPastFour / 2);
+  const points = 16 * 2 ** doubleSteps * (fan % 2 === 0 ? 1 : 1.5);
+  return Math.min(points, capPoints);
 }
 
 export function settleScore(state: GameState, config: SettlementConfig = {}): Settlement | null {
@@ -1093,7 +1133,7 @@ export function settleScore(state: GameState, config: SettlementConfig = {}): Se
   const score = scoreWinner(state);
   if (!score) return null;
   const winner = state.winner;
-  const base = fanToPoints(score.fan, config);
+  const base = fanToPoints(score.fan, { halfSpicy: state.halfSpicy, ...config });
   const deltas = [0, 0, 0, 0];
 
   if (state.winnerType === "zimo") {
@@ -1299,6 +1339,7 @@ export function nextHandConfig(state: GameState, seed?: number): GameConfig {
     scores,
     minFan: state.minFan,
     noFlowersBonus: state.noFlowersBonus,
+    halfSpicy: state.halfSpicy,
     consecutiveDealerBonus: state.consecutiveDealerBonus,
     useFlowers: state.wall.length > 136,
     ruleset: state.ruleset,

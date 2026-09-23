@@ -36,10 +36,10 @@ import {
   useBoardScale,
 } from "./useBoardScale";
 import {
+  bestReachableFan,
   CANONICAL_WENZHOU_RULES,
   currentHandFan,
   currentlyOfferedClaims,
-  currentWaits,
   fullHandCounts,
   getLegalActions,
   lockedInFan,
@@ -1215,6 +1215,7 @@ function summarizeConfig(config: MatchConfig, isOnline?: boolean): string {
     if (config.minFan !== MIN_FAN_DEFAULT) parts.push(`min fan ${config.minFan}`);
     if (!config.useFlowers) parts.push("no flowers");
     if (config.useFlowers && config.noFlowersBonus) parts.push("no-flowers bonus");
+    if (config.halfSpicy) parts.push("half spicy");
     if (config.consecutiveDealerBonus) parts.push("連莊 bonus");
   } else {
     const active = WENZHOU_RULE_ROWS.filter((row) => config.wenzhouRules[row.key]).length;
@@ -1264,6 +1265,7 @@ function MatchConfigFields({
       gameLengthRounds: GAME_LENGTH_OPTIONS[GAME_LENGTH_DEFAULT_INDEX]!.value,
       useFlowers: true,
       noFlowersBonus: false,
+      halfSpicy: false,
       consecutiveDealerBonus: false,
       wenzhouRules: SIMPLIFIED_WENZHOU_RULES,
       timersEnabled: true,
@@ -1595,6 +1597,18 @@ function MatchConfigFields({
                 <span>Consecutive dealer bonus (連莊)</span>
                 {tip("consecutiveDealerBonus")}
               </label>
+              <label
+                className="setup-field setup-field--check"
+                {...rowTip("halfSpicy")}
+              >
+                <input
+                  type="checkbox"
+                  checked={config.halfSpicy}
+                  onChange={(e) => setConfig({ ...config, halfSpicy: e.target.checked })}
+                />
+                <span>Half spicy (半辣)</span>
+                {tip("halfSpicy")}
+              </label>
             </>
           )}
           {!isHongKong && WENZHOU_RULE_ROWS_RIGHT.map(wenzhouRuleRow)}
@@ -1925,6 +1939,33 @@ function App() {
   const [hoverIndex, setHoverIndex] = useState(-1);
   // Suppress synthetic hover after reordering until the pointer actually moves.
   const suppressHoverRef = useRef(false);
+  const lastPointerPosRef = useRef<{ x: number; y: number } | null>(null);
+  const HAND_REFLOW_MS = 220;
+  useEffect(() => {
+    if (isMobile) return;
+    const pos = lastPointerPosRef.current;
+    if (!pos) return;
+    const recompute = () => {
+      const el = document.elementFromPoint(pos.x, pos.y);
+      const wrap = el instanceof Element ? el.closest<HTMLElement>("[data-hand-index]") : null;
+      if (wrap) {
+        setHoverIndex(Number(wrap.dataset.handIndex));
+        setHoveredTile(Number(wrap.dataset.tileId) as TileId);
+      } else {
+        setHoverIndex(-1);
+        setHoveredTile(null);
+      }
+    };
+    const start = performance.now();
+    let frame: number;
+    const loop = (now: number) => {
+      recompute();
+      if (now - start < HAND_REFLOW_MS) frame = requestAnimationFrame(loop);
+    };
+    frame = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(frame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [game.players[mySeat]?.concealed.join(",")]);
   const pendingFlashOriginRef = useRef<{ x: number; y: number } | null>(null);
   const isMyDiscardTurn = game.phase === "discard" && game.current === mySeat;
   const legalDiscardTiles = isMyDiscardTurn
@@ -2036,16 +2077,10 @@ function App() {
   }, [flash]);
   const flashLive = flash !== null && game.players[flash.seat]!.discards.length > flash.index;
 
-  const bestWait = useMemo(() => {
-    const waits = game.ruleset === "hongkong" ? currentWaits(game, mySeat) : [];
-    return waits.reduce<WaitInfo | null>((best, wait) => {
-      if (wait.fan === null) return best;
-      if (best === null) return wait;
-      if (best.fan === "limit") return best;
-      if (wait.fan === "limit") return wait;
-      return wait.fan > best.fan! ? wait : best;
-    }, null);
-  }, [game, mySeat]);
+  const bestReachable = useMemo(
+    () => (game.ruleset === "hongkong" ? bestReachableFan(game, mySeat) : null),
+    [game, mySeat],
+  );
 
   const connectionNotice = mode === "online" && online.connectionStatus !== "idle" && online.connectionStatus !== "connected" ? (
     <output className="connection-notice">
@@ -2377,8 +2412,11 @@ function App() {
         </li>
       ) : (
         <li className="rules-row rules-row--text">
-          Fan converts to points as 2^fan, capped at 256 (8+ fan or a limit hand). A self-draw is paid by all three
-          opponents; a discard win is paid by the discarder alone. Either way, the dealer pays or collects double.
+          {game.halfSpicy
+            ? "Fan converts to points as 2^fan through 4 fan, then doubles only every two fan past that (half spicy) — capped at 256 (a limit hand, or the curve reaching it)."
+            : "Fan converts to points as 2^fan, capped at 256 (8+ fan or a limit hand)."}{" "}
+          A self-draw is paid by all three opponents; a discard win is paid by the discarder alone. Either way, the
+          dealer pays or collects double.
         </li>
       )}
     </ul>
@@ -2724,16 +2762,21 @@ function App() {
             className="hand-row"
             ref={handRowRef}
             style={{ width: handRowWidth, minHeight: isMobile ? handRowMinHeight : undefined }}
-            onMouseMove={() => (suppressHoverRef.current = false)}
+            onMouseMove={(e) => {
+              suppressHoverRef.current = false;
+              lastPointerPosRef.current = { x: e.clientX, y: e.clientY };
+            }}
           >
-            {!isMobile && bestWait && (
+            {!isMobile && bestReachable && (
               <span
                 className="max-fan-badge"
                 onMouseEnter={() => setMaxFanHovered(true)}
                 onMouseLeave={() => setMaxFanHovered(false)}
               >
-                {bestWait.fan === "limit" ? "LIMIT" : bestWait.fan}
-                {maxFanHovered && <MaxFanTooltip wait={bestWait} handTiles={handTiles} />}
+                {bestReachable.wait.fan === "limit" ? "LIMIT" : bestReachable.wait.fan}
+                {maxFanHovered && (
+                  <MaxFanTooltip discard={bestReachable.discard} wait={bestReachable.wait} handTiles={handTiles} />
+                )}
               </span>
             )}
             {handTiles.map((tile, i) => {
@@ -2754,6 +2797,7 @@ function App() {
                       isMyDiscardTurn && !canDiscardThis ? " hand-tile-wrap--disabled" : ""
                     }`}
                     data-hand-index={i}
+                    data-tile-id={tile}
                     style={
                       isCollapsed
                         ? { width: 0, height: handTileH, marginRight: -HAND_GAP }

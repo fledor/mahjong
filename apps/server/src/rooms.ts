@@ -102,6 +102,7 @@ export function startRoomGame(room: Room, config: MatchConfig): void {
     minFan: config.minFan,
     useFlowers: config.useFlowers,
     noFlowersBonus: config.noFlowersBonus,
+    halfSpicy: config.halfSpicy,
     consecutiveDealerBonus: config.consecutiveDealerBonus,
     wenzhouRules: config.wenzhouRules,
   });

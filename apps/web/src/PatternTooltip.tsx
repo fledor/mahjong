@@ -145,16 +145,33 @@ export function LockedFanTooltip({ entries }: { entries: LockedInEntry[] }) {
   );
 }
 
-export function MaxFanTooltip({ wait, handTiles }: { wait: WaitInfo; handTiles: TileId[] }) {
+export function MaxFanTooltip({
+  discard,
+  wait,
+  handTiles,
+}: {
+  discard: TileId | null;
+  wait: WaitInfo;
+  handTiles: TileId[];
+}) {
+  const discardIndex = discard === null ? -1 : handTiles.indexOf(discard);
   return (
     <div className="pattern-tooltip pattern-tooltip--above-center">
       <p className="pattern-tooltip-desc waits-tooltip-title">
-        {wait.fan === "limit" ? "Limit hand" : `${wait.fan} fan`} if you complete this
+        {wait.fan === "limit" ? "Limit hand" : `${wait.fan} fan`}
+        {discard === null ? " if you complete this" : " if you discard this and complete it"}
       </p>
       <div className="pattern-tooltip-tiles">
-        {[...handTiles, wait.tile].map((tile, i) => (
-          <Tile face={tileFace(tile)} w={20} h={28} key={i} />
+        {handTiles.map((tile, i) => (
+          <Tile
+            face={tileFace(tile)}
+            w={20}
+            h={28}
+            key={i}
+            style={i === discardIndex ? PATTERN_FILLER_STYLE : undefined}
+          />
         ))}
+        <Tile face={tileFace(wait.tile)} w={20} h={28} />
       </div>
       <div className="waits-tooltip-rows">
         {wait.entries.map((entry, i) => (

@@ -7,6 +7,7 @@ export interface MatchConfig {
   minFan: number;
   useFlowers: boolean;
   noFlowersBonus: boolean;
+  halfSpicy: boolean;
   gameLengthRounds: number;
   consecutiveDealerBonus: boolean;
   timersEnabled: boolean;
@@ -20,6 +21,7 @@ export const DEFAULT_MATCH_CONFIG: MatchConfig = {
   minFan: 3,
   useFlowers: true,
   noFlowersBonus: false,
+  halfSpicy: false,
   gameLengthRounds: 4,
   consecutiveDealerBonus: false,
   timersEnabled: true,

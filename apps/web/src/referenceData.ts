@@ -213,6 +213,11 @@ export const SETTING_INFO: Record<string, PatternInfo> = {
     tiles: t("dong", "dong", "dong"),
     description: "House rule (連莊): +1 fan per hand the dealer has already retained the deal in a row.",
   },
+  halfSpicy: {
+    tiles: [],
+    description:
+      "House rule (半辣): softens how fast points grow. Fan 1-4 double as usual (2, 4, 8, 16); past 4, growth halves to doubling every two fan instead of every one (5=24, 6=32, 7=48, 8=64, ...).",
+  },
   timersEnabled: {
     tiles: [],
     description: "Turns the time bank on or off. Off means no decision deadline at all — take as long as you want.",
