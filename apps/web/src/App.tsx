@@ -1944,7 +1944,11 @@ function App() {
   useEffect(() => {
     if (isMobile) return;
     const pos = lastPointerPosRef.current;
-    if (!pos) return;
+    if (!pos) {
+      setHoverIndex(-1);
+      setHoveredTile(null);
+      return;
+    }
     const recompute = () => {
       const el = document.elementFromPoint(pos.x, pos.y);
       const wrap = el instanceof Element ? el.closest<HTMLElement>("[data-hand-index]") : null;
@@ -2765,6 +2769,11 @@ function App() {
             onMouseMove={(e) => {
               suppressHoverRef.current = false;
               lastPointerPosRef.current = { x: e.clientX, y: e.clientY };
+            }}
+            onMouseLeave={() => {
+              lastPointerPosRef.current = null;
+              setHoverIndex(-1);
+              setHoveredTile(null);
             }}
           >
             {!isMobile && bestReachable && (
