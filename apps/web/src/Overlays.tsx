@@ -71,6 +71,13 @@ const ABOUT_SUB_TOPICS: { key: string; title: string; content: () => ReactNode }
           </a>
           , CC BY-SA 4.0.
         </p>
+        <p className="about-credit">
+          Sound effects: from{" "}
+          <a href="https://kenney.nl" target="_blank" rel="noreferrer">
+            Kenney
+          </a>{" "}
+          (public domain, CC0).
+        </p>
       </>
     ),
   },

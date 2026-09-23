@@ -2934,12 +2934,12 @@ function App() {
             </button>
             <button
               type="button"
-              className={`ml-icon-btn${muted ? "" : " ml-icon-btn--active"}`}
+              className={`ml-icon-btn ml-icon-btn--wide${muted ? "" : " ml-icon-btn--active"}`}
               onClick={toggleMuted}
               aria-pressed={!muted}
               aria-label={muted ? "Unmute" : "Mute"}
             >
-              <span className={muted ? "pixel-speaker-icon" : "pixel-speaker-icon pixel-speaker-icon--on"} />
+              {muted ? "MUTED" : "SOUND"}
             </button>
           </div>
           {openReferencePanel === fanTopicKey && (
