@@ -338,6 +338,37 @@
   box-shadow: inset 0 0 0 1px rgba(233, 197, 134, 0.06);
 }
 
+.corner-settings-box {
+  position: relative;
+  gap: 3px;
+  cursor: default;
+}
+
+.corner-settings-text {
+  line-height: 1.5;
+  white-space: normal;
+}
+
+.settings-tooltip-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.settings-tooltip-entry:not(:last-child) {
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(233, 197, 134, 0.14);
+}
+
+.settings-tooltip-label {
+  display: block;
+  margin-bottom: 2px;
+  font-family: "Silkscreen", monospace;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: #f0cf90;
+}
+
 /* Reset native button styling so the clickable title retains the brand's appearance. */
 .brand-title {
   display: block;

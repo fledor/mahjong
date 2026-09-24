@@ -12,6 +12,7 @@ import {
   WENZHOU_RULE_ROWS_RIGHT,
   WENZHOU_RULE_ROWS,
   WENZHOU_RULE_GROUPS,
+  type PatternInfo,
 } from "./referenceData";
 import {
   useCornerFit,
@@ -939,7 +940,8 @@ function OnlineLobby({
   const [joinCode, setJoinCode] = useState(initialJoinCode ?? "");
   // Show validation only after an attempted action, then clear it when that field changes.
   const [codeError, setCodeError] = useState(false);
-  const { roomCode, mySeat, lobbySeats, error, config, setConfig, hasStoredSession, reconnect } = online;
+  const { roomCode, mySeat, lobbySeats, hostSeat, joinOrder, error, config, setConfig, hasStoredSession, reconnect } =
+    online;
 
   useEffect(() => {
     if (hasStoredSession) reconnect({ resumeEvenIfSolo });
@@ -1018,18 +1020,23 @@ function OnlineLobby({
     );
   }
 
-  const isHost = mySeat === 0;
+  const isHost = mySeat === hostSeat;
+  const emptySeatOrder = ([0, 1, 2, 3] as Seat[]).filter((s) => !joinOrder.includes(s));
+  const displaySeatOrder = [...joinOrder, ...emptySeatOrder];
   return (
     <div className="setup-card setup-card--settings">
       <ul className="rules-list">
-        {lobbySeats.map((seat, i) => (
-          <li className="rules-row" key={i}>
-            <span className="rules-name">
-              {i === mySeat ? (seat?.name ?? "YOU") : (seat?.name ?? "— empty (bot) —")}
-            </span>
-            <span className="rules-fan">{seat && !seat.connected ? "disconnected" : ""}</span>
-          </li>
-        ))}
+        {displaySeatOrder.map((i) => {
+          const seat = lobbySeats[i];
+          return (
+            <li className="rules-row" key={i}>
+              <span className="rules-name">
+                {i === mySeat ? (seat?.name ?? "YOU") : (seat?.name ?? "— empty (bot) —")}
+              </span>
+              <span className="rules-fan">{seat && !seat.connected ? "disconnected" : ""}</span>
+            </li>
+          );
+        })}
       </ul>
       {isHost ? (
         <MatchConfigFields config={config} setConfig={setConfig} isOnline />
@@ -1121,6 +1128,8 @@ function WinBanner({
   const score = scoreWinner(game);
   const counts = fullHandCounts(game.players[game.winner]!);
   if (game.winnerType === "hu" && game.winningTile !== null) counts[game.winningTile]!++;
+  const winHandTiles = tilesFromCounts(counts);
+  const winningTileIndex = game.winningTile === null ? -1 : winHandTiles.indexOf(game.winningTile);
   // Simplified Wenzhou displays win counts; scoring tiers use point totals.
   const scoringTiers = game.wenzhouRules?.scoringTiers ?? false;
   const wenzhouTally = game.ruleset === "wenzhou" && (
@@ -1145,8 +1154,8 @@ function WinBanner({
           {seatDisplayName(game.winner, mySeat, lobbySeats)} won!{game.winnerType === "zimo" ? " (self-draw)" : ""}
         </h2>
         <div className="win-hand">
-          {tilesFromCounts(counts).map((tile, i) => (
-            <Tile face={tileFace(tile)} w={40} h={56} key={i} />
+          {winHandTiles.map((tile, i) => (
+            <Tile face={tileFace(tile)} w={40} h={56} key={i} highlight={i === winningTileIndex} />
           ))}
         </div>
         {score && (
@@ -1258,36 +1267,64 @@ const TIME_BANK_INCREMENT_DEFAULT = DEFAULT_MATCH_CONFIG.timeBankIncrementSecond
 const TIME_BANK_DEFAULT_WENZHOU = 30;
 const TIME_BANK_INCREMENT_DEFAULT_WENZHOU = 5;
 
-function summarizeConfig(config: MatchConfig, isOnline?: boolean): string {
-  const parts: string[] = [];
+interface ConfigSummaryEntry {
+  label: string;
+  info?: PatternInfo;
+}
+
+function configSummaryEntries(config: MatchConfig, isOnline?: boolean): ConfigSummaryEntry[] {
+  const entries: ConfigSummaryEntry[] = [];
   // Omit settings that are inert for the selected ruleset.
   if (config.ruleset === "hongkong") {
-    if (config.minFan !== MIN_FAN_DEFAULT) parts.push(`min fan ${config.minFan}`);
-    if (!config.useFlowers) parts.push("no flowers");
-    if (config.useFlowers && config.noFlowersBonus) parts.push("no-flowers bonus");
-    if (config.halfSpicy) parts.push("half spicy");
-    if (config.consecutiveDealerBonus) parts.push("連莊 bonus");
+    if (config.minFan !== MIN_FAN_DEFAULT) entries.push({ label: `min fan ${config.minFan}`, info: SETTING_INFO.minFan });
+    if (!config.useFlowers) entries.push({ label: "no flowers", info: SETTING_INFO.flowers });
+    if (config.useFlowers && config.noFlowersBonus) entries.push({ label: "no-flowers bonus", info: SETTING_INFO.noFlowersBonus });
+    if (config.halfSpicy) entries.push({ label: "half spicy", info: SETTING_INFO.halfSpicy });
+    if (config.consecutiveDealerBonus) entries.push({ label: "連莊 bonus", info: SETTING_INFO.consecutiveDealerBonus });
   } else {
     const active = WENZHOU_RULE_ROWS.filter((row) => config.wenzhouRules[row.key]).length;
-    if (active === WENZHOU_RULE_ROWS.length) parts.push("canonical rules");
-    else if (active > 0) parts.push(`${active}/${WENZHOU_RULE_ROWS.length} canonical rules`);
+    if (active === WENZHOU_RULE_ROWS.length) entries.push({ label: "canonical rules" });
+    else if (active > 0) entries.push({ label: `${active}/${WENZHOU_RULE_ROWS.length} canonical rules` });
   }
   const lengthIndex = gameLengthIndex(config.gameLengthRounds);
-  if (lengthIndex !== GAME_LENGTH_DEFAULT_INDEX) parts.push(GAME_LENGTH_OPTIONS[lengthIndex]!.label.toLowerCase());
+  if (lengthIndex !== GAME_LENGTH_DEFAULT_INDEX) {
+    entries.push({ label: GAME_LENGTH_OPTIONS[lengthIndex]!.label.toLowerCase(), info: SETTING_INFO.gameLength });
+  }
   if (isOnline) {
     if (!config.timersEnabled) {
-      parts.push("no timer");
+      entries.push({ label: "no timer", info: SETTING_INFO.timersEnabled });
     } else {
       const bankDefault = config.ruleset === "wenzhou" ? TIME_BANK_DEFAULT_WENZHOU : TIME_BANK_DEFAULT;
       const incrementDefault =
         config.ruleset === "wenzhou" ? TIME_BANK_INCREMENT_DEFAULT_WENZHOU : TIME_BANK_INCREMENT_DEFAULT;
-      if (config.timeBankSeconds !== bankDefault) parts.push(`${config.timeBankSeconds}s bank`);
+      if (config.timeBankSeconds !== bankDefault) entries.push({ label: `${config.timeBankSeconds}s bank`, info: SETTING_INFO.timeBank });
       if (config.timeBankIncrementSeconds !== incrementDefault) {
-        parts.push(`+${config.timeBankIncrementSeconds}s/turn`);
+        entries.push({ label: `+${config.timeBankIncrementSeconds}s/turn`, info: SETTING_INFO.timeBankIncrement });
       }
     }
   }
-  return parts.length > 0 ? parts.join(" · ") : "default settings";
+  return entries;
+}
+
+function summarizeConfig(config: MatchConfig, isOnline?: boolean): string {
+  const entries = configSummaryEntries(config, isOnline);
+  return entries.length > 0 ? entries.map((e) => e.label).join(" · ") : "default settings";
+}
+
+function ConfigSummaryTooltip({ entries }: { entries: ConfigSummaryEntry[] }) {
+  return (
+    <div className="pattern-tooltip pattern-tooltip--below">
+      <p className="pattern-tooltip-desc waits-tooltip-title">Non-default settings</p>
+      <div className="settings-tooltip-list">
+        {entries.map((entry, i) => (
+          <div className="settings-tooltip-entry" key={i}>
+            <span className="settings-tooltip-label">{entry.label}</span>
+            {entry.info && <p className="pattern-tooltip-desc">{entry.info.description}</p>}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 function MatchConfigFields({
@@ -2063,6 +2100,7 @@ function App() {
   const [infoOverlayOpen, setInfoOverlayOpen] = useState(false);
   const [lockedFanHovered, setLockedFanHovered] = useState(false);
   const [maxFanHovered, setMaxFanHovered] = useState(false);
+  const [settingsSummaryHovered, setSettingsSummaryHovered] = useState(false);
   const { isFullscreen, isSupported: fullscreenSupported, toggleFullscreen } = useFullscreen();
   const { isSupported: orientationLockSupported, toggleOrientation } = useOrientationLock();
   // Offer fullscreen when entering landscape during a game, where browser chrome limits height.
@@ -2248,7 +2286,11 @@ function App() {
                       </span>
                     )}
                     {mode === "online" && online.roomCode !== null && (
-                      <RoomCodeDisplay roomCode={online.roomCode} autoCopy={online.mySeat === 0} inline />
+                      <RoomCodeDisplay
+                        roomCode={online.roomCode}
+                        autoCopy={online.mySeat === online.hostSeat}
+                        inline
+                      />
                     )}
                   </div>
                 </div>
@@ -2620,6 +2662,23 @@ function App() {
               <Tile face={tileFace(game.jokerTile)} w={26} h={36} />
             </div>
           )}
+          {(() => {
+            const settingsEntries = configSummaryEntries(config, mode === "online");
+            if (settingsEntries.length === 0) return null;
+            return (
+              <div
+                className="status-box corner-settings-box"
+                onMouseEnter={() => setSettingsSummaryHovered(true)}
+                onMouseLeave={() => setSettingsSummaryHovered(false)}
+              >
+                <span className="stat-label">SETTINGS</span>
+                <span className="brand-sub corner-settings-text">
+                  {settingsEntries.map((e) => e.label).join(" · ")}
+                </span>
+                {settingsSummaryHovered && <ConfigSummaryTooltip entries={settingsEntries} />}
+              </div>
+            );
+          })()}
           <div className="score-box">
             {game.scores.map((pts, seatIndex) => {
               const seat = seatIndex as Seat;

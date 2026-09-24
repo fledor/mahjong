@@ -62,23 +62,25 @@ test('malformed input is rejected without killing the server or mutating a room'
 
 test('a reconnect replaces the old socket without losing the new seat', async () => {
   const a = await host(); const b = await client();
-  const oldSocket = a.room.seats[0].ws;
+  const seat = a.session.seat;
+  const oldSocket = a.room.seats[seat].ws;
   const closed = once(a.ws, 'close');
-  b.send({type:'reconnect',code:a.session.code,seat:0,token:a.session.token});
+  b.send({type:'reconnect',code:a.session.code,seat,token:a.session.token});
   await b.take('reconnected');
   oldSocket.emit('message', Buffer.from(JSON.stringify({type:'leaveRoom'})));
   assert.equal((await closed)[0], 4001);
-  assert.ok(a.room.seats[0].ws);
+  assert.ok(a.room.seats[seat].ws);
   b.send({type:'startGame',config:DEFAULT_MATCH_CONFIG}); await b.take('state');
-  assert.ok(a.room.seats[0].ws);
+  assert.ok(a.room.seats[seat].ws);
 });
 
 test('one connection cannot occupy multiple rooms; explicit leave invalidates token', async () => {
   const c = await host();
+  const seat = c.session.seat;
   c.send({type:'createRoom',name:'Again'}); await c.take('error');
   c.send({type:'leaveRoom'});
-  c.send({type:'reconnect',code:c.session.code,seat:0,token:c.session.token});
-  await c.take('error'); assert.equal(c.room.seats[0], null);
+  c.send({type:'reconnect',code:c.session.code,seat,token:c.session.token});
+  await c.take('error'); assert.equal(c.room.seats[seat], null);
 });
 
 test('nextHand cannot skip live hands or advance twice', async () => {
@@ -94,13 +96,14 @@ test('nextHand cannot skip live hands or advance twice', async () => {
 
 test('joining gets redacted state and cannot start the host game', async () => {
   const a = await host(); const b = await client();
-  b.send({type:'joinRoom',code:a.session.code,name:'Guest'}); await b.take('joined');
+  b.send({type:'joinRoom',code:a.session.code,name:'Guest'});
+  const bSeat = (await b.take('joined')).seat;
   b.send({type:'startGame',config:DEFAULT_MATCH_CONFIG}); await b.take('error');
   a.send({type:'startGame',config:DEFAULT_MATCH_CONFIG});
   const state = await b.take('state');
-  assert.equal(state.game.players[0].concealed.slice(1).reduce((a,b)=>a+b,0),0);
+  assert.equal(state.game.players[a.session.seat].concealed.slice(1).reduce((a,b)=>a+b,0),0);
   assert.ok(state.game.wall.every(tile => tile === 0));
-  assert.equal(state.game.players[1].concealed.reduce((a,b)=>a+b,0),13);
+  assert.equal(state.game.players[bSeat].concealed.reduce((a,b)=>a+b,0),13);
 });
 
 test('room expiry preserves the reconnect grace period and clears timers', async () => {
@@ -116,32 +119,37 @@ test('room expiry preserves the reconnect grace period and clears timers', async
 test('connected rooms survive cleanup and reconnect clears expiry', async () => {
   const c = await host(); cleanupRooms(Date.now()+ROOM_TTL_MS*2); assert.equal(getRoom(c.session.code),c.room);
   c.ws.close(); await once(c.ws,'close'); await new Promise(r=>setTimeout(r,20));
-  const b = await client(); b.send({type:'reconnect',code:c.session.code,seat:0,token:c.session.token});
+  const b = await client(); b.send({type:'reconnect',code:c.session.code,seat:c.session.seat,token:c.session.token});
   await b.take('reconnected'); assert.equal(c.room.emptySince,null);
 });
 
 test('rescheduling debits elapsed time without awarding a decision increment', async () => {
   const c = await host(); startRoomGame(c.room, DEFAULT_MATCH_CONFIG);
-  c.room.game = applyAction(c.room.game, 0, {type:'draw'});
+  const seat = c.session.seat;
+  c.room.game = {...c.room.game, current: seat, dealer: seat};
+  c.room.game = applyAction(c.room.game, seat, {type:'draw'});
   c.room.hasDiscardedThisHand = true;
   scheduleNext(c.room);
-  c.room.pendingDeadlines[0].armedAt -= 1000;
+  c.room.pendingDeadlines[seat].armedAt -= 1000;
   scheduleNext(c.room);
-  assert.ok(c.room.timeBankMs[0] <= 19000);
-  const bank = c.room.timeBankMs[0];
-  scheduleNext(c.room); assert.ok(c.room.timeBankMs[0] <= bank);
+  assert.ok(c.room.timeBankMs[seat] <= 19000);
+  const bank = c.room.timeBankMs[seat];
+  scheduleNext(c.room); assert.ok(c.room.timeBankMs[seat] <= bank);
 });
 
 
 test('a timed-out discard earns one increment and advances the game', async () => {
   const c = await host(); startRoomGame(c.room, DEFAULT_MATCH_CONFIG);
-  c.room.game = applyAction(c.room.game, 0, {type:'draw'});
+  const seat = c.session.seat;
+  // See the identical note above — force the deal onto the host's own seat.
+  c.room.game = {...c.room.game, current: seat, dealer: seat};
+  c.room.game = applyAction(c.room.game, seat, {type:'draw'});
   c.room.hasDiscardedThisHand = true;
-  c.room.timeBankMs[0] = 5;
+  c.room.timeBankMs[seat] = 5;
   scheduleNext(c.room);
   const state = await c.take('state');
-  assert.equal(state.game.players[0].discards.length, 1);
-  assert.equal(c.room.timeBankMs[0], 3000);
+  assert.equal(state.game.players[seat].discards.length, 1);
+  assert.equal(c.room.timeBankMs[seat], 3000);
 });
 
 test('message floods close the offending connection while other clients still work', async () => {
@@ -159,15 +167,17 @@ test('oversized messages close only the offending connection', async () => {
 
 test('rescheduling preserves the remaining provisional claim window', async () => {
   const c = await host(); startRoomGame(c.room, DEFAULT_MATCH_CONFIG);
+  const seat = c.session.seat;
+  const otherSeat = (seat + 1) % 4;
   c.room.game = {
     ...c.room.game,
     phase: 'claim',
-    openClaims: [{seat:0,type:'hu'}],
-    provisionalClaim: {seat:1,type:'peng'},
+    openClaims: [{seat,type:'hu'}],
+    provisionalClaim: {seat:otherSeat,type:'peng'},
   };
   scheduleNext(c.room);
-  const deadline = c.room.pendingDeadlines[0];
+  const deadline = c.room.pendingDeadlines[seat];
   deadline.firesAt -= 100;
   scheduleNext(c.room);
-  assert.equal(c.room.pendingDeadlines[0].firesAt, deadline.firesAt);
+  assert.equal(c.room.pendingDeadlines[seat].firesAt, deadline.firesAt);
 });

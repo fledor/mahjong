@@ -24,6 +24,8 @@ export interface Room {
   code: string;
   emptySince: number | null;
   seats: (RoomSeat | null)[];
+  hostSeat: Seat;
+  joinOrder: Seat[];
   game: GameState | null;
   /* Match settings persist across hands; the engine state describes the current hand. */
   config: MatchConfig | null;
@@ -58,15 +60,18 @@ export function generateToken(): string {
   return randomUUID();
 }
 
-export function createRoom(hostName: string, hostWs: WebSocket): Room {
+export function createRoom(hostName: string, hostWs: WebSocket): { room: Room; seat: Seat } {
   if (rooms.size >= MAX_ROOMS) throw new Error("Room limit reached. Try again later.");
   const code = generateRoomCode();
   const seats: (RoomSeat | null)[] = [null, null, null, null];
-  seats[0] = { name: hostName, token: generateToken(), ws: hostWs };
+  const seat = SEATS[Math.floor(Math.random() * SEATS.length)]!;
+  seats[seat] = { name: hostName, token: generateToken(), ws: hostWs };
   const room: Room = {
     code,
     emptySince: null,
     seats,
+    hostSeat: seat,
+    joinOrder: [seat],
     game: null,
     config: null,
     pendingDeadlines: [null, null, null, null],
@@ -74,7 +79,7 @@ export function createRoom(hostName: string, hostWs: WebSocket): Room {
     hasDiscardedThisHand: false,
   };
   rooms.set(code, room);
-  return room;
+  return { room, seat };
 }
 
 export function getRoom(code: string): Room | undefined {
@@ -83,10 +88,12 @@ export function getRoom(code: string): Room | undefined {
 
 /* A mid-game join gets a full time bank rather than inheriting the previous occupant's balance. */
 export function joinRoom(room: Room, name: string, ws: WebSocket): { seat: Seat; token: string } | null {
-  const seat = SEATS.find((s) => room.seats[s] === null);
-  if (seat === undefined) return null;
+  const empty = SEATS.filter((s) => room.seats[s] === null);
+  if (empty.length === 0) return null;
+  const seat = empty[Math.floor(Math.random() * empty.length)]!;
   const token = generateToken();
   room.seats[seat] = { name, token, ws };
+  room.joinOrder.push(seat);
   if (room.config) room.timeBankMs[seat] = room.config.timeBankSeconds * 1000;
   return { seat, token };
 }

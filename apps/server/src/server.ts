@@ -40,6 +40,8 @@ function broadcastLobby(room: Room): void {
       type: "lobby",
       code: room.code,
       seats: room.seats.map((s) => (s ? { name: s.name, connected: s.ws !== null } : null)),
+      hostSeat: room.hostSeat,
+      joinOrder: room.joinOrder,
     }),
   );
 }
@@ -52,10 +54,10 @@ function handleMessage(conn: Connection, message: ClientMessage): void {
   }
   switch (message.type) {
     case "createRoom": {
-      const room = createRoom(message.name, conn.ws);
+      const { room, seat } = createRoom(message.name, conn.ws);
       conn.room = room;
-      conn.seat = 0;
-      send(conn.ws, { type: "roomCreated", code: room.code, seat: 0, token: room.seats[0]!.token });
+      conn.seat = seat;
+      send(conn.ws, { type: "roomCreated", code: room.code, seat, token: room.seats[seat]!.token });
       broadcastLobby(room);
       return;
     }
@@ -100,7 +102,7 @@ function handleMessage(conn: Connection, message: ClientMessage): void {
     }
 
     case "startGame": {
-      if (!conn.room || conn.seat !== 0) {
+      if (!conn.room || conn.seat !== conn.room.hostSeat) {
         return send(conn.ws, { type: "error", message: "only the host can start the game" });
       }
       if (conn.room.game) return;
@@ -130,6 +132,7 @@ function handleMessage(conn: Connection, message: ClientMessage): void {
       const room = conn.room;
       const seat = conn.seat;
       room.seats[seat] = null;
+      room.joinOrder = room.joinOrder.filter((s) => s !== seat);
       updateRoomPresence(room);
       conn.room = null;
       conn.seat = null;

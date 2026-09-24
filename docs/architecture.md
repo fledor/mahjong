@@ -40,6 +40,18 @@ messages and configuration are validated before handling. Messages are
 limited to 8 KiB and 100 per connection per 10 seconds; the server caps
 rooms at 1,000. Heartbeats detect lost connections.
 
+Room seats are assigned randomly, both at creation and on each join — seat
+number (and so turn/dealer order once the game starts) must not trace back
+to who happened to create or join first. Host identity is tracked
+separately as `hostSeat`, fixed at room creation and otherwise only moving
+if that seat is later vacated and refilled; server authorization
+(`startGame`) and the client's `isHost` check both key off `hostSeat`, not
+seat 0. `joinOrder` is a second, independent list of occupied seats in the
+order their current occupant joined (creator first) — it exists purely so
+the lobby can still display players in join order; a deliberate leave
+removes a seat from it, but a disconnect or reconnect does not, since the
+seat's occupant hasn't changed.
+
 A minute sweep expires rooms after 30 minutes without a connected player
 and cancels their timers. Reconnecting resets that grace period. Rooms
 remain temporary and require no accounts.

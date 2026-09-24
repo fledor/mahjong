@@ -50,6 +50,9 @@ export function useMultiplayerGame() {
   const [roomCode, setRoomCode] = useState<string | null>(null);
   const [mySeat, setMySeat] = useState<Seat | null>(null);
   const [lobbySeats, setLobbySeats] = useState<(LobbySeat | null)[]>([null, null, null, null]);
+  // The seat authorized to start the game — randomized at room creation, independent of seat 0.
+  const [hostSeat, setHostSeat] = useState<Seat>(0);
+  const [joinOrder, setJoinOrder] = useState<Seat[]>([]);
   const [error, setError] = useState<string | null>(null);
   // Epoch milliseconds for this viewer's decision deadline; null hides the countdown.
   const [deadlineAt, setDeadlineAt] = useState<number | null>(null);
@@ -77,6 +80,8 @@ export function useMultiplayerGame() {
     setRoomCode(null);
     setMySeat(null);
     setLobbySeats([null, null, null, null]);
+    setHostSeat(0);
+    setJoinOrder([]);
     setError(null);
     setGame(createGame({}));
     setDeadlineAt(null);
@@ -114,6 +119,8 @@ export function useMultiplayerGame() {
         }
         setRoomCode(message.code);
         setLobbySeats(message.seats);
+        setHostSeat(message.hostSeat);
+        setJoinOrder(message.joinOrder);
         return;
       case "state":
         setGame(reviveGameState(message.game));
@@ -244,6 +251,8 @@ export function useMultiplayerGame() {
     roomCode,
     mySeat,
     lobbySeats,
+    hostSeat,
+    joinOrder,
     error,
     connectionStatus,
     createRoom,

@@ -19,6 +19,6 @@ export type ServerMessage =
   | { type: "roomCreated"; code: string; seat: Seat; token: string }
   | { type: "joined"; code: string; seat: Seat; token: string }
   | { type: "reconnected"; seat: Seat }
-  | { type: "lobby"; code: string; seats: (LobbySeat | null)[] }
+  | { type: "lobby"; code: string; seats: (LobbySeat | null)[]; hostSeat: Seat; joinOrder: Seat[] }
   | { type: "state"; game: GameState; gameOver: boolean; deadlineAt: number | null }
   | { type: "error"; message: string };
