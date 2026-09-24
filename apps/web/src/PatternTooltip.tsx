@@ -1,39 +1,46 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import type { LockedInEntry, TileId, WaitInfo } from "@mahjong/rules-engine";
 import type { PatternInfo } from "./referenceData";
 import { Tile } from "./Tile";
 import { tileFace } from "./tileArt";
 const PATTERN_FILLER_STYLE: CSSProperties = { filter: "grayscale(1) brightness(0.6)", opacity: 0.7 };
 
-function useTooltipFit(
+function usePortalPosition(
   ref: RefObject<HTMLDivElement | null>,
-  flippable: boolean,
-): { flipped: boolean; shiftX: number } {
-  const [flipped, setFlipped] = useState(false);
-  const [shiftX, setShiftX] = useState(0);
+  enabled: boolean,
+  currentClass: string,
+  flippedClass: string,
+): CSSProperties | null {
+  const [style, setStyle] = useState<CSSProperties | null>(null);
+
   useLayoutEffect(() => {
+    if (!enabled) return;
     const el = ref.current;
     if (!el) return;
-    const rect = el.getBoundingClientRect();
     const margin = 8;
-    if (flippable) {
-      let boundaryBottom = window.innerHeight;
-      let node = el.parentElement;
-      while (node) {
-        const style = getComputedStyle(node);
-        if (style.overflowY === "auto" || style.overflowY === "scroll") {
-          boundaryBottom = Math.min(boundaryBottom, node.getBoundingClientRect().bottom);
-          break;
-        }
-        node = node.parentElement;
-      }
-      if (rect.bottom > boundaryBottom - margin) setFlipped(true);
+
+    const belowRect = el.getBoundingClientRect();
+    let rect = belowRect;
+    if (belowRect.bottom > window.innerHeight - margin) {
+      el.classList.remove(currentClass);
+      el.classList.add(flippedClass);
+      rect = el.getBoundingClientRect();
+      el.classList.remove(flippedClass);
+      el.classList.add(currentClass);
     }
-    if (rect.left < margin) setShiftX(margin - rect.left);
-    else if (rect.right > window.innerWidth - margin) setShiftX(window.innerWidth - margin - rect.right);
+
+    let left = rect.left;
+    let top = rect.top;
+    if (left < margin) left = margin;
+    else if (rect.right > window.innerWidth - margin) left -= rect.right - (window.innerWidth - margin);
+    if (top < margin) top = margin;
+    else if (rect.bottom > window.innerHeight - margin) top -= rect.bottom - (window.innerHeight - margin);
+    setStyle({ position: "fixed", left, top, right: "auto", margin: 0, transform: "none", zIndex: 10050 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  return { flipped, shiftX };
+
+  return style;
 }
 
 function PatternContent({ tiles, fillerTiles = [], description }: PatternInfo) {
@@ -61,30 +68,34 @@ export function PatternTooltip({
   placement = "left",
 }: PatternInfo & { placement?: "left" | "below" | "below-center" }) {
   const ref = useRef<HTMLDivElement>(null);
-  const { flipped, shiftX } = useTooltipFit(ref, placement === "below" || placement === "below-center");
-  const effectivePlacement = flipped
-    ? placement === "below"
-      ? "above"
-      : "above-center"
-    : placement;
-  const placementClass =
-    effectivePlacement === "below"
-      ? " pattern-tooltip--below"
-      : effectivePlacement === "below-center"
-        ? " pattern-tooltip--below-center"
-        : effectivePlacement === "above"
-          ? " pattern-tooltip--above"
-          : effectivePlacement === "above-center"
-            ? " pattern-tooltip--above-center"
-            : "";
-  return (
-    <div
-      ref={ref}
-      className={`pattern-tooltip${placementClass}`}
-      style={shiftX ? { marginLeft: shiftX } : undefined}
-    >
-      <PatternContent tiles={tiles} fillerTiles={fillerTiles} description={description} />
-    </div>
+  const content = <PatternContent tiles={tiles} fillerTiles={fillerTiles} description={description} />;
+  const currentClass = placement === "below" ? "pattern-tooltip--below" : "pattern-tooltip--below-center";
+  const flippedClass = placement === "below" ? "pattern-tooltip--above" : "pattern-tooltip--above-center";
+  const style = usePortalPosition(ref, placement !== "left", currentClass, flippedClass);
+
+  if (placement === "left") {
+    return (
+      <div ref={ref} className="pattern-tooltip">
+        {content}
+      </div>
+    );
+  }
+
+  if (!style) {
+    // First pass: in the trigger's own DOM position (for the CSS anchor classes to place
+    // naturally) but invisible, purely so the effect above can measure it before paint.
+    return (
+      <div ref={ref} className={`pattern-tooltip ${currentClass}`} style={{ visibility: "hidden" }}>
+        {content}
+      </div>
+    );
+  }
+
+  return createPortal(
+    <div className="pattern-tooltip" style={style}>
+      {content}
+    </div>,
+    document.body,
   );
 }
 

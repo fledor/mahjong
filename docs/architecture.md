@@ -71,7 +71,18 @@ An expired room returns the client to the lobby with an explanation.
 - `useBoardScale.ts`: board, hand, and opponent-list measurement and scaling.
 - `useViewport.ts`: responsive queries, card fitting, fullscreen, and orientation.
 - `referenceData.ts`: scoring examples, settings explanations, and rule groups.
-- `PatternTooltip.tsx`: floating examples, inline mobile details, and hand hints.
+- `PatternTooltip.tsx`: floating examples, inline mobile details, and hand hints. The below/
+  below-center placements (settings rows, the ruleset picker) portal to `document.body` with fixed
+  pixel coordinates rather than staying in place — a small popup like settings is often too short
+  to hold one, and floating free of that container (clamped to the viewport, z-index above every
+  overlay) is the fix, not shrinking or scrolling in place. Getting the coordinates still needs the
+  CSS anchor classes: the first render places the real (invisible) element in its normal DOM
+  position so a layout effect can measure where they'd put it, deciding whether it needs to flip
+  (below-to-above) by toggling the flipped class directly on the element and re-measuring — the
+  pre-flip rect doesn't describe the post-flip position, and a state-round-trip re-measure would
+  bake in whatever shift the first pass already applied — before switching to the portaled,
+  explicitly positioned, visible render for good. The `left` placement (hand hints, fan lists)
+  keeps the simpler in-place, CSS-anchored positioning; none of its callers have needed the escape.
 - `AmbientTileLayer.tsx`: menu background animation.
 - `Overlays.tsx`: About, reference, and confirmation dialogs.
 - `Tile.tsx`, `tileArt.ts`, and label utilities: tile faces and optional labels.
@@ -88,6 +99,22 @@ opponent list receive independent nested scales within their own width
 and height budgets. Measurements must run when the board subtree mounts,
 including after the menu's despawn phase. Content changes and viewport
 changes both require measurement.
+
+The setup flow (mode picker, solo, online lobby) renders as one flowing
+column on desktop and portrait; `.setup-shell-stack` defaults to `display:
+contents`, so grouping the ruleset picker with the brand box or with the
+action card below it changes nothing there. Mobile landscape turns the same
+markup into a two-column row instead, purely through the `(max-height: 500px)
+and (pointer: coarse)` query — no layout branching in JS. Past the mode-pick
+screen, the ruleset-name-and-status bar matches the mode-pick screen's own
+three-tab bar exactly (same width, same wrap behavior) by reusing its grid
+track template (three name-sized tracks, two fixed-width divider tracks)
+rather than approximating the width with a flex ratio, which cannot
+reproduce the same rounding at every viewport width. Online's name field
+moves into the space below the brand box on mobile landscape specifically
+(lifted out of `OnlineLobby`, which only renders it when there's room);
+menus must never need to scroll to reach their own content — a popup, or
+moving content elsewhere, if it doesn't fit.
 
 Keep CSS declaration order and responsive specificity intact when moving
 styles. Several JS reservations correspond to CSS padding, gaps, and

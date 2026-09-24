@@ -419,6 +419,12 @@
   white-space: nowrap;
 }
 
+.status-line {
+  font-size: 12px;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
 .brand-sub--copy:hover .brand-sub-copy-hint {
   color: #f4e0bb;
 }
@@ -728,7 +734,7 @@
 /* Cap text independently of the example tiles so long rows do not create long text lines. */
 .pattern-tooltip-desc {
   margin: 0;
-  max-width: 210px;
+  max-width: 260px;
   font-family: "Silkscreen", monospace;
   font-size: 11px;
   line-height: 1.6;
@@ -1618,27 +1624,6 @@
   gap: 18px;
 }
 
-@media (min-width: 841px) and (not ((max-height: 500px) and (pointer: coarse))) {
-  .setup-shell-content:has(> .setup-shell-stack + :not(.setup-shell-stack)) {
-    position: relative;
-  }
-
-  .setup-shell-content:has(> .setup-shell-stack + :not(.setup-shell-stack)) > .setup-shell-stack {
-    position: absolute;
-    top: 0;
-    right: 100%;
-    margin-right: 10px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .setup-shell-content:has(> .setup-shell-stack + :not(.setup-shell-stack)) > .setup-shell-stack > .status-box {
-    min-height: var(--status-box-height, 183px);
-    justify-content: center;
-  }
-}
-
 .setup-shell-stack {
   display: contents;
 }
@@ -1646,7 +1631,7 @@
 /* Use the same landscape-phone breakpoint as useIsMobile. */
 @media (max-height: 500px) and (pointer: coarse) {
   .setup-shell {
-    padding-top: 48px;
+    padding-top: 8px;
   }
 
   .setup-shell-content {
@@ -1663,14 +1648,20 @@
     gap: 10px;
   }
 
+  /* Match the brand box beside it. */
   .setup-shell-stack > .ruleset-picker {
     min-height: 91px;
   }
+}
 
-  .setup-shell-stack > .status-box {
-    min-height: var(--status-box-height, 183px);
-    justify-content: center;
-  }
+.setup-card.landscape-name-field {
+  width: 240px;
+  min-width: 0;
+}
+
+.landscape-name-field .setup-name-section {
+  padding-bottom: 0;
+  border-bottom: none;
 }
 
 /* Hide menu content immediately while ambient tiles finish despawning. */
@@ -1742,7 +1733,8 @@
 }
 
 .ruleset-picker {
-  flex-direction: row;
+  display: grid;
+  grid-template-columns: 1fr 1px 1fr 1px 1fr;
   align-items: stretch;
   padding: 0.9rem 0.6rem;
   /* Match the shared setup-card width. */
@@ -1758,7 +1750,18 @@
 .ruleset-card-wrap {
   position: relative;
   flex: 1;
+  min-width: 0;
   display: flex;
+  -webkit-touch-callout: none;
+}
+
+.ruleset-card-wrap--third {
+  grid-column: 1;
+}
+
+/* The status cell beside it — spans the other two tabs' tracks (and the divider between them). */
+.ruleset-card-wrap--rest {
+  grid-column: 3 / 6;
 }
 
 .ruleset-card {
@@ -1776,7 +1779,7 @@
   cursor: pointer;
 }
 
-.ruleset-card:hover:not(:disabled) {
+.ruleset-card:hover:not(:disabled):not(.ruleset-card--static) {
   color: #f4e0bb;
 }
 
@@ -1786,6 +1789,40 @@
   box-shadow: inset 0 0 0 1px rgba(232, 163, 61, 0.4);
 }
 
+.ruleset-card--static {
+  cursor: default;
+}
+
+.ruleset-card--reserve {
+  display: grid;
+  place-items: center;
+}
+
+.ruleset-card--reserve > .ruleset-card-name {
+  grid-area: 1 / 1;
+}
+
+.ruleset-card-name--reserve {
+  visibility: hidden;
+}
+
+.ruleset-card-hint {
+  color: #8a6a3e;
+}
+
+.ruleset-card-name-reset {
+  display: inline;
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.25;
+  color: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
 .ruleset-card:disabled {
   color: #7a6448;
   cursor: not-allowed;
@@ -1793,18 +1830,18 @@
 
 .ruleset-card-name {
   font-size: 12px;
+  line-height: 1.25;
   letter-spacing: 0.06em;
   text-transform: uppercase;
+  text-align: center;
 }
 
 .setup-card--settings {
   width: min(460px, 92vw);
 }
 
-@media (min-width: 841px) and (not ((max-height: 500px) and (pointer: coarse))) {
-  .setup-card--settings:has(.setup-config-columns) {
-    width: min(720px, 92vw);
-  }
+.info-card.info-card--settings {
+  width: min(760px, 100%);
 }
 
 .setup-name-section {
@@ -1865,12 +1902,6 @@
   box-shadow: 0 0 0 #2a1b10;
 }
 
-.setup-config-expanded {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-
 .setup-config-columns {
   display: flex;
   align-items: stretch;
@@ -1911,7 +1942,7 @@
   background: rgba(233, 197, 134, 0.16);
 }
 
-@media (max-width: 840px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 840px) {
   .setup-config-columns {
     flex-direction: column;
   }
@@ -1939,6 +1970,9 @@
   gap: 0.6rem;
   font-size: 0.95rem;
   color: #e9d8b8;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .setup-field span:first-child {
@@ -2335,8 +2369,8 @@
   border: 2px solid #7a5228;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
   width: min(600px, 100%);
-  height: min(720px, calc(100dvh - 2rem));
-  max-height: calc(100dvh - 2rem);
+  height: auto;
+  max-height: min(720px, calc(100dvh - 2rem));
   display: flex;
   flex-direction: column;
   color: #e9d8b8;
@@ -2436,6 +2470,15 @@
 .info-card-body {
   padding: 0.8rem 1rem 1.2rem;
   overflow-y: auto;
+}
+
+/* Makes the settings modal obviously a dismiss-to-continue popup, not just an X in the corner. */
+.info-card-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0.8rem 1rem;
+  border-top: 2px solid #6a4a2c;
+  flex: none;
 }
 
 .top-right-controls {
@@ -3111,16 +3154,21 @@
 
 .connection-notice {
   position: fixed;
-  top: max(12px, env(safe-area-inset-top));
+  bottom: max(12px, env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
   z-index: 10000;
-  max-width: calc(100vw - 24px);
-  padding: 12px 16px;
-  background: #161d19;
-  color: #fff;
-  border: 1px solid #bca66b;
+  max-width: min(320px, calc(100vw - 24px));
+  padding: 8px 10px;
+  background: rgba(14, 9, 5, 0.92);
+  color: #e9d8b8;
+  border: 2px solid #6a4a2c;
+  box-shadow: 0 3px 0 #2a1b10;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  font-family: "Silkscreen", monospace;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }

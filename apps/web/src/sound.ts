@@ -1,8 +1,8 @@
 // Sound effects — see public/sounds/NOTICE.md for exact source/license per file.
 const DISCARD_SRC = "/sounds/discard.m4a";
 const CLICK_SRC = "/sounds/click.m4a";
-const DISCARD_VOLUME = 0.22;
-const CLICK_VOLUME = 0.1;
+const DISCARD_VOLUME = 0.29;
+const CLICK_VOLUME = 0.08;
 
 const ctx = typeof AudioContext !== "undefined" ? new AudioContext() : null;
 

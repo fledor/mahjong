@@ -842,7 +842,15 @@ function copyText(text: string): boolean {
   return ok;
 }
 
-function RoomCodeDisplay({ roomCode, autoCopy }: { roomCode: string; autoCopy: boolean }) {
+function RoomCodeDisplay({
+  roomCode,
+  autoCopy,
+  inline,
+}: {
+  roomCode: string;
+  autoCopy: boolean;
+  inline?: boolean;
+}) {
   const [copied, setCopied] = useState(false);
   const autoCopyRanFor = useRef<string | null>(null);
 
@@ -862,7 +870,12 @@ function RoomCodeDisplay({ roomCode, autoCopy }: { roomCode: string; autoCopy: b
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoCopy, roomCode]);
 
-  return (
+  return inline ? (
+    <button type="button" className="ruleset-card-name-reset" onClick={copy}>
+      <span className="ruleset-card-name">ROOM {roomCode}</span>{" "}
+      <span className="ruleset-card-name ruleset-card-hint">{copied ? "copied!" : "copy invite"}</span>
+    </button>
+  ) : (
     <button type="button" className="brand-sub brand-sub--copy" onClick={copy}>
       <span className="brand-sub-copy-code">ROOM {roomCode}</span>
       <span className="brand-sub-copy-hint">{copied ? "copied!" : "copy invite"}</span>
@@ -873,13 +886,39 @@ function RoomCodeDisplay({ roomCode, autoCopy }: { roomCode: string; autoCopy: b
 /* Names persist across tabs and visits; room tokens remain scoped to a tab. */
 const LAST_NAME_KEY = "mahjong-last-name";
 
+function NameField({
+  name,
+  setNameChecked,
+  nameError,
+}: {
+  name: string;
+  setNameChecked: (value: string) => void;
+  nameError: boolean;
+}) {
+  return (
+    <div className="setup-name-section">
+      <div className="rules-title">Your name</div>
+      <input
+        className={`setup-select${nameError ? " setup-select--error" : ""}`}
+        value={name}
+        maxLength={16}
+        onChange={(e) => setNameChecked(e.target.value)}
+      />
+    </div>
+  );
+}
+
 function OnlineLobby({
   online,
   onBack,
   onStartGame,
   initialJoinCode,
   resumeEvenIfSolo,
-  confirmButtonRef,
+  name,
+  setNameChecked,
+  nameError,
+  setNameError,
+  hideNameField,
 }: {
   online: ReturnType<typeof useMultiplayerGame>;
   onBack: () => void;
@@ -890,20 +929,17 @@ function OnlineLobby({
   /* A page reload may resume an otherwise empty room; re-entering the lobby during a session
    * should not. */
   resumeEvenIfSolo: boolean;
-  confirmButtonRef: (el: HTMLButtonElement | null) => void;
+  name: string;
+  setNameChecked: (value: string) => void;
+  nameError: boolean;
+  setNameError: (value: boolean) => void;
+  /* Set when the parent is already rendering the name field itself. */
+  hideNameField?: boolean;
 }) {
-  const [name, setName] = useState(() => localStorage.getItem(LAST_NAME_KEY) ?? "");
   const [joinCode, setJoinCode] = useState(initialJoinCode ?? "");
   // Show validation only after an attempted action, then clear it when that field changes.
-  const [nameError, setNameError] = useState(false);
   const [codeError, setCodeError] = useState(false);
   const { roomCode, mySeat, lobbySeats, error, config, setConfig, hasStoredSession, reconnect } = online;
-
-  const setNameChecked = (value: string) => {
-    setName(value);
-    setNameError(false);
-    localStorage.setItem(LAST_NAME_KEY, value);
-  };
 
   useEffect(() => {
     if (hasStoredSession) reconnect({ resumeEvenIfSolo });
@@ -913,15 +949,7 @@ function OnlineLobby({
   if (roomCode === null) {
     return (
       <div className={`setup-card${initialJoinCode ? "" : " setup-card--wide"}`}>
-            <div className="setup-name-section">
-              <div className="rules-title">Your name</div>
-              <input
-                className={`setup-select${nameError ? " setup-select--error" : ""}`}
-                value={name}
-                maxLength={16}
-                onChange={(e) => setNameChecked(e.target.value)}
-              />
-            </div>
+            {!hideNameField && <NameField name={name} setNameChecked={setNameChecked} nameError={nameError} />}
             {initialJoinCode ? (
               // Invite links already supply the room code, so only the name is editable here.
               <button
@@ -939,7 +967,6 @@ function OnlineLobby({
                     <button
                       type="button"
                       className="btn-pixel"
-                      ref={confirmButtonRef}
                       onClick={() => (name.trim() ? online.createRoom(name.trim()) : setNameError(true))}
                     >
                       Create
@@ -982,9 +1009,11 @@ function OnlineLobby({
               </div>
             )}
         {error && <p className="setup-error">{error}</p>}
-        <button type="button" className="btn-pixel btn-pixel--ghost" onClick={onBack}>
-          Back
-        </button>
+        <div className="win-actions">
+          <button type="button" className="btn-pixel btn-pixel--ghost" onClick={onBack}>
+            Back
+          </button>
+        </div>
       </div>
     );
   }
@@ -1003,19 +1032,21 @@ function OnlineLobby({
         ))}
       </ul>
       {isHost ? (
-        <>
-          <MatchConfigFields config={config} setConfig={setConfig} isOnline />
-          <button type="button" className="btn-pixel" onClick={onStartGame}>
-            Start game
-          </button>
-        </>
+        <MatchConfigFields config={config} setConfig={setConfig} isOnline />
       ) : (
         <p>Waiting for the host to start the game…</p>
       )}
       {error && <p className="setup-error">{error}</p>}
-      <button type="button" className="btn-pixel btn-pixel--ghost" onClick={online.newGame}>
-        Leave room
-      </button>
+      <div className="win-actions">
+        {isHost && (
+          <button type="button" className="btn-pixel" onClick={onStartGame}>
+            Start game
+          </button>
+        )}
+        <button type="button" className="btn-pixel btn-pixel--ghost" onClick={online.newGame}>
+          Leave room
+        </button>
+      </div>
     </div>
   );
 }
@@ -1270,6 +1301,14 @@ function MatchConfigFields({
   isOnline?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
+  useEffect(() => {
+    if (!expanded) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setExpanded(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [expanded]);
   const isMobile = useIsMobile();
   // Reset editable settings while preserving the ruleset selected on the previous screen.
   const isWenzhou = config.ruleset === "wenzhou";
@@ -1635,30 +1674,24 @@ function MatchConfigFields({
     </div>
   );
 
-  if (isMobile) {
-    return createPortal(
-      <div className="win-overlay" onClick={() => setExpanded(false)}>
-        <div className="info-card" onClick={(e) => e.stopPropagation()}>
-          <div className="info-card-header">
-            <span className="info-card-title">Settings</span>
-            <button type="button" className="info-close" onClick={() => setExpanded(false)} aria-label="Close">
-              <span className="info-close-x" />
-            </button>
-          </div>
-          <div className="info-card-body">{columns}</div>
+  return createPortal(
+    <div className="win-overlay" onClick={() => setExpanded(false)}>
+      <div className="info-card info-card--settings" onClick={(e) => e.stopPropagation()}>
+        <div className="info-card-header">
+          <span className="info-card-title">Settings</span>
+          <button type="button" className="info-close" onClick={() => setExpanded(false)} aria-label="Close">
+            <span className="info-close-x" />
+          </button>
         </div>
-      </div>,
-      document.body,
-    );
-  }
-
-  return (
-    <div className="setup-config-expanded">
-      {columns}
-      <button type="button" className="btn-pixel btn-pixel--ghost btn-pixel--sm" onClick={() => setExpanded(false)}>
-        Done
-      </button>
-    </div>
+        <div className="info-card-body">{columns}</div>
+        <div className="info-card-footer">
+          <button type="button" className="btn-pixel" onClick={() => setExpanded(false)}>
+            Done
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -1767,37 +1800,6 @@ function App() {
     window.addEventListener("resize", updateBrandLeft);
     return () => window.removeEventListener("resize", updateBrandLeft);
   }, [updateBrandLeft]);
-  const setSoloSettingsCardRef = useCallback((el: HTMLDivElement | null) => {
-    if (!el) return;
-    const cardHeight = el.getBoundingClientRect().height;
-    const brandEl = brandBoxElRef.current;
-    const stackEl = brandEl?.parentElement;
-    const brandHeight = brandEl?.getBoundingClientRect().height ?? 0;
-    const gap = stackEl ? parseFloat(getComputedStyle(stackEl).rowGap || "0") : 0;
-    const statusHeight = Math.max(0, cardHeight - brandHeight - gap);
-    document.documentElement.style.setProperty("--status-box-height", `${statusHeight}px`);
-  }, []);
-  const pendingConfirmAlignTopRef = useRef<number | null>(null);
-  const captureConfirmAlignTarget = (e: ReactMouseEvent<HTMLButtonElement>) => {
-    pendingConfirmAlignTopRef.current = e.currentTarget.getBoundingClientRect().top;
-  };
-  const alignConfirmButtonRef = useCallback((button: HTMLButtonElement | null) => {
-    if (!button) return;
-    const target = pendingConfirmAlignTopRef.current;
-    pendingConfirmAlignTopRef.current = null;
-    if (
-      target === null ||
-      !window.matchMedia("(min-width: 841px) and (not ((max-height: 500px) and (pointer: coarse)))").matches
-    )
-      return;
-    const card = button.closest<HTMLElement>(".setup-card");
-    if (!card) return;
-    const shift = target - button.getBoundingClientRect().top;
-    if (shift <= 0) return;
-    card.style.marginTop = `${shift}px`;
-    const stackEl = brandBoxElRef.current?.parentElement;
-    if (stackEl) stackEl.style.top = `${shift}px`;
-  }, []);
   // Consume invite parameters once so a later reload can resume the resulting session.
   const [inviteRoomCode, setInviteRoomCode] = useState<string | null>(null);
   useEffect(() => {
@@ -1921,6 +1923,13 @@ function App() {
 
   const isMobile = useIsMobile();
   const isPortrait = usePortraitLayout();
+  const [onlineName, setOnlineName] = useState(() => localStorage.getItem(LAST_NAME_KEY) ?? "");
+  const [onlineNameError, setOnlineNameError] = useState(false);
+  const setOnlineNameChecked = (value: string) => {
+    setOnlineName(value);
+    setOnlineNameError(false);
+    localStorage.setItem(LAST_NAME_KEY, value);
+  };
   const tableRef = useRef<HTMLDivElement>(null);
   const boardWidthRef = useRef<HTMLDivElement>(null);
   const oppListRef = useRef<HTMLDivElement>(null);
@@ -2125,7 +2134,7 @@ function App() {
     <output className="connection-notice">
       <span>{online.connectionStatus === "connecting" ? "Connecting…" : online.error ?? "Connection lost."}</span>
       {online.connectionStatus === "disconnected" && online.hasStoredSession && (
-        <button type="button" className="btn-pixel" onClick={() => online.reconnect({ resumeEvenIfSolo: true })}>Reconnect</button>
+        <button type="button" className="btn-pixel btn-pixel--sm" onClick={() => online.reconnect({ resumeEvenIfSolo: true })}>Reconnect</button>
       )}
     </output>
   ) : null;
@@ -2136,7 +2145,6 @@ function App() {
     const menuHidden = startPhase !== "idle";
     return (
       <div className="app-shell">
-        {connectionNotice}
         <div className="crt-overlay" />
         <div className="vignette-overlay" />
         {!isMobile && <AmbientTileLayer forceDespawn={startPhase === "despawning"} avoidRef={menuContentRef} />}
@@ -2155,52 +2163,17 @@ function App() {
           <div className="setup-shell-content" ref={menuContentRef}>
           <div className="setup-shell-stack">
           <div className="brand-box" ref={setBrandBoxRef}>
-            <button
-              type="button"
-              className={`brand-title${mode === null ? " brand-title--hero" : ""}`}
-              onClick={goHome}
-            >
+            <button type="button" className="brand-title brand-title--hero" onClick={goHome}>
               MAHJONG
             </button>
-            {mode !== null && (
-              <>
-                <div className="brand-rule" />
-                <div className="brand-ruleset">{rulesetName}</div>
-              </>
-            )}
           </div>
-          {mode === "solo" && (
-            <div className="status-box">
-              <div className="brand-sub status-lines">
-                <span>SOLO</span>
-                <span className="brand-sub-copy-hint">vs 3 bots</span>
-              </div>
-            </div>
-          )}
-          {mode === "online" && online.roomCode === null && (
-            <div className="status-box">
-              <div className="brand-sub status-lines">
-                {inviteRoomCode ? (
-                  <>
-                    <span>ROOM {inviteRoomCode}</span>
-                    <span className="brand-sub-copy-hint">joining…</span>
-                  </>
-                ) : (
-                  <>
-                    <span>ONLINE</span>
-                    <span className="brand-sub-copy-hint">create or join</span>
-                  </>
-                )}
-              </div>
-            </div>
-          )}
-          {mode === "online" && online.roomCode !== null && (
-            <div className="status-box">
-              <RoomCodeDisplay roomCode={online.roomCode} autoCopy={online.mySeat === 0} />
+          {isMobile && !isPortrait && mode === "online" && online.roomCode === null && (
+            <div className="setup-card landscape-name-field">
+              <NameField name={onlineName} setNameChecked={setOnlineNameChecked} nameError={onlineNameError} />
             </div>
           )}
           </div>
-          {mode === null && (
+          {mode === null ? (
             <div className="setup-shell-stack">
               <div className="setup-card ruleset-picker">
                 {RULESETS.map((r, i) => (
@@ -2231,53 +2204,85 @@ function App() {
                 ))}
               </div>
               <div className="setup-card setup-card--modes">
-                <button
-                  type="button"
-                  className="btn-pixel"
-                  onClick={(e) => {
-                    captureConfirmAlignTarget(e);
-                    setMode("solo");
-                  }}
-                >
+                <button type="button" className="btn-pixel" onClick={() => setMode("solo")}>
                   Play solo
                 </button>
-                <button
-                  type="button"
-                  className="btn-pixel btn-pixel--ghost"
-                  onClick={(e) => {
-                    captureConfirmAlignTarget(e);
-                    setMode("online");
-                  }}
-                >
+                <button type="button" className="btn-pixel btn-pixel--ghost" onClick={() => setMode("online")}>
                   Play online
                 </button>
               </div>
             </div>
-          )}
-          {mode === "online" && (
-            <OnlineLobby
-              online={online}
-              onBack={() => setMode(null)}
-              onStartGame={() => beginStartTransition(online.startGame, !isMobile)}
-              initialJoinCode={inviteRoomCode}
-              resumeEvenIfSolo={isInitialOnlineResume.current}
-              confirmButtonRef={alignConfirmButtonRef}
-            />
-          )}
-          {mode === "solo" && (
-            <div className="setup-card setup-card--settings" ref={setSoloSettingsCardRef}>
-              <MatchConfigFields config={config} setConfig={setConfig} />
-              <button
-                type="button"
-                className="btn-pixel"
-                ref={alignConfirmButtonRef}
-                onClick={() => beginStartTransition(startGame, !isMobile)}
-              >
-                Start game
-              </button>
-              <button type="button" className="btn-pixel btn-pixel--ghost" onClick={() => setMode(null)}>
-                Back
-              </button>
+          ) : (
+            <div className="setup-shell-stack">
+              <div className="setup-card ruleset-picker">
+                <div className="ruleset-card-wrap ruleset-card-wrap--third">
+                  <div className="ruleset-card ruleset-card--selected ruleset-card--static ruleset-card--reserve">
+                    <span className="ruleset-card-name ruleset-card-name--reserve" aria-hidden="true">
+                      Hong Kong
+                    </span>
+                    <span className="ruleset-card-name">{rulesetName}</span>
+                  </div>
+                </div>
+                <div className="setup-column-divider" />
+                <div className="ruleset-card-wrap ruleset-card-wrap--rest">
+                  <div className="ruleset-card ruleset-card--static">
+                    {mode === "solo" && (
+                      <span className="status-line">
+                        <span className="ruleset-card-name">SOLO</span>{" "}
+                        <span className="ruleset-card-name ruleset-card-hint">vs 3 bots</span>
+                      </span>
+                    )}
+                    {mode === "online" && online.roomCode === null && (
+                      <span className="status-line">
+                        {inviteRoomCode ? (
+                          <>
+                            <span className="ruleset-card-name">ROOM {inviteRoomCode}</span>{" "}
+                            <span className="ruleset-card-name ruleset-card-hint">joining…</span>
+                          </>
+                        ) : (
+                          <>
+                            <span className="ruleset-card-name">ONLINE</span>{" "}
+                            <span className="ruleset-card-name ruleset-card-hint">create or join</span>
+                          </>
+                        )}
+                      </span>
+                    )}
+                    {mode === "online" && online.roomCode !== null && (
+                      <RoomCodeDisplay roomCode={online.roomCode} autoCopy={online.mySeat === 0} inline />
+                    )}
+                  </div>
+                </div>
+              </div>
+              {mode === "online" ? (
+                <OnlineLobby
+                  online={online}
+                  onBack={() => setMode(null)}
+                  onStartGame={() => beginStartTransition(online.startGame, !isMobile)}
+                  initialJoinCode={inviteRoomCode}
+                  resumeEvenIfSolo={isInitialOnlineResume.current}
+                  name={onlineName}
+                  setNameChecked={setOnlineNameChecked}
+                  nameError={onlineNameError}
+                  setNameError={setOnlineNameError}
+                  hideNameField={isMobile && !isPortrait}
+                />
+              ) : (
+                <div className="setup-card setup-card--settings">
+                  <MatchConfigFields config={config} setConfig={setConfig} />
+                  <div className="win-actions">
+                    <button
+                      type="button"
+                      className="btn-pixel"
+                      onClick={() => beginStartTransition(startGame, !isMobile)}
+                    >
+                      Start game
+                    </button>
+                    <button type="button" className="btn-pixel btn-pixel--ghost" onClick={() => setMode(null)}>
+                      Back
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
           </div>
