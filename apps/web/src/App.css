@@ -3300,3 +3300,29 @@
   min-width: 0;
   flex-shrink: 1;
 }
+
+.ready-tooltip {
+  max-width: min(600px, calc(100vw - 32px));
+  max-height: 50vh;
+  overflow-y: auto;
+  pointer-events: auto;
+}
+
+.ready-option + .ready-option {
+  margin-top: 0.7rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid #6a4a2c;
+}
+
+.ready-discard,
+.ready-waits,
+.ready-wait {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.ready-waits {
+  flex-wrap: wrap;
+  margin-top: 0.4rem;
+}

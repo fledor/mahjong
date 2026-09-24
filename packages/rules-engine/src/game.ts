@@ -265,13 +265,16 @@ function waitsFor(state: GameState, seat: Seat, player: PlayerState, concealed: 
   const waits: WaitInfo[] = [];
   for (let tile = 0; tile < TILE_TYPE_COUNT; tile++) {
     if (isFlower(tile)) continue;
-    if (!hasConcealedWinShape({ ...player, concealed }, tile)) continue;
+    const candidate = { ...player, concealed };
+    if (state.ruleset === "wenzhou"
+      ? state.jokerTile === null || !hasConcealedWenzhouWinShape(state, candidate, tile)
+      : !hasConcealedWinShape(candidate, tile)) continue;
 
     const counts = winningCountsFor(concealed, player);
     counts[tile]!++;
-    const score = scoreForWinningCounts(state, seat, player, counts, false, false);
+    const score = state.ruleset === "hongkong" ? scoreForWinningCounts(state, seat, player, counts, false, false) : null;
 
-    let seen = concealed[tile]!;
+    let seen = player.concealed[tile]! + (state.ruleset === "wenzhou" && tile === state.jokerTile ? 1 : 0);
     for (const p of state.players) {
       for (const meld of p.melds) for (const t of meld.tiles) if (t === tile) seen++;
       for (const d of p.discards) if (d === tile) seen++;
@@ -287,7 +290,6 @@ function waitsFor(state: GameState, seat: Seat, player: PlayerState, concealed: 
 }
 
 export function waitsAfterDiscard(state: GameState, seat: Seat, discardTile: TileId): WaitInfo[] {
-  if (state.ruleset !== "hongkong") return [];
   const player = state.players[seat]!;
   if (player.concealed[discardTile]! < 1) return [];
 
@@ -297,7 +299,6 @@ export function waitsAfterDiscard(state: GameState, seat: Seat, discardTile: Til
 }
 
 export function currentWaits(state: GameState, seat: Seat): WaitInfo[] {
-  if (state.ruleset !== "hongkong") return [];
   const player = state.players[seat]!;
   return waitsFor(state, seat, player, player.concealed);
 }

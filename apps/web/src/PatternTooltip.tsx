@@ -176,7 +176,7 @@ export function InlinePatternDetail({
 }
 
 /* Open hand hints upward because the hand sits at the bottom of the viewport. */
-export function WaitsTooltip({ waits }: { waits: WaitInfo[] }) {
+export function WaitsTooltip({ waits, showFan = true }: { waits: WaitInfo[]; showFan?: boolean }) {
   const sorted = [...waits].sort((a, b) => a.tile - b.tile);
   return (
     <div className="pattern-tooltip pattern-tooltip--above-center">
@@ -186,9 +186,9 @@ export function WaitsTooltip({ waits }: { waits: WaitInfo[] }) {
           <div className="waits-tooltip-row" key={wait.tile}>
             <Tile face={tileFace(wait.tile)} w={22} h={30} />
             <span className="waits-tooltip-remaining">×{wait.remaining} left</span>
-            <span className="waits-tooltip-fan">
+            {showFan && <span className="waits-tooltip-fan">
               {wait.fan === null ? "—" : wait.fan === "limit" ? "LIMIT" : `${wait.fan} fan`}
-            </span>
+            </span>}
           </div>
         ))}
       </div>

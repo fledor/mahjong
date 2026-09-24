@@ -42,6 +42,7 @@ import {
   bestReachableFan,
   CANONICAL_WENZHOU_RULES,
   currentHandFan,
+  currentWaits,
   currentlyOfferedClaims,
   fullHandCounts,
   getLegalActions,
@@ -2215,6 +2216,17 @@ function App() {
     [game, mySeat],
   );
 
+  const wenzhouWaits = useMemo(() => {
+    if (game.ruleset !== "wenzhou") return [];
+    const held = currentWaits(game, mySeat);
+    if (held.length > 0) return [{ discard: null, waits: held }];
+    return getLegalActions(game, mySeat).flatMap(action => {
+      if (action.type !== "discard") return [];
+      const waits = waitsAfterDiscard(game, mySeat, action.tile);
+      return waits.length > 0 ? [{ discard: action.tile, waits }] : [];
+    });
+  }, [game, mySeat]);
+
   const connectionNotice = mode === "online" && online.connectionStatus !== "idle" && online.connectionStatus !== "connected" ? (
     <output className="connection-notice">
       <span>{online.connectionStatus === "connecting" ? "Connecting…" : online.error ?? "Connection lost."}</span>
@@ -2437,7 +2449,8 @@ function App() {
   const isMyTurn = game.current === mySeat && (game.phase === "discard" || game.phase === "draw");
 
   const waitsPreview: WaitInfo[] =
-    isMyDiscardTurn && hoverIndex !== -1 ? waitsAfterDiscard(game, mySeat, handTiles[hoverIndex]!) : [];
+    isMyDiscardTurn && hoverIndex !== -1 && (legalDiscardTiles === null || legalDiscardTiles.has(handTiles[hoverIndex]!))
+      ? waitsAfterDiscard(game, mySeat, handTiles[hoverIndex]!) : [];
 
   const lockedIn =
     game.ruleset === "hongkong"
@@ -2944,6 +2957,31 @@ function App() {
                 )}
               </span>
             )}
+            {!isMobile && wenzhouWaits.length > 0 && (
+              <span className="max-fan-badge"
+                onMouseEnter={() => setMaxFanHovered(true)}
+                onMouseLeave={() => setMaxFanHovered(false)}>
+                READY
+                {maxFanHovered && (
+                  <div className="pattern-tooltip pattern-tooltip--above-center ready-tooltip">
+                    {wenzhouWaits.map(option => (
+                      <div className="ready-option" key={option.discard ?? "held"}>
+                        <div className="ready-discard">
+                          {option.discard === null ? "Waiting on" : <>Discard <Tile face={tileFace(option.discard)} w={22} h={30} /> →</>}
+                        </div>
+                        <div className="ready-waits">
+                          {option.waits.map(wait => (
+                            <span className="ready-wait" key={wait.tile}>
+                              <Tile face={tileFace(wait.tile)} w={22} h={30} /> ×{wait.remaining}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </span>
+            )}
             {handTiles.map((tile, i) => {
               const isDrawn = i === drawnIndex;
               // Apply restrictions only during the player's discard decision.
@@ -2991,7 +3029,7 @@ function App() {
                         dimmed={!canDiscardThis || (hoveredTile !== null && !(isMyTurn || hoveredTile === tile))}
                       />
                     )}
-                    {!carried && hoverIndex === i && waitsPreview.length > 0 && <WaitsTooltip waits={waitsPreview} />}
+                    {!carried && hoverIndex === i && waitsPreview.length > 0 && <WaitsTooltip waits={waitsPreview} showFan={game.ruleset === "hongkong"} />}
                   </div>
                 </Fragment>
               );

@@ -2369,7 +2369,7 @@ describe("waitsAfterDiscard", () => {
     expect(waitsAfterDiscard(state, 0, parseTile("1w"))).toEqual([]);
   });
 
-  it("is empty outside Hong Kong", () => {
+  it("is empty for a Wenzhou hand with too few tiles", () => {
     const hand = parseHand("1w 1w 1w 2w 2w 2w 3w 3w 3w 4w 4w 6w 7w 9w");
     const state = makeState([hand, empty(), empty(), empty()], { discards: 4, ruleset: "wenzhou" });
     expect(waitsAfterDiscard(state, 0, parseTile("9w"))).toEqual([]);
@@ -2398,7 +2398,7 @@ describe("currentWaits", () => {
     expect(currentWaits(state, 0)).toEqual([]);
   });
 
-  it("is empty outside Hong Kong", () => {
+  it("is empty for a Wenzhou hand with too few tiles", () => {
     const hand = parseHand("1w 1w 1w 2w 2w 2w 3w 3w 3w 4w 4w 6w 7w");
     const state = makeState([hand, empty(), empty(), empty()], { discards: 4, ruleset: "wenzhou" });
     expect(currentWaits(state, 0)).toEqual([]);
@@ -2434,5 +2434,44 @@ describe("bestReachableFan", () => {
     const hand = parseHand("1w 1w 1w 2w 2w 2w 3w 3w 3w 4w 4w 6w 7w 9w");
     const state = makeState([hand, empty(), empty(), empty()], { discards: 4, ruleset: "wenzhou" });
     expect(bestReachableFan(state, 0)).toBeNull();
+  });
+});
+
+describe("Wenzhou completion hints", () => {
+  function readyState(extra = "") {
+    const hand = parseHand(`1w 2w 3w 4w 5w 6w 1t 2t 3t 4t 5t 6t 7o 8o 9o dong ${extra}`);
+    return makeState([hand, empty(), empty(), empty()], {
+      ruleset: "wenzhou", jokerTile: parseTile("fa"), discards: 4,
+    });
+  }
+
+  it("finds natural and joker waits without fan", () => {
+    const waits = currentWaits(readyState(), 0);
+    expect(waits.map(wait => wait.tile)).toEqual([parseTile("dong"), parseTile("fa")]);
+    expect(waits.map(wait => wait.remaining)).toEqual([3, 3]);
+    expect(waits.every(wait => wait.fan === null && wait.entries.length === 0)).toBe(true);
+  });
+
+  it("finds waits after discarding and keeps discarded copies visible", () => {
+    const state = readyState("dong");
+    const before = Array.from(state.players[0]!.concealed);
+    const waits = waitsAfterDiscard(state, 0, parseTile("dong"));
+    expect(waits.find(wait => wait.tile === parseTile("dong"))?.remaining).toBe(2);
+    expect(Array.from(state.players[0]!.concealed)).toEqual(before);
+  });
+
+  it("counts public tiles but does not inspect opponents' concealed hands", () => {
+    const state = readyState();
+    state.players[1]!.discards = [parseTile("dong")];
+    state.players[2]!.concealed[parseTile("dong")] = 2;
+    expect(currentWaits(state, 0).find(wait => wait.tile === parseTile("dong"))?.remaining).toBe(2);
+  });
+
+  it("uses White Dragon as the revealed identity, not an extra joker", () => {
+    const state = readyState();
+    state.players[0]!.concealed[parseTile("dong")] = 0;
+    state.players[0]!.concealed[parseTile("bai")] = 1;
+    const waits = currentWaits(state, 0);
+    expect(waits.map(wait => wait.tile)).toEqual([parseTile("fa"), parseTile("bai")]);
   });
 });
