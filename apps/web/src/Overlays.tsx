@@ -86,17 +86,17 @@ const ABOUT_SUB_TOPICS: { key: string; title: string; content: () => ReactNode }
     title: "Privacy Policy",
     content: () => (
       <>
-        <p className="about-credit">No accounts. Solo games run entirely on your device and never send anything anywhere.</p>
+        <p className="about-credit">No accounts, cookies, analytics, or tracking.</p>
         <p className="about-credit">
-          Online games send your name and moves to the game server so it can run your match. That
-          stays in memory only, is never written to a database, and disappears once the room
-          closes.
+          Solo games run entirely on your device and never send anything anywhere; your browser just
+          remembers the game locally so a reload can restore it.
         </p>
         <p className="about-credit">
-          Your browser remembers your last name, and while a match is running, how to reconnect to
-          it. Both stay on your device.
+          Online games send your name and moves to the game server to run the match — kept in memory
+          only, never written to a database, and gone once the room closes. Your browser also
+          remembers the name you last entered and, while a match is running, how to reconnect to it.
+          All of that stays on your device.
         </p>
-        <p className="about-credit">No cookies, no analytics, no tracking.</p>
       </>
     ),
   },
