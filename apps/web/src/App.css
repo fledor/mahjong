@@ -2618,6 +2618,20 @@
   margin-top: 1.6rem;
 }
 
+.setup-card > .win-actions {
+  margin-top: 0;
+}
+
+.setup-card > .win-actions > .btn-pixel--ghost {
+  flex: none;
+  font-size: 12px;
+  padding: 9px 14px;
+}
+
+.setup-card > .win-actions > .btn-pixel:not(.btn-pixel--ghost) {
+  flex: 1;
+}
+
 .win-actions .btn-pixel {
   font-size: 15px;
   padding: 12px 20px;

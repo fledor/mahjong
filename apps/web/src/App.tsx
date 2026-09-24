@@ -1038,14 +1038,14 @@ function OnlineLobby({
       )}
       {error && <p className="setup-error">{error}</p>}
       <div className="win-actions">
+        <button type="button" className="btn-pixel btn-pixel--ghost" onClick={online.newGame}>
+          Leave room
+        </button>
         {isHost && (
           <button type="button" className="btn-pixel" onClick={onStartGame}>
             Start game
           </button>
         )}
-        <button type="button" className="btn-pixel btn-pixel--ghost" onClick={online.newGame}>
-          Leave room
-        </button>
       </div>
     </div>
   );
@@ -2270,15 +2270,15 @@ function App() {
                 <div className="setup-card setup-card--settings">
                   <MatchConfigFields config={config} setConfig={setConfig} />
                   <div className="win-actions">
+                    <button type="button" className="btn-pixel btn-pixel--ghost" onClick={() => setMode(null)}>
+                      Back
+                    </button>
                     <button
                       type="button"
                       className="btn-pixel"
                       onClick={() => beginStartTransition(startGame, !isMobile)}
                     >
                       Start game
-                    </button>
-                    <button type="button" className="btn-pixel btn-pixel--ghost" onClick={() => setMode(null)}>
-                      Back
                     </button>
                   </div>
                 </div>
