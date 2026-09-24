@@ -6,6 +6,14 @@ solo play as an installable PWA. MCR is planned.
 
 The deployed app is at [mahjong.fledor.com](https://mahjong.fledor.com).
 
+## Hand hints
+
+Hover a discard to see the tiles that would complete your hand and their
+remaining unseen copies. Wenzhou handles jokers and White Dragon without
+showing fan; its desktop `READY` hover lists discard options and waits.
+Counts exclude visible tiles but cannot account for opponents’ concealed
+hands.
+
 ## Layout
 
 | Directory | Purpose |

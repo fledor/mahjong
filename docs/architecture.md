@@ -61,11 +61,12 @@ other players' concealed tiles and private claim options are unavailable.
 Each recipient receives only their own decision deadline. Concealed counts
 travel as JSON arrays and are revived as `Uint8Array` values.
 
-Decision clocks reset each hand. Elapsed decision time drains the bank;
-completing a decision credits the increment, including on timeout.
+Decision clocks reset each hand and are capped at twice the starting bank.
+Elapsed decision time drains the bank; completing a timed bank decision
+credits the increment, including on timeout.
 Rescheduling for membership changes or another seat does not award an
 increment, and existing human provisional-claim deadlines are preserved.
-The dealer's opening discard is untimed. Provisional claims use a fixed
+Each player's first discard of the hand is untimed. Provisional claims use a fixed
 response window, while bot and draw delays do not consume a human bank.
 Scheduling precedes broadcasting so clients receive the new deadlines.
 
@@ -76,6 +77,28 @@ visit offers a fresh lobby when no other player is present. Lost connections sho
 status and retry up to five times with bounded exponential delays, followed
 by a manual reconnect action. A replaced tab does not reclaim the seat.
 An expired room returns the client to the lobby with an explanation.
+
+## Completion hints and winning results
+
+`currentWaits` and `waitsAfterDiscard` return completing tile identities and
+remaining unseen copies. Hong Kong hints include fan; Wenzhou hints use
+its five-meld completion rules, joker substitution, and White Dragon proxy
+without fan values. The desktop `READY` hover lists Wenzhou discard options
+and their waits, or the current waits between turns. Hovering a legal
+discard shows its waits beside the hand.
+
+Remaining counts exclude the player's original concealed hand, all public
+melds and discards, and Wenzhou's revealed joker indicator. A hypothetical
+discard remains visible. Opponents' concealed tiles are not inspected, so
+these counts are upper bounds rather than exact live-wall counts.
+
+Winning results separate fan from points, show the full/half spicy base
+calculation, and list negative payer amounts and the winner's positive
+total. Dealer doubling appears only on affected payments. Hovering a fan
+row highlights its contributing tiles and dims the others. The tooltip
+portals above the interface without resizing the window and avoids the
+winning hand and hovered row. `winningPattern.ts` selects physical tile
+copies, including when a pair and a chi share a tile identity.
 
 ## Web modules
 
