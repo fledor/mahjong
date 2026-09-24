@@ -33,7 +33,8 @@ export interface Room {
   pendingDeadlines: (PendingDeadline | null)[];
   /* Remaining decision time in milliseconds, reset at the start of each hand. */
   timeBankMs: number[];
-  hasDiscardedThisHand: boolean;
+  /* Each seat's opening discard is untimed, including after a claim or gang. */
+  hasDiscardedThisHand: boolean[];
 }
 
 export const ROOM_TTL_MS = 30 * 60 * 1000;
@@ -76,7 +77,7 @@ export function createRoom(hostName: string, hostWs: WebSocket): { room: Room; s
     config: null,
     pendingDeadlines: [null, null, null, null],
     timeBankMs: [0, 0, 0, 0],
-    hasDiscardedThisHand: false,
+    hasDiscardedThisHand: [false, false, false, false],
   };
   rooms.set(code, room);
   return { room, seat };
@@ -114,7 +115,7 @@ export function startRoomGame(room: Room, config: MatchConfig): void {
     wenzhouRules: config.wenzhouRules,
   });
   room.timeBankMs = SEATS.map(() => config.timeBankSeconds * 1000);
-  room.hasDiscardedThisHand = false;
+  room.hasDiscardedThisHand = SEATS.map(() => false);
 }
 
 /* Disconnected and unclaimed seats are bot-controlled. */

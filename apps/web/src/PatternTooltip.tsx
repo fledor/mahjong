@@ -99,6 +99,68 @@ export function PatternTooltip({
   );
 }
 
+export function WinningPatternTooltip(info: PatternInfo) {
+  const anchorRef = useRef<HTMLSpanElement>(null);
+  const tooltipRef = useRef<HTMLDivElement>(null);
+  const [position, setPosition] = useState<CSSProperties>({ visibility: "hidden" });
+
+  useLayoutEffect(() => {
+    const update = () => {
+      const row = anchorRef.current?.parentElement;
+      const tooltip = tooltipRef.current;
+      if (!row || !tooltip) return;
+      const card = row.closest(".win-card");
+      const hand = card?.querySelector(".win-hand")?.getBoundingClientRect();
+      const bounds = row.getBoundingClientRect();
+      const cardBounds = card?.getBoundingClientRect() ?? bounds;
+      const margin = 8;
+      const gap = 12;
+      const width = tooltip.getBoundingClientRect().width;
+      const height = tooltip.scrollHeight + 4;
+      const viewportHeight = window.innerHeight;
+      const viewportWidth = window.innerWidth;
+      const left = Math.max(margin, Math.min(bounds.left, viewportWidth - width - margin));
+      const below = Math.max(bounds.bottom, hand?.bottom ?? 0) + gap;
+      const above = bounds.top - gap - height;
+      let next: CSSProperties;
+      // Side placements clear the entire card; vertical placements clear both the row and hand.
+      if (cardBounds.right + gap + width <= viewportWidth - margin) {
+        next = { left: cardBounds.right + gap, top: Math.max(margin, Math.min(bounds.top, viewportHeight - height - margin)), maxHeight: viewportHeight - margin * 2 };
+      } else if (cardBounds.left - gap - width >= margin) {
+        next = { left: cardBounds.left - gap - width, top: Math.max(margin, Math.min(bounds.top, viewportHeight - height - margin)), maxHeight: viewportHeight - margin * 2 };
+      } else if (below + height <= viewportHeight - margin) {
+        next = { left, top: below, maxHeight: viewportHeight - below - margin };
+      } else if (above >= Math.max(margin, (hand?.bottom ?? 0) + gap)) {
+        next = { left, top: above, maxHeight: height };
+      } else {
+        const upperSpace = bounds.top - gap - Math.max(margin, (hand?.bottom ?? 0) + gap);
+        const lowerSpace = viewportHeight - below - margin;
+        next = upperSpace > lowerSpace
+          ? { left, top: Math.max(margin, (hand?.bottom ?? 0) + gap), maxHeight: Math.max(0, upperSpace) }
+          : { left, top: below, maxHeight: Math.max(0, lowerSpace) };
+      }
+      setPosition(next);
+    };
+    update();
+    window.addEventListener("resize", update);
+    window.addEventListener("scroll", update, true);
+    return () => {
+      window.removeEventListener("resize", update);
+      window.removeEventListener("scroll", update, true);
+    };
+  }, [info.description]);
+
+  return <>
+    <span ref={anchorRef} hidden />
+    {createPortal(
+      <div ref={tooltipRef} role="tooltip" className="pattern-tooltip pattern-tooltip--winning" style={position}>
+        <PatternContent {...info} />
+      </div>,
+      document.body,
+    )}
+  </>;
+}
+
 /* Use in-flow details on mobile so examples cannot extend off the sheet's edge. */
 export function InlinePatternDetail({
   tiles,

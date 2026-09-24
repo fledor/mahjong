@@ -60,7 +60,8 @@ function clearPendingDeadline(room: Room, seat: Seat, completed: boolean): void 
   if (deadline.kind === "bank") {
     const elapsedMs = Date.now() - deadline.armedAt;
     const incrementMs = completed ? (room.config?.timeBankIncrementSeconds ?? 0) * 1000 : 0;
-    room.timeBankMs[seat] = Math.max(0, room.timeBankMs[seat]! - elapsedMs) + incrementMs;
+    const capMs = (room.config?.timeBankSeconds ?? 0) * 2000;
+    room.timeBankMs[seat] = Math.min(capMs, Math.max(0, room.timeBankMs[seat]! - elapsedMs) + incrementMs);
   }
 }
 
@@ -96,7 +97,8 @@ export function scheduleNext(room: Room, completedSeat?: Seat): void {
       arm(seat, overrideWindow ? OVERRIDE_DELAY_MS : BOT_DELAY_MS, "auto");
     } else if (room.config?.timersEnabled === false) {
       // Unlimited human decisions leave bot and draw automation active.
-    } else if (game.phase === "discard" && !room.hasDiscardedThisHand) {
+    } else if (game.phase === "discard" && !room.hasDiscardedThisHand[seat]) {
+      // Each player can take unlimited time before their first discard.
     } else if (overrideWindow) {
       const old = previous[seat];
       arm(seat, old?.kind === "override" ? Math.max(0, old.firesAt - armedAt) : OVERRIDE_DELAY_MS, "override");
@@ -117,7 +119,7 @@ function runAutoTurn(room: Room, seat: Seat): void {
 export function applyValidatedAction(room: Room, seat: Seat, action: Action): void {
   if (!room.game) return;
   room.game = applyAction(room.game, seat, action);
-  if (action.type === "discard") room.hasDiscardedThisHand = true;
+  if (action.type === "discard") room.hasDiscardedThisHand[seat] = true;
   scheduleNext(room, seat);
   broadcastState(room);
 }
@@ -159,7 +161,7 @@ export function advanceToNextHand(room: Room): void {
   room.game = createGame(nextHandConfig(room.game));
   // Reset clocks each hand, including when the dealer retains the deal.
   if (room.config) room.timeBankMs = SEATS.map(() => room.config!.timeBankSeconds * 1000);
-  room.hasDiscardedThisHand = false;
+  room.hasDiscardedThisHand = SEATS.map(() => false);
   scheduleNext(room);
   broadcastState(room);
 }

@@ -225,11 +225,11 @@ export const SETTING_INFO: Record<string, PatternInfo> = {
   timeBank: {
     tiles: [],
     description:
-      "Each seat's total decision time for the hand, like a chess clock — not a per-turn limit. Resets to full at the start of every hand.",
+      "Each seat's total decision time for the hand, like a chess clock — not a per-turn limit. Resets to full at the start of every hand and can grow to twice the starting time. Every player has unlimited time for their first discard.",
   },
   timeBankIncrement: {
     tiles: [],
-    description: "Time added back to a seat's bank after each of their decisions, on time or not.",
+    description: "Time added back after each timed bank decision, on time or not, up to twice the starting time.",
   },
   wenzhouSimplified: {
     tiles: [],

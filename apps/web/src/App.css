@@ -3217,3 +3217,86 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
+
+.win-score li,
+.win-payment-line {
+  gap: 1rem;
+}
+
+.win-val {
+  flex-shrink: 0;
+}
+
+.win-score .win-base {
+  margin-top: 0.7rem;
+}
+
+.win-score li.win-payment {
+  display: block;
+}
+
+.win-payment-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.win-payment small {
+  font-size: 0.95rem;
+  color: #c9a96e;
+}
+
+.win-payment-total {
+  color: #f0cf90;
+}
+
+.win-score li.win-fan-entry {
+  display: block;
+}
+
+.win-fan-trigger {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: help;
+}
+
+.win-fan-trigger:hover,
+.win-fan-trigger:focus-visible {
+  color: #f0cf90;
+}
+
+.pattern-tooltip--winning {
+  position: fixed;
+  right: auto;
+  transform: none;
+  width: min(420px, calc(100vw - 16px));
+  margin: 0;
+  z-index: 10050;
+  overflow: hidden;
+}
+
+.pattern-tooltip--winning .pattern-tooltip-desc {
+  font-size: 0.95rem;
+}
+
+.win-card.win-card--won {
+  max-width: 960px;
+}
+
+.win-card--won .win-hand {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+
+.win-card--won .win-hand > * {
+  min-width: 0;
+  flex-shrink: 1;
+}

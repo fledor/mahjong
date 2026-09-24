@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import WebSocket from 'ws';
 import { createServer } from '../dist/server.js';
 import { cleanupRooms, getRoom, ROOM_TTL_MS, startRoomGame } from '../dist/rooms.js';
-import { advanceToNextHand, scheduleNext } from '../dist/game-loop.js';
+import { advanceToNextHand, applyValidatedAction, scheduleNext } from '../dist/game-loop.js';
 import { applyAction } from '@mahjong/rules-engine';
 import { DEFAULT_MATCH_CONFIG } from '@mahjong/protocol';
 
@@ -128,7 +128,7 @@ test('rescheduling debits elapsed time without awarding a decision increment', a
   const seat = c.session.seat;
   c.room.game = {...c.room.game, current: seat, dealer: seat};
   c.room.game = applyAction(c.room.game, seat, {type:'draw'});
-  c.room.hasDiscardedThisHand = true;
+  c.room.hasDiscardedThisHand[seat] = true;
   scheduleNext(c.room);
   c.room.pendingDeadlines[seat].armedAt -= 1000;
   scheduleNext(c.room);
@@ -144,7 +144,7 @@ test('a timed-out discard earns one increment and advances the game', async () =
   // See the identical note above — force the deal onto the host's own seat.
   c.room.game = {...c.room.game, current: seat, dealer: seat};
   c.room.game = applyAction(c.room.game, seat, {type:'draw'});
-  c.room.hasDiscardedThisHand = true;
+  c.room.hasDiscardedThisHand[seat] = true;
   c.room.timeBankMs[seat] = 5;
   scheduleNext(c.room);
   const state = await c.take('state');
@@ -180,4 +180,29 @@ test('rescheduling preserves the remaining provisional claim window', async () =
   deadline.firesAt -= 100;
   scheduleNext(c.room);
   assert.equal(c.room.pendingDeadlines[seat].firesAt, deadline.firesAt);
+});
+
+
+test('each human seat gets an untimed first discard, then a capped bank', async () => {
+  const c = await host();
+  for (const seat of [0, 1, 2, 3]) {
+    startRoomGame(c.room, DEFAULT_MATCH_CONFIG);
+    c.room.seats[seat] = c.room.seats[c.session.seat];
+    c.room.game = {...c.room.game, current: seat};
+    c.room.game = applyAction(c.room.game, seat, {type:'draw'});
+    scheduleNext(c.room);
+    assert.equal(c.room.pendingDeadlines[seat], null);
+    const tile = c.room.game.players[seat].concealed.findIndex(count => count > 0);
+    applyValidatedAction(c.room, seat, {type:'discard', tile});
+    assert.equal(c.room.hasDiscardedThisHand[seat], true);
+    c.room.game = {...c.room.game, phase:'discard', current:seat};
+    c.room.timeBankMs[seat] = 39999;
+    scheduleNext(c.room);
+    assert.equal(c.room.pendingDeadlines[seat].kind, 'bank');
+    scheduleNext(c.room, seat);
+    assert.equal(c.room.timeBankMs[seat], 40000);
+    c.room.game = {...c.room.game, phase:'draw-game'};
+    advanceToNextHand(c.room);
+    assert.deepEqual(c.room.hasDiscardedThisHand, [false, false, false, false]);
+  }
 });

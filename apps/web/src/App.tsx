@@ -1,7 +1,8 @@
+import { winningPatternIndices } from "./winningPattern";
 import { AboutOverlay, ConfirmLeaveOverlay, RotateFullscreenOverlay, InfoOverlay } from "./Overlays";
 import { AmbientTileLayer } from "./AmbientTileLayer";
 import { isMuted, playClickSound, playDiscardSound, setMuted } from "./sound";
-import { PatternTooltip, InlinePatternDetail, WaitsTooltip, LockedFanTooltip, MaxFanTooltip } from "./PatternTooltip";
+import { WinningPatternTooltip, PatternTooltip, InlinePatternDetail, WaitsTooltip, LockedFanTooltip, MaxFanTooltip } from "./PatternTooltip";
 import {
   FAN_VALUES_SORTED,
   LIMIT_HANDS,
@@ -1075,6 +1076,7 @@ function WinBanner({
 }) {
   const cardRef = useRef<HTMLDivElement>(null);
   useFitScale(cardRef, true, 16);
+  const [activeFan, setActiveFan] = useState<number | null>(null);
   const settlement = settleScore(game);
   const finalStandings = gameOver && (
     <div className="win-score">
@@ -1128,7 +1130,9 @@ function WinBanner({
   const score = scoreWinner(game);
   const counts = fullHandCounts(game.players[game.winner]!);
   if (game.winnerType === "hu" && game.winningTile !== null) counts[game.winningTile]!++;
-  const winHandTiles = tilesFromCounts(counts);
+  const winHandTiles = [...tilesFromCounts(counts), ...game.players[game.winner]!.flowers];
+  const activeEntry = activeFan === null ? null : score?.entries[activeFan];
+  const relevantTiles = activeEntry ? winningPatternIndices(game, activeEntry.name, winHandTiles) : null;
   const winningTileIndex = game.winningTile === null ? -1 : winHandTiles.indexOf(game.winningTile);
   // Simplified Wenzhou displays win counts; scoring tiers use point totals.
   const scoringTiers = game.wenzhouRules?.scoringTiers ?? false;
@@ -1149,42 +1153,85 @@ function WinBanner({
   );
   return (
     <div className="win-overlay">
-      <div className="win-card" ref={cardRef}>
+      <div className="win-card win-card--won" ref={cardRef}>
         <h2>
           {seatDisplayName(game.winner, mySeat, lobbySeats)} won!{game.winnerType === "zimo" ? " (self-draw)" : ""}
         </h2>
         <div className="win-hand">
           {winHandTiles.map((tile, i) => (
-            <Tile face={tileFace(tile)} w={40} h={56} key={i} highlight={i === winningTileIndex} />
+            <Tile face={tileFace(tile)} w={40} h={56} key={i}
+              highlight={relevantTiles ? relevantTiles.has(i) : i === winningTileIndex}
+              style={relevantTiles && !relevantTiles.has(i) ? { filter: "grayscale(1) brightness(.6)", opacity: .6 } : undefined} />
           ))}
         </div>
         {score && (
           <div className="win-score">
             <div className="win-fan">
-              Fan: {String(score.fan)}
-              {settlement && <> · {settlement.points} points</>}
+              {score.fan === "limit" ? "Limit hand" : `${score.fan} fan`}
             </div>
             <ul>
-              {score.entries.map((e, i) => (
-                <li key={i}>
-                  {e.name} <span className="win-val">{String(e.fan)}</span>
-                </li>
-              ))}
+              {score.entries.map((e, i) => {
+                const info = PATTERN_INFO[e.name] ?? (e.name.endsWith(" Dragon") ? PATTERN_INFO["Dragon Peng"] :
+                  e.name === "Consecutive Dealer" ? { tiles: [], description: "One extra fan for each consecutive hand the dealer retains the deal." } : null);
+                return (
+                  <li key={i} className="win-fan-entry" onMouseEnter={() => setActiveFan(i)} onMouseLeave={() => setActiveFan(null)}>
+                    <button type="button" className="win-fan-trigger"
+                      onFocus={() => setActiveFan(i)} onBlur={() => setActiveFan(null)}
+                      onClick={() => setActiveFan(activeFan === i ? null : i)}>
+                      <span>{e.name}</span>
+                      <span className="win-val">{e.fan === "limit" ? "Limit" : `${e.fan} fan`}</span>
+                    </button>
+                    {activeFan === i && info && <WinningPatternTooltip {...info} />}
+                  </li>
+                );
+              })}
             </ul>
             {settlement && (
               <>
-                <div className="win-subheading">
-                  Base {settlement.base}
-                  {settlement.payments.length > 1 ? ` × ${settlement.payments.length} (self-draw)` : ""}
-                </div>
+                <ul className="win-base">
+                  <li>
+                    <span>
+                      {score.fan === "limit" ? "Limit hand" : (
+                        <>
+                          {score.fan} fan · {game.halfSpicy ? "half spicy" : "full spicy"}: {game.halfSpicy && score.fan > 4 ? (
+                            <>16 × 2<sup>{Math.floor((score.fan - 4) / 2)}</sup>{score.fan % 2 === 0 ? "" : " × 1.5"}</>
+                          ) : <>2<sup>{score.fan}</sup></>}
+                        </>
+                      )}
+                      {settlement.base === 256 ? " (cap)" : ""}
+                    </span>
+                    <span className="win-val">= {settlement.base} points</span>
+                  </li>
+                </ul>
+                <div className="win-subheading">Payments to {seatDisplayName(game.winner, mySeat, lobbySeats)}</div>
                 <ul>
-                  {settlement.payments.map((p, i) => (
-                    <li key={i}>
-                      {seatDisplayName(p.seat, mySeat, lobbySeats)}
-                      {p.dealerDoubled ? " (dealer ×2)" : ""}
-                      <span className="win-val">{p.points}</span>
+                  {settlement.payments.map((p) => (
+                    <li key={p.seat} className="win-payment">
+                      <div className="win-payment-line">
+                        <span>
+                          {seatDisplayName(p.seat, mySeat, lobbySeats)}
+                          {game.winnerType === "hu" && <small> · discard</small>}
+                        </span>
+                        <span className="win-val">-{settlement.base} points</span>
+                      </div>
+                      {p.dealerDoubled && (
+                        <>
+                          <div className="win-payment-line">
+                            <small>{game.winner === game.dealer ? "Winner is dealer" : "Dealer"}</small>
+                            <span className="win-val">×2</span>
+                          </div>
+                          <div className="win-payment-line">
+                            <span>Pays</span>
+                            <span className="win-val">-{p.points} points</span>
+                          </div>
+                        </>
+                      )}
                     </li>
                   ))}
+                  <li className="win-payment-total">
+                    <span>{seatDisplayName(game.winner, mySeat, lobbySeats)} receives</span>
+                    <span className="win-val">+{settlement.points} points</span>
+                  </li>
                 </ul>
               </>
             )}

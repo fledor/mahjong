@@ -24,6 +24,15 @@
 - Concise messages. Push to `main` after
   committing.
 
+## Development server
+
+Always start the web development server with `--host` so it is accessible
+from other devices on the local network:
+
+```sh
+pnpm --filter @mahjong/web dev --host
+```
+
 ## Verification
 
 ```sh

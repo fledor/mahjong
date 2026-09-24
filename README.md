@@ -23,7 +23,7 @@ Use Node 20 or newer and pnpm. From the repository root:
 pnpm install
 pnpm --filter @mahjong/rules-engine build
 pnpm --filter @mahjong/protocol build
-pnpm --filter @mahjong/web dev
+pnpm --filter @mahjong/web dev --host
 ```
 
 Vite defaults to port 5173. For online play, run the server in another terminal:
@@ -32,8 +32,9 @@ Vite defaults to port 5173. For online play, run the server in another terminal:
 pnpm --filter @mahjong/server dev
 ```
 
-The game server defaults to port 8080. The client uses the page's hostname,
-so `pnpm --filter @mahjong/web dev --host` also supports testing over a LAN.
+The game server defaults to port 8080. The client uses the page's hostname.
+Always start the web development server with `--host` to support testing
+from other devices on the local network.
 
 Both apps import the workspace packages from their built `dist/` directories.
 Rebuild engine and protocol after changing them. Restart an existing Vite
