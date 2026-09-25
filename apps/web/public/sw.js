@@ -1,4 +1,4 @@
-const CACHE = "mahjong-v9";
+const CACHE = "mahjong-v10";
 const APP_SHELL = "/mahjong/";
 
 const TILE_FACES = [
@@ -76,7 +76,7 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
-      .then((cache) => cache.addAll(PRECACHE))
+      .then((cache) => cache.addAll(PRECACHE.map((url) => new Request(url, { cache: "reload" }))))
       .then(() => self.skipWaiting()),
   );
 });
@@ -101,15 +101,12 @@ self.addEventListener("fetch", (event) => {
   if (request.mode === "navigate") {
     const isAppPath = url.pathname === "/mahjong" || url.pathname.startsWith("/mahjong/");
     if (!isAppPath && self.location.hostname === "fledor.com") return;
+    // Launch from the installed shell immediately, even when connectivity detection is stale.
+    // A new worker installs the next shell and its bundles together before replacing this cache.
     event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (!response.ok) throw new Error(`Navigation failed: ${response.status}`);
-          const copy = response.clone();
-          event.waitUntil(caches.open(CACHE).then((cache) => cache.put(APP_SHELL, copy)));
-          return response;
-        })
-        .catch(() => caches.open(CACHE).then((cache) => cache.match(APP_SHELL, { ignoreVary: true }))),
+      caches.open(CACHE).then(async (cache) =>
+        (await cache.match(APP_SHELL, { ignoreVary: true })) ?? fetch(request),
+      ),
     );
     return;
   }

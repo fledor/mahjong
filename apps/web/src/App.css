@@ -1441,6 +1441,14 @@
   text-align: center;
 }
 
+@media (max-width: 840px), (max-device-height: 500px) and (pointer: coarse) {
+  .prompt-text {
+    height: 3em;
+    line-height: 1.5;
+    flex: none;
+  }
+}
+
 /* --- Footer: human hand --- */
 
 /* Leave room for the floating label and meld row above the hand. */
@@ -3038,6 +3046,10 @@
 }
 
 .ml-felt-status {
+  width: 200px;
+  height: 3em;
+  line-height: 1.5;
+  flex: none;
   max-width: 200px;
   font-size: 9px;
   letter-spacing: 0.1em;

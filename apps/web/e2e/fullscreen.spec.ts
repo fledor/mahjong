@@ -26,6 +26,7 @@ for (const installed of [true, false]) {
         document.dispatchEvent(new Event('fullscreenchange'));
       };
     }, installed);
+    if (!test.info().project.use.hasTouch) await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/');
     const calls = () => page.evaluate(() => (window as unknown as { fullscreenCalls: FullscreenOptions[] }).fullscreenCalls);
     expect(await calls()).toHaveLength(0);

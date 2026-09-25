@@ -171,7 +171,11 @@ cannot switch the phone into the desktop layout.
 The service worker precaches tile art, sounds, fonts, icons, and the app shell
 at `/mahjong/`. The vanity host redirects `/` and `/index.html` away from
 the game, so neither path belongs in the precache list.
-The Vite plugin adds content-hashed JS/CSS filenames to the built worker.
+The Vite plugin adds content-hashed JS/CSS filenames and a build-specific cache
+version to the worker. Navigation serves the cached shell immediately, without
+waiting for network failure. Each new worker installs its shell and bundles
+together before activation. Browser tests reopen a persisted profile after
+closing the browser and stopping the server.
 An offline load requires a prior completed online installation. Online
 multiplayer still requires its server connection. The installed app requests
 fullscreen display, with browser-dependent fallback to standalone mode.

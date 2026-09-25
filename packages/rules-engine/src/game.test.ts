@@ -1247,7 +1247,10 @@ describe("wenzhou", () => {
       current: 0,
       ruleset: "wenzhou",
       jokerTile: joker,
+      wenzhouRules: { ...SIMPLIFIED_WENZHOU_RULES, allowWildcardGangUpgrade: true },
     });
+    expect(getLegalActions({ ...state, wenzhouRules: SIMPLIFIED_WENZHOU_RULES }, 0).some(a => a.type === "gang" && a.added)).toBe(false);
+    expect(getLegalActions({ ...state, wenzhouRules: null }, 0).some(a => a.type === "gang" && a.added)).toBe(false);
     const addedGang = getLegalActions(state, 0).find((a) => a.type === "gang" && a.added);
     expect(addedGang).toEqual({ type: "gang", tile: one, added: true });
 
@@ -1282,7 +1285,10 @@ describe("wenzhou", () => {
       current: 0,
       ruleset: "wenzhou",
       jokerTile: joker,
+      wenzhouRules: { ...SIMPLIFIED_WENZHOU_RULES, allowWildcardGangUpgrade: true },
     });
+    expect(getLegalActions({ ...state, wenzhouRules: SIMPLIFIED_WENZHOU_RULES }, 0).some(a => a.type === "gang" && a.added)).toBe(false);
+    expect(getLegalActions({ ...state, wenzhouRules: null }, 0).some(a => a.type === "gang" && a.added)).toBe(false);
     const addedGang = getLegalActions(state, 0).find((a) => a.type === "gang" && a.added)!;
     const after = applyAction(state, 0, addedGang);
     expect(after.phase).toBe("claim");
@@ -1471,13 +1477,13 @@ describe("wenzhou", () => {
 });
 
 describe("wenzhou canonical rules", () => {
-  it("SIMPLIFIED_WENZHOU_RULES and CANONICAL_WENZHOU_RULES cover every flag, opposite of each other", () => {
+  it("SIMPLIFIED_WENZHOU_RULES and CANONICAL_WENZHOU_RULES enable opposite canonical flags and disable house rules", () => {
     const flags = Object.keys(SIMPLIFIED_WENZHOU_RULES).filter((k) => k !== "simplified") as (keyof WenzhouRules)[];
     expect(SIMPLIFIED_WENZHOU_RULES.simplified).toBe(true);
     expect(CANONICAL_WENZHOU_RULES.simplified).toBe(false);
     for (const flag of flags) {
       expect(SIMPLIFIED_WENZHOU_RULES[flag]).toBe(false);
-      expect(CANONICAL_WENZHOU_RULES[flag]).toBe(true);
+      expect(CANONICAL_WENZHOU_RULES[flag]).toBe(flag !== "allowWildcardGangUpgrade");
     }
   });
 
@@ -1651,13 +1657,13 @@ describe("wenzhou canonical rules", () => {
         current: 0,
         ruleset: "wenzhou",
         jokerTile: joker,
-        wenzhouRules: withRule("noWildcardClaims"),
+        wenzhouRules: { ...withRule("noWildcardClaims"), allowWildcardGangUpgrade: true },
         players: [player, makePlayer(empty()), makePlayer(empty()), makePlayer(empty())],
       });
       expect(getLegalActions(state, 0).filter((a) => a.type === "gang")).toEqual([]);
     });
 
-    it("still allows that same added-gang upgrade without the restriction", () => {
+    it("allows that added-gang upgrade when the house rule is enabled", () => {
       const player: PlayerState = {
         concealed: parseHand("9o"),
         melds: [{ kind: "peng", tiles: [one, one, one], exposed: true }],
@@ -1669,7 +1675,7 @@ describe("wenzhou canonical rules", () => {
         current: 0,
         ruleset: "wenzhou",
         jokerTile: joker,
-        wenzhouRules: SIMPLIFIED_WENZHOU_RULES,
+        wenzhouRules: { ...SIMPLIFIED_WENZHOU_RULES, allowWildcardGangUpgrade: true },
         players: [player, makePlayer(empty()), makePlayer(empty()), makePlayer(empty())],
       });
       expect(getLegalActions(state, 0).filter((a) => a.type === "gang")).toEqual([

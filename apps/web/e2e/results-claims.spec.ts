@@ -69,13 +69,15 @@ for (const { fanCap, halfSpicy, limit, points, capped } of [
     await expect(base).toContainText(`= ${points} points`);
     if (capped) await expect(base).toContainText('(capped)');
     else await expect(base).not.toContainText('(capped)');
-    await expect(page.locator('.win-base li').last()).toHaveText(`${fanCap}-fan cap${2 ** fanCap} points`);
+    if (capped) await expect(page.locator('.win-base li').last()).toHaveText(`${fanCap}-fan cap${2 ** fanCap} points`);
+    else await expect(page.locator('.win-base')).not.toContainText("cap");
     await expect(page.locator('.win-payment-total')).toContainText('You receive');
     await expect(page.locator('.win-payment-total')).not.toContainText('You receives');
   });
 }
 
-test('mobile center turn announcement puts TURN on its own line', async ({ page }) => {
+test('mobile center turn announcement keeps the wind glyph fixed', async ({ page }) => {
+  if (!test.info().project.use.hasTouch) await page.setViewportSize({ width: 390, height: 844 });
   const game = createGame({ seed: 1 });
   game.phase = 'claim';
   game.lastDiscard = { seat: 3, tile: parseTile('zhong') };
@@ -90,4 +92,13 @@ test('mobile center turn announcement puts TURN on its own line', async ({ page 
   const status = page.locator('.prompt-text, .ml-felt-status').first();
   await expect(status).toHaveText("BOT 4'STURN");
   await expect(status.locator('br')).toHaveCount(1);
+  const glyph = page.locator('.prompt-glyph, .ml-felt-wind-glyph').first();
+  await page.evaluate(() => document.fonts.ready);
+  const before = (await glyph.boundingBox())!;
+  for (const label of ['DISCARD?', "A LONG PLAYER NAME'S<br>TURN", 'CLAIM?']) {
+    await status.evaluate((element, text) => { element.innerHTML = text; }, label);
+    const after = (await glyph.boundingBox())!;
+    expect(after.x).toBeCloseTo(before.x, 2);
+    expect(after.y).toBeCloseTo(before.y, 2);
+  }
 });

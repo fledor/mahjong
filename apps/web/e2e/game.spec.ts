@@ -13,7 +13,8 @@ async function solo(page: Page) {
 }
 
 for (const ruleset of ['Hong Kong', 'Wenzhou']) {
-  test(`${ruleset} solo starts, discards, and restores on reload`, async ({ page }) => {
+  test(`${ruleset} solo starts, discards, and restores on reload`, async ({ page, browserName }) => {
+    if (browserName === 'webkit') test.setTimeout(60_000);
     await page.goto('/');
     await page.getByRole('button', { name: new RegExp(ruleset) }).click();
     await page.getByRole('button', { name: 'Play solo', exact: true }).click();

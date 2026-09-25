@@ -60,6 +60,7 @@ export interface WenzhouRules {
   deadWall: boolean;
   noDiscardingWildcards: boolean;
   noWildcardClaims: boolean;
+  allowWildcardGangUpgrade: boolean;
   discardPriority: boolean;
   threeWildcardAutowin: boolean;
   scoringTiers: boolean;
@@ -74,6 +75,7 @@ export const SIMPLIFIED_WENZHOU_RULES: WenzhouRules = {
   deadWall: false,
   noDiscardingWildcards: false,
   noWildcardClaims: false,
+  allowWildcardGangUpgrade: false,
   discardPriority: false,
   threeWildcardAutowin: false,
   scoringTiers: false,
@@ -88,6 +90,7 @@ export const CANONICAL_WENZHOU_RULES: WenzhouRules = {
   deadWall: true,
   noDiscardingWildcards: true,
   noWildcardClaims: true,
+  allowWildcardGangUpgrade: false,
   discardPriority: true,
   threeWildcardAutowin: true,
   scoringTiers: true,
@@ -493,7 +496,7 @@ export function createGame(config: GameConfig = {}): GameState {
     }
   }
   const dealer = config.dealer ?? 0;
-  const wenzhouRules = ruleset === "wenzhou" ? config.wenzhouRules ?? SIMPLIFIED_WENZHOU_RULES : null;
+  const wenzhouRules = ruleset === "wenzhou" ? { ...SIMPLIFIED_WENZHOU_RULES, ...config.wenzhouRules } : null;
   return {
     wall,
     wallIndex: idx,
@@ -591,7 +594,7 @@ export function getLegalActions(state: GameState, seat: Seat): Action[] {
         const anchor = meld.tiles[0]!;
         const eligible =
           state.ruleset === "wenzhou"
-            ? spendForIdentity(player.concealed, anchor, 1, state.jokerTile!, wenzhouNoWildcardClaims(state)) !== null
+            ? spendForIdentity(player.concealed, anchor, 1, state.jokerTile!, wenzhouNoWildcardClaims(state) || !state.wenzhouRules?.allowWildcardGangUpgrade) !== null
             : player.concealed[anchor]! >= 1;
         if (eligible) actions.push({ type: "gang", tile: anchor, added: true });
       }
@@ -808,7 +811,7 @@ function applyAddedGang(state: GameState, tile: TileId): GameState {
   const player = players[state.current]!;
   const addedTile =
     state.ruleset === "wenzhou"
-      ? spendForIdentity(player.concealed, tile, 1, state.jokerTile!, wenzhouNoWildcardClaims(state))![0]!
+      ? spendForIdentity(player.concealed, tile, 1, state.jokerTile!, wenzhouNoWildcardClaims(state) || !state.wenzhouRules?.allowWildcardGangUpgrade)![0]!
       : tile;
   player.concealed[addedTile]!--;
   const robbers = computeRobbers(state, tile);

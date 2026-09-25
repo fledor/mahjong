@@ -554,7 +554,7 @@ export function gangActionTiles(
   if (action.added) {
     const peng = human.melds.find((m) => m.kind === "peng" && m.tiles[0] === action.tile);
     const existing = peng?.tiles ?? [action.tile, action.tile, action.tile];
-    const restrictToReal = game.wenzhouRules?.noWildcardClaims ?? false;
+    const restrictToReal = (game.wenzhouRules?.noWildcardClaims ?? false) || !game.wenzhouRules?.allowWildcardGangUpgrade;
     const added = spendForIdentity(human.concealed, action.tile, 1, game.jokerTile, restrictToReal)?.[0];
     return [...existing, added ?? action.tile];
   }
@@ -1208,10 +1208,10 @@ function WinBanner({
                     </span>
                     <span className="win-val">= {settlement.base} points</span>
                   </li>
-                  <li>
+                  {settlement.base === 2 ** game.fanCap && <li>
                     <span>{game.fanCap}-fan cap</span>
                     <span className="win-val">{2 ** game.fanCap} points</span>
-                  </li>
+                  </li>}
                 </ul>
                 <div className="win-subheading">Payments to {seatDisplayName(game.winner, mySeat, lobbySeats)}</div>
                 <ul>
@@ -1352,6 +1352,7 @@ function configSummaryEntries(config: MatchConfig, isOnline?: boolean): ConfigSu
       entries.push({ label: `${config.fanCap}-fan cap`, info: SETTING_INFO.fanCap });
     }
   } else {
+    if (config.wenzhouRules.allowWildcardGangUpgrade && !config.wenzhouRules.noWildcardClaims) entries.push({ label: "joker gang promotion", info: SETTING_INFO.allowWildcardGangUpgrade });
     const active = WENZHOU_RULE_ROWS.filter((row) => config.wenzhouRules[row.key]).length;
     if (active === WENZHOU_RULE_ROWS.length) entries.push({ label: "canonical rules" });
     else if (active > 0) entries.push({ label: `${active}/${WENZHOU_RULE_ROWS.length} canonical rules` });
@@ -1510,7 +1511,7 @@ function MatchConfigFields({
 
   const wenzhouRuleRow = ({ key, label }: { key: keyof Omit<WenzhouRules, "simplified">; label: string }) => {
     const needsScoringTiers = key === "caishenQian" || key === "sanBei" || key === "maidiDingdi";
-    const disabled = needsScoringTiers && !config.wenzhouRules.scoringTiers;
+    const disabled = (needsScoringTiers && !config.wenzhouRules.scoringTiers) || (key === "allowWildcardGangUpgrade" && config.wenzhouRules.noWildcardClaims);
     return (
       <label
         key={key}
@@ -1519,7 +1520,7 @@ function MatchConfigFields({
       >
         <input
           type="checkbox"
-          checked={config.wenzhouRules[key]}
+          checked={config.wenzhouRules[key] ?? false}
           disabled={disabled}
           onChange={(e) =>
             setConfig({
@@ -1725,6 +1726,7 @@ function MatchConfigFields({
                 {tip("wenzhouSimplified")}
               </label>
               {WENZHOU_RULE_ROWS_LEFT.map(wenzhouRuleRow)}
+              {wenzhouRuleRow({ key: "allowWildcardGangUpgrade", label: "Joker gang promotion (house rule)" })}
             </>
           )}
         </div>

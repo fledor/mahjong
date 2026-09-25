@@ -221,7 +221,7 @@ export const SETTING_INFO: Record<string, PatternInfo> = {
   fanCap: {
     tiles: [],
     description:
-      "Sets the maximum payout to 2^cap points; limit hands always pay this maximum. With normal doubling, ordinary hands reach it at the selected fan count. Half spicy reaches the same ceiling more slowly.",
+      "Sets the maximum payout to 2^cap points; limit hands always pay this maximum.",
   },
   timersEnabled: {
     tiles: [],
@@ -239,7 +239,7 @@ export const SETTING_INFO: Record<string, PatternInfo> = {
   wenzhouSimplified: {
     tiles: [],
     description:
-      "This engine's own default: every canonical rule below off. Turning it off switches every rule on at once — each still toggles independently either way.",
+      "This engine's own default: every canonical rule below off. Turning it off switches every canonical rule on at once — each still toggles independently either way.",
   },
   niuPairRestriction: {
     tiles: [],
@@ -252,6 +252,10 @@ export const SETTING_INFO: Record<string, PatternInfo> = {
   noDiscardingWildcards: {
     tiles: [],
     description: "A wildcard can never be discarded — unless it's the only tile left in hand to discard at all.",
+  },
+  allowWildcardGangUpgrade: {
+    tiles: [],
+    description: "Optional house rule, off in both presets: allows a held joker to promote an exposed peng to a gang. Requires No wildcard claims to be off.",
   },
   noWildcardClaims: {
     tiles: [],

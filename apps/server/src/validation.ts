@@ -22,7 +22,10 @@ export function isClientMessage(v: unknown): v is ClientMessage {
         (c.fanCap === undefined || [5, 8, 10, 13].includes(c.fanCap as number)) &&
         integer(c.timeBankSeconds, 5, 60) && integer(c.timeBankIncrementSeconds, 0, 10) &&
         ["useFlowers", "noFlowersBonus", "halfSpicy", "consecutiveDealerBonus", "timersEnabled"].every(k => typeof c[k] === "boolean") &&
-        object(c.wenzhouRules) && Object.keys(SIMPLIFIED_WENZHOU_RULES).every(k => typeof (c.wenzhouRules as Record<string, unknown>)[k] === "boolean");
+        object(c.wenzhouRules) && Object.keys(SIMPLIFIED_WENZHOU_RULES).every(k => {
+          const value = (c.wenzhouRules as Record<string, unknown>)[k];
+          return (k === "allowWildcardGangUpgrade" && value === undefined) || typeof value === "boolean";
+        });
     }
     case "action": {
       const a = v.action;

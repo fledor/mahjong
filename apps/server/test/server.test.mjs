@@ -61,6 +61,15 @@ test('malformed input is rejected without killing the server or mutating a room'
   assert.equal((await c.take('state')).game.phase, 'draw');
 });
 
+test('older Wenzhou clients default joker gang promotion off', async () => {
+  const c = await host();
+  const wenzhouRules = { ...DEFAULT_MATCH_CONFIG.wenzhouRules };
+  delete wenzhouRules.allowWildcardGangUpgrade;
+  c.send({ type: 'startGame', config: { ...DEFAULT_MATCH_CONFIG, ruleset: 'wenzhou', wenzhouRules } });
+  const { game } = await c.take('state');
+  assert.equal(game.wenzhouRules.allowWildcardGangUpgrade, false);
+});
+
 test('a reconnect replaces the old socket without losing the new seat', async () => {
   const a = await host(); const b = await client();
   const seat = a.session.seat;

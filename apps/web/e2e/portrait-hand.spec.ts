@@ -13,18 +13,17 @@ for (const ruleset of ['hongkong', 'wenzhou'] as const) {
     await expect(hand).toBeVisible();
     for (const height of [844, 664, 600, 844]) {
       await page.setViewportSize({ width: 390, height });
-      await expect.poll(async () => hand.locator('.hand-tile-wrap').evaluateAll(tiles => new Set(tiles.map(tile => Math.round(tile.getBoundingClientRect().top))).size)).toBe(3);
-      await expect.poll(async () => {
-        const rect = await hand.boundingBox();
-        return rect ? rect.y + rect.height : Infinity;
-      }).toBeLessThanOrEqual(height - 10);
-      const rect = (await hand.boundingBox())!;
-      expect(rect.x).toBeGreaterThanOrEqual(9);
-      expect(rect.width).toBeGreaterThan(350);
-      const header = (await page.locator('.portrait-header-wrap').boundingBox())!;
-      const board = (await page.locator('.board').boundingBox())!;
-      expect(board.y).toBeGreaterThanOrEqual(header.y + header.height);
-      expect(board.y + board.height).toBeLessThan(rect.y);
+      await expect.poll(() => page.evaluate(() => {
+        const hand = document.querySelector('.hand-row')!;
+        const rect = hand.getBoundingClientRect();
+        const header = document.querySelector('.portrait-header-wrap')!.getBoundingClientRect();
+        const board = document.querySelector('.board')!.getBoundingClientRect();
+        return {
+          rows: new Set([...hand.querySelectorAll('.hand-tile-wrap')].map(tile => Math.round(tile.getBoundingClientRect().top))).size,
+          fits: rect.bottom <= innerHeight - 10 && rect.left >= 9 && rect.width > 350,
+          separated: board.top >= header.bottom && board.bottom < rect.top,
+        };
+      })).toEqual({ rows: 3, fits: true, separated: true });
       if (height === 600) await page.screenshot({ path: test.info().outputPath("short-portrait.png") });
     }
     await page.screenshot({ path: test.info().outputPath('portrait-hand.png') });
