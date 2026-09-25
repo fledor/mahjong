@@ -1,4 +1,4 @@
-const CACHE = "mahjong-v7";
+const CACHE = "mahjong-v8";
 
 const TILE_FACES = [
   "Back.svg",
@@ -60,11 +60,11 @@ const BUILD_ASSETS = [];
 const PRECACHE = [
   "/",
   "/index.html",
-  "/manifest.webmanifest",
-  "/favicon.svg?v=2",
-  "/icon-192.png?v=2",
-  "/icon-512.png?v=2",
-  "/apple-touch-icon.png?v=2",
+  "/manifest.webmanifest?v=3",
+  "/favicon.svg?v=3",
+  "/icon-192.png?v=3",
+  "/icon-512.png?v=3",
+  "/apple-touch-icon.png?v=3",
   "/fonts/fonts.css",
   ...TILE_FACES.map((f) => `/tiles/${f}`),
   ...FONT_FILES.map((f) => `/fonts/${f}`),
@@ -106,6 +106,22 @@ self.addEventListener("fetch", (event) => {
           return response;
         })
         .catch(() => caches.match("/index.html", { ignoreVary: true })),
+    );
+    return;
+  }
+
+  // Revalidate install metadata so future icon URLs reach existing installations.
+  if (url.pathname === "/manifest.webmanifest") {
+    event.respondWith(
+      fetch(request, { cache: "no-cache" })
+        .then((response) => {
+          if (response.ok) {
+            const copy = response.clone();
+            event.waitUntil(caches.open(CACHE).then((cache) => cache.put(request, copy)));
+          }
+          return response;
+        })
+        .catch(() => caches.match(request, { ignoreVary: true })),
     );
     return;
   }
