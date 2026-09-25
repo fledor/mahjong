@@ -51,6 +51,7 @@ test('malformed input is rejected without killing the server or mutating a room'
   for (const value of [null, [], {}, {type:'joinRoom', code:3}, {type:'action', action:null},
     {type:'action', action:{type:'claim', meld:null}}, {type:'startGame',config:{}},
     {type:'startGame',config:{...DEFAULT_MATCH_CONFIG,timeBankSeconds:-1}},
+    ...[-1, 9, 1000, '10', null].map(fanCap => ({type:'startGame', config:{...DEFAULT_MATCH_CONFIG,fanCap}})),
     {type:'startGame',config:{...DEFAULT_MATCH_CONFIG,wenzhouRules:{}}}]) {
     c.send(value); assert.equal((await c.take('error')).message, 'invalid message');
   }

@@ -3292,13 +3292,18 @@
 }
 
 .win-card--won .win-hand {
-  flex-wrap: nowrap;
-  gap: 4px;
+  flex-wrap: wrap;
+  gap: 10px 6px;
 }
 
-.win-card--won .win-hand > * {
-  min-width: 0;
-  flex-shrink: 1;
+.win-hand > * {
+  flex-shrink: 0;
+}
+
+@media (max-width: 480px) {
+  .win-card {
+    padding: 1.2rem;
+  }
 }
 
 .ready-tooltip {

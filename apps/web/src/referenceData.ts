@@ -218,6 +218,11 @@ export const SETTING_INFO: Record<string, PatternInfo> = {
     description:
       "House rule (半辣): softens how fast points grow. Fan 1-4 double as usual (2, 4, 8, 16); past 4, growth halves to doubling every two fan instead of every one (5=24, 6=32, 7=48, 8=64, ...).",
   },
+  fanCap: {
+    tiles: [],
+    description:
+      "Sets the maximum payout to 2^cap points; limit hands always pay this maximum. With normal doubling, ordinary hands reach it at the selected fan count. Half spicy reaches the same ceiling more slowly.",
+  },
   timersEnabled: {
     tiles: [],
     description: "Turns the time bank on or off. Off means no decision deadline at all — take as long as you want.",

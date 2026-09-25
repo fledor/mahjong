@@ -81,6 +81,7 @@ function makeState(
     noFlowersBonus: false,
     halfSpicy: false,
     consecutiveDealerBonus: false,
+    fanCap: 8,
     ruleset: "hongkong",
     jokerTile: null,
     wenzhouRules: null,
@@ -675,10 +676,20 @@ describe("flowers", () => {
 
 describe("settlement & next hand", () => {
   it("converts fan to points with a cap", () => {
-    expect(fanToPoints("limit")).toBe(256);
+    expect(fanToPoints("limit")).toBe(1024);
     expect(fanToPoints(0)).toBe(1);
     expect(fanToPoints(3)).toBe(8);
-    expect(fanToPoints(9)).toBe(256);
+    expect(fanToPoints(9)).toBe(512);
+  });
+
+  it.each([5, 8, 10, 13])("preserves a %i-fan cap across hands and caps ordinary and limit payouts", (capFan) => {
+    const game = createGame({ fanCap: capFan });
+    expect(createGame(nextHandConfig(game)).fanCap).toBe(capFan);
+    expect(fanToPoints(capFan - 1, { capFan })).toBe(2 ** (capFan - 1));
+    expect(fanToPoints(capFan, { capFan })).toBe(2 ** capFan);
+    expect(fanToPoints(capFan + 1, { capFan })).toBe(2 ** capFan);
+    expect(fanToPoints("limit", { capFan })).toBe(2 ** capFan);
+    expect(fanToPoints("limit", { capFan, halfSpicy: true })).toBe(2 ** capFan);
   });
 
   it("halves the halfSpicy growth rate past 4 fan (doubling every two fan instead of one)", () => {
@@ -694,12 +705,12 @@ describe("settlement & next hand", () => {
     expect(fanToPoints(8, { halfSpicy: true })).toBe(64);
     expect(fanToPoints(9, { halfSpicy: true })).toBe(96);
     expect(fanToPoints(10, { halfSpicy: true })).toBe(128);
-    expect(fanToPoints("limit", { halfSpicy: true })).toBe(256);
+    expect(fanToPoints("limit", { halfSpicy: true })).toBe(1024);
   });
 
   it("still clamps halfSpicy points to capPoints once the curve reaches it", () => {
-    expect(fanToPoints(12, { halfSpicy: true })).toBe(256);
-    expect(fanToPoints(13, { halfSpicy: true })).toBe(256);
+    expect(fanToPoints(12, { halfSpicy: true, capFan: 8 })).toBe(256); // lands exactly on the cap
+    expect(fanToPoints(13, { halfSpicy: true, capFan: 8 })).toBe(256); // would be 384 uncapped
   });
 
   it("settles a self-draw win: all three pay, dealer pays double", () => {
@@ -755,6 +766,20 @@ describe("settlement & next hand", () => {
     const s = settleScore(state)!;
     expect(s.fan).toBe(3);
     expect(s.deltas).toEqual([-16, 32, -8, -8]);
+  });
+
+  it("uses the game's own fanCap setting by default, without needing an explicit config", () => {
+    const winner = makePlayer(parseHand("1w 1w 1w 2w 2w 2w 3w 3w 3w 4w 4w 5w 6w 7w"));
+    const state = makeState([empty(), empty(), empty(), empty()], {
+      players: [makePlayer(empty()), winner, makePlayer(empty()), makePlayer(empty())],
+      phase: "won",
+      winner: 1,
+      winnerType: "zimo",
+      dealer: 0,
+      fanCap: 5,
+    });
+    const s = settleScore(state)!;
+    expect(s.base).toBe(32);
   });
 
   it("pays less under halfSpicy once fan climbs past the 4-fan kink, for the same hand", () => {

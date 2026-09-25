@@ -104,6 +104,7 @@ export function verifySeatToken(room: Room, seat: Seat, token: string): boolean 
 }
 
 export function startRoomGame(room: Room, config: MatchConfig): void {
+  config = { ...config, fanCap: config.fanCap ?? 8 };
   room.config = config;
   room.game = createGame({
     ruleset: config.ruleset,
@@ -112,6 +113,7 @@ export function startRoomGame(room: Room, config: MatchConfig): void {
     noFlowersBonus: config.noFlowersBonus,
     halfSpicy: config.halfSpicy,
     consecutiveDealerBonus: config.consecutiveDealerBonus,
+    fanCap: config.fanCap,
     wenzhouRules: config.wenzhouRules,
   });
   room.timeBankMs = SEATS.map(() => config.timeBankSeconds * 1000);

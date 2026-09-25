@@ -10,6 +10,7 @@ export interface MatchConfig {
   halfSpicy: boolean;
   gameLengthRounds: number;
   consecutiveDealerBonus: boolean;
+  fanCap: number;
   timersEnabled: boolean;
   timeBankSeconds: number;
   timeBankIncrementSeconds: number;
@@ -24,6 +25,7 @@ export const DEFAULT_MATCH_CONFIG: MatchConfig = {
   halfSpicy: false,
   gameLengthRounds: 4,
   consecutiveDealerBonus: false,
+  fanCap: 10,
   timersEnabled: true,
   timeBankSeconds: 20,
   timeBankIncrementSeconds: 3,

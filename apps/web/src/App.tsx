@@ -573,6 +573,7 @@ function ActionOverlay({
   claimActions,
   claimButtonLabel,
   claimType,
+  claimTile,
   passAction,
   canMaidi,
   canDingdi,
@@ -587,6 +588,7 @@ function ActionOverlay({
   claimActions: Action[];
   claimButtonLabel: string;
   claimType: ClaimType | undefined;
+  claimTile: TileId | undefined;
   passAction: Action | undefined;
   canMaidi: boolean;
   canDingdi: boolean;
@@ -688,12 +690,14 @@ function ActionOverlay({
                 ) : null,
               )}
               {myClaim && claimType === "hu" && (
+                // A hu previews the discarded tile rather than its internal action marker.
                 <button
                   type="button"
-                  className="btn-pixel"
+                  className="btn-pixel claim-option"
                   onClick={() => claimActions[0] && dispatch(claimActions[0])}
                 >
                   {claimButtonLabel}
+                  {claimTile !== undefined && <Tile face={tileFace(claimTile)} w={34} h={46} highlight />}
                 </button>
               )}
               {myClaim &&
@@ -703,7 +707,8 @@ function ActionOverlay({
                   action.type === "claim" ? (
                     <button type="button" className="btn-pixel claim-option" key={i} onClick={() => dispatch(action)}>
                       {action.meld.map((tile, j) => (
-                        <Tile face={tileFace(tile)} w={34} h={46} key={j} />
+                        <Tile face={tileFace(tile)} w={34} h={46} key={j}
+                          highlight={claimTile !== undefined && j === action.meld.indexOf(claimTile)} />
                       ))}
                     </button>
                   ) : null,
@@ -1275,6 +1280,16 @@ const MIN_FAN_MAX = 5;
 const MIN_FAN_DEFAULT = DEFAULT_MATCH_CONFIG.minFan;
 const GAME_LENGTH_DEFAULT_INDEX = gameLengthIndex(DEFAULT_MATCH_CONFIG.gameLengthRounds);
 
+// The slider selects discrete table limits.
+const FAN_CAP_OPTIONS = [5, 8, 10, 13];
+
+function fanCapIndex(value: number): number {
+  const i = FAN_CAP_OPTIONS.indexOf(value);
+  return i === -1 ? FAN_CAP_OPTIONS.indexOf(DEFAULT_MATCH_CONFIG.fanCap) : i;
+}
+
+const FAN_CAP_DEFAULT_INDEX = fanCapIndex(DEFAULT_MATCH_CONFIG.fanCap);
+
 // Keep the thumb width in sync with App.css; its center travels half a thumb width inside each end.
 const SLIDER_THUMB_WIDTH = 14;
 
@@ -1329,6 +1344,9 @@ function configSummaryEntries(config: MatchConfig, isOnline?: boolean): ConfigSu
     if (config.useFlowers && config.noFlowersBonus) entries.push({ label: "no-flowers bonus", info: SETTING_INFO.noFlowersBonus });
     if (config.halfSpicy) entries.push({ label: "half spicy", info: SETTING_INFO.halfSpicy });
     if (config.consecutiveDealerBonus) entries.push({ label: "連莊 bonus", info: SETTING_INFO.consecutiveDealerBonus });
+    if (config.fanCap !== DEFAULT_MATCH_CONFIG.fanCap) {
+      entries.push({ label: `${config.fanCap}-fan cap`, info: SETTING_INFO.fanCap });
+    }
   } else {
     const active = WENZHOU_RULE_ROWS.filter((row) => config.wenzhouRules[row.key]).length;
     if (active === WENZHOU_RULE_ROWS.length) entries.push({ label: "canonical rules" });
@@ -1410,6 +1428,7 @@ function MatchConfigFields({
       noFlowersBonus: false,
       halfSpicy: false,
       consecutiveDealerBonus: false,
+      fanCap: DEFAULT_MATCH_CONFIG.fanCap,
       wenzhouRules: SIMPLIFIED_WENZHOU_RULES,
       timersEnabled: true,
       timeBankSeconds: defaultTimeBankSeconds,
@@ -1563,6 +1582,32 @@ function MatchConfigFields({
                 </span>
               </span>
               {tip("minFan")}
+            </label>
+          )}
+          {isHongKong && (
+            <label
+              className="setup-field setup-field--slider"
+              {...rowTip("fanCap")}
+            >
+              <span>Fan cap</span>
+              <span className="setup-slider-row">
+                <span className="setup-slider-track">
+                  <input
+                    type="range"
+                    className="setup-slider"
+                    min={0}
+                    max={FAN_CAP_OPTIONS.length - 1}
+                    step={1}
+                    value={fanCapIndex(config.fanCap)}
+                    onChange={(e) => setConfig({ ...config, fanCap: FAN_CAP_OPTIONS[Number(e.target.value)]! })}
+                  />
+                  <SliderTicks count={FAN_CAP_OPTIONS.length} defaultIndex={FAN_CAP_DEFAULT_INDEX} />
+                </span>
+                <span className="setup-slider-value" style={{ width: SLIDER_VALUE_WIDTH }}>
+                  {config.fanCap}
+                </span>
+              </span>
+              {tip("fanCap")}
             </label>
           )}
           <label
@@ -1987,14 +2032,16 @@ function App() {
   }, []);
   // Keep the menu mounted through despawning so its ambient tiles can finish animating.
   const showMenu = !started || startPhase === "despawning";
+  // Capture reaches controls inside dialogs that stop click propagation.
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
-      if (e.target instanceof Element && e.target.closest(".btn-pixel, .ml-claim-btn, .ml-icon-btn")) {
-        playClickSound();
-      }
+      const control = e.target instanceof Element
+        ? e.target.closest('button, input[type="checkbox"], input[type="radio"]')
+        : null;
+      if (control && !control.matches(':disabled, [aria-disabled="true"]')) playClickSound();
     };
-    document.addEventListener("click", onClick);
-    return () => document.removeEventListener("click", onClick);
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
   }, []);
   // Online clients may occupy any seat; all board positions are relative to this one.
   const mySeat: Seat = mode === "online" ? (online.mySeat ?? HUMAN_SEAT) : HUMAN_SEAT;
@@ -2566,8 +2613,8 @@ function App() {
       ) : (
         <li className="rules-row rules-row--text">
           {game.halfSpicy
-            ? "Fan converts to points as 2^fan through 4 fan, then doubles only every two fan past that (half spicy) — capped at 256 (a limit hand, or the curve reaching it)."
-            : "Fan converts to points as 2^fan, capped at 256 (8+ fan or a limit hand)."}{" "}
+            ? `Fan converts to points as 2^fan through 4 fan, then doubles every two fan (half spicy), capped at ${2 ** game.fanCap} points. Limit hands pay that maximum.`
+            : `Fan converts to points as 2^fan, capped at ${2 ** game.fanCap} (${game.fanCap}+ fan or a limit hand).`}{" "}
           A self-draw is paid by all three opponents; a discard win is paid by the discarder alone. Either way, the
           dealer pays or collects double.
         </li>
@@ -2878,6 +2925,7 @@ function App() {
                     claimActions={claimActions}
                     claimButtonLabel={claimButtonLabel}
                     claimType={claimType}
+                    claimTile={game.lastDiscard?.tile}
                     passAction={passAction}
                     canMaidi={canMaidi}
                     canDingdi={canDingdi}

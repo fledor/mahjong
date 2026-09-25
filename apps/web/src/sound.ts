@@ -46,7 +46,7 @@ function play(bufferPromise: Promise<AudioBuffer | null>, volume: number): void 
   ctx.resume().catch(() => {});
   bufferPromise
     .then((buffer) => {
-      if (!buffer) return;
+      if (!buffer || muted) return;
       const source = ctx.createBufferSource();
       source.buffer = buffer;
       const gain = ctx.createGain();

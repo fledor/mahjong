@@ -10,6 +10,7 @@ export function jsonReplacer(_key: string, value: unknown): unknown {
 export function reviveGameState(raw: GameState): GameState {
   return {
     ...raw,
+    fanCap: raw.fanCap ?? 8,
     players: raw.players.map((p) => ({ ...p, concealed: Uint8Array.from(p.concealed) })),
   };
 }

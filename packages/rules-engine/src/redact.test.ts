@@ -49,6 +49,7 @@ function makeState(concealed: Uint8Array[], opts: Partial<GameState> = {}): Game
     noFlowersBonus: false,
     halfSpicy: false,
     consecutiveDealerBonus: false,
+    fanCap: 8,
     ruleset: "hongkong",
     jokerTile: null,
     wenzhouRules: null,

@@ -540,6 +540,7 @@ export function MobileLandscapeBoard({
                         onClick={() => claimActions[0] && dispatch(claimActions[0])}
                       >
                         <span className="ml-claim-option-label">{claimButtonLabel}</span>
+                        {game.lastDiscard && <Tile face={tileFace(game.lastDiscard.tile)} w={CLAIM_TILE.w} h={CLAIM_TILE.h} highlight />}
                       </button>
                     )}
                     {myClaim &&
@@ -549,7 +550,8 @@ export function MobileLandscapeBoard({
                           <button type="button" className="ml-claim-option" key={i} onClick={() => dispatch(action)}>
                             <span className="ml-claim-option-label">{claimButtonLabel}</span>
                             {action.meld.map((tile, j) => (
-                              <Tile face={tileFace(tile)} w={CLAIM_TILE.w} h={CLAIM_TILE.h} key={j} />
+                              <Tile face={tileFace(tile)} w={CLAIM_TILE.w} h={CLAIM_TILE.h} key={j}
+                                highlight={game.lastDiscard !== null && j === action.meld.indexOf(game.lastDiscard.tile)} />
                             ))}
                           </button>
                         ) : null,

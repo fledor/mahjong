@@ -37,7 +37,11 @@ export function loadStoredSolo(): StoredSoloSession | null {
     const raw = sessionStorage.getItem(SOLO_SESSION_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as StoredSoloSession;
-    return { ...parsed, game: reviveGameState(parsed.game) };
+    return {
+      ...parsed,
+      config: { ...DEFAULT_MATCH_CONFIG, ...parsed.config, fanCap: parsed.config.fanCap ?? 8 },
+      game: reviveGameState(parsed.game),
+    };
   } catch {
     return null;
   }

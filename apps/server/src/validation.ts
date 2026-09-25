@@ -19,6 +19,7 @@ export function isClientMessage(v: unknown): v is ClientMessage {
       const c = v.config;
       return object(c) && (c.ruleset === "hongkong" || c.ruleset === "wenzhou") &&
         integer(c.minFan, 0, 5) && integer(c.gameLengthRounds, 0, 8) &&
+        (c.fanCap === undefined || [5, 8, 10, 13].includes(c.fanCap as number)) &&
         integer(c.timeBankSeconds, 5, 60) && integer(c.timeBankIncrementSeconds, 0, 10) &&
         ["useFlowers", "noFlowersBonus", "halfSpicy", "consecutiveDealerBonus", "timersEnabled"].every(k => typeof c[k] === "boolean") &&
         object(c.wenzhouRules) && Object.keys(SIMPLIFIED_WENZHOU_RULES).every(k => typeof (c.wenzhouRules as Record<string, unknown>)[k] === "boolean");

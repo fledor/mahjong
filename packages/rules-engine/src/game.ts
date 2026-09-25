@@ -146,6 +146,7 @@ export interface GameState {
   noFlowersBonus: boolean;
   halfSpicy: boolean;
   consecutiveDealerBonus: boolean;
+  fanCap: number;
   ruleset: Ruleset;
   jokerTile: TileId | null;
   wenzhouRules: WenzhouRules | null;
@@ -462,6 +463,7 @@ export interface GameConfig {
   noFlowersBonus?: boolean;
   halfSpicy?: boolean;
   consecutiveDealerBonus?: boolean;
+  fanCap?: number;
   ruleset?: Ruleset;
   wenzhouRules?: WenzhouRules;
 }
@@ -533,6 +535,7 @@ export function createGame(config: GameConfig = {}): GameState {
     noFlowersBonus: config.noFlowersBonus ?? false,
     halfSpicy: config.halfSpicy ?? false,
     consecutiveDealerBonus: config.consecutiveDealerBonus ?? false,
+    fanCap: config.fanCap ?? 10,
     ruleset,
     jokerTile,
     wenzhouRules,
@@ -1121,12 +1124,12 @@ export interface Settlement {
 }
 
 export function fanToPoints(fan: HongKongScore["fan"], config: SettlementConfig = {}): number {
-  const capPoints = config.capPoints ?? 256;
+  const capFan = config.capFan ?? 10;
+  const capPoints = config.capPoints ?? 2 ** capFan;
   if (fan === "limit") return capPoints;
   if (!config.halfSpicy) {
-    const capFan = config.capFan ?? 8;
     if (fan >= capFan) return capPoints;
-    return 2 ** fan;
+    return Math.min(2 ** fan, capPoints);
   }
   if (fan <= 4) return Math.min(2 ** fan, capPoints);
   const stepsPastFour = fan - 4;
@@ -1142,7 +1145,12 @@ export function settleScore(state: GameState, config: SettlementConfig = {}): Se
   const score = scoreWinner(state);
   if (!score) return null;
   const winner = state.winner;
-  const base = fanToPoints(score.fan, { halfSpicy: state.halfSpicy, ...config });
+  const base = fanToPoints(score.fan, {
+    halfSpicy: state.halfSpicy,
+    capFan: state.fanCap,
+    capPoints: 2 ** state.fanCap,
+    ...config,
+  });
   const deltas = [0, 0, 0, 0];
   const payments: SettlementPayment[] = [];
 
@@ -1355,6 +1363,7 @@ export function nextHandConfig(state: GameState, seed?: number): GameConfig {
     noFlowersBonus: state.noFlowersBonus,
     halfSpicy: state.halfSpicy,
     consecutiveDealerBonus: state.consecutiveDealerBonus,
+    fanCap: state.fanCap,
     useFlowers: state.wall.length > 136,
     ruleset: state.ruleset,
     wenzhouRules: state.wenzhouRules ?? undefined,
