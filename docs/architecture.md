@@ -168,10 +168,13 @@ cannot switch the phone into the desktop layout.
 
 ## Offline assets
 
-The service worker precaches tile art, fonts, icons, and the app shell.
+The service worker precaches tile art, sounds, fonts, icons, and the app shell
+at `/mahjong/`. The vanity host redirects `/` and `/index.html` away from
+the game, so neither path belongs in the precache list.
 The Vite plugin adds content-hashed JS/CSS filenames to the built worker.
 An offline load requires a prior completed online installation. Online
-multiplayer still requires its server connection.
+multiplayer still requires its server connection. The installed app requests
+fullscreen display, with browser-dependent fallback to standalone mode.
 
 Keep the tile and font lists in `public/sw.js` aligned with the vendored
 files when adding assets. Preserve their license notices.

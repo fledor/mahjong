@@ -10,7 +10,8 @@ test('install metadata refreshes online and remains available offline', async ({
   const manifestUrl = await page.locator('link[rel="manifest"]').getAttribute('href');
   const result = await page.evaluate(async url => {
     const request = new Request(url!);
-    const cache = await caches.open('mahjong-v8');
+    const key = (await caches.keys()).find(name => name.startsWith('mahjong-'))!;
+    const cache = await caches.open(key);
     await cache.put(request, new Response(JSON.stringify({ icons: [{ src: '/obsolete.png' }] }), { headers: { 'Content-Type': 'application/manifest+json' } }));
     return (await fetch(request)).json();
   }, manifestUrl);

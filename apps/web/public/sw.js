@@ -1,4 +1,5 @@
-const CACHE = "mahjong-v8";
+const CACHE = "mahjong-v9";
+const APP_SHELL = "/mahjong/";
 
 const TILE_FACES = [
   "Back.svg",
@@ -58,8 +59,7 @@ const SOUND_FILES = ["discard.m4a", "click.m4a"];
 const BUILD_ASSETS = [];
 
 const PRECACHE = [
-  "/",
-  "/index.html",
+  APP_SHELL,
   "/manifest.webmanifest?v=3",
   "/favicon.svg?v=3",
   "/icon-192.png?v=3",
@@ -85,7 +85,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("mahjong-") && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -97,15 +97,19 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
+  // The vanity domain also hosts unrelated pages; only app navigations use its offline shell.
   if (request.mode === "navigate") {
+    const isAppPath = url.pathname === "/mahjong" || url.pathname.startsWith("/mahjong/");
+    if (!isAppPath && self.location.hostname === "fledor.com") return;
     event.respondWith(
       fetch(request)
         .then((response) => {
+          if (!response.ok) throw new Error(`Navigation failed: ${response.status}`);
           const copy = response.clone();
-          caches.open(CACHE).then((cache) => cache.put("/index.html", copy));
+          event.waitUntil(caches.open(CACHE).then((cache) => cache.put(APP_SHELL, copy)));
           return response;
         })
-        .catch(() => caches.match("/index.html", { ignoreVary: true })),
+        .catch(() => caches.open(CACHE).then((cache) => cache.match(APP_SHELL, { ignoreVary: true }))),
     );
     return;
   }
