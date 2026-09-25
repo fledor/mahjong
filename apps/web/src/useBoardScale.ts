@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, type RefObject } from "react";
 /* Keep these padding values in sync with .app-shell in App.css. */
 export const SHELL_VERTICAL_PADDING = 10 + 16;
 
@@ -44,8 +44,6 @@ const MOBILE_LEGIBILITY_MIN_SCALE = 0.85;
 /* Cap the nested boost so labels cannot outgrow their surrounding cells. */
 const MOBILE_LEGIBILITY_MAX_RATIO = 1.8;
 
-const MOBILE_HAND_ROW_CANDIDATES = [2, 3, 4, 5];
-
 /* Measure untransformed dimensions to fit the board on both axes. `mounted` must track the
  * rendered subtree, including the menu transition, so measurement runs after refs attach. */
 export function useBoardScale(
@@ -62,6 +60,7 @@ export function useBoardScale(
   landscapeRightReserve: number | null,
   oppListRef: RefObject<HTMLDivElement | null> | null,
   handGap: number,
+  /* Portrait hand geometry in unscaled layout pixels. */
   maxHand: number,
   handTileW: number,
   handTileH: number,
@@ -70,12 +69,8 @@ export function useBoardScale(
   handPadY: number,
   drawnGap: number,
 ): { handRowTiles: number | null } {
-  const [handRowTiles, setHandRowTiles] = useState<number | null>(null);
-  const [prevMaxHand, setPrevMaxHand] = useState(maxHand);
-  if (maxHand !== prevMaxHand) {
-    setPrevMaxHand(maxHand);
-    setHandRowTiles(null);
-  }
+  const isPortrait = boardWidthRef !== null && landscapeRightReserve === null;
+  const handRowTiles = isPortrait ? Math.ceil(maxHand / 3) : null;
   useEffect(() => {
     const update = () => {
       const el = scaleRef.current;
@@ -85,40 +80,6 @@ export function useBoardScale(
       const availableHeight = Math.max(1, window.innerHeight - shellPadding.height - chromeReserve.height - topBarHeight);
       const availableWidth = Math.max(1, window.innerWidth - shellPadding.width - chromeReserve.width);
       const widthEl = boardWidthRef?.current ?? el;
-      if (boardWidthRef && landscapeRightReserve === null) {
-        const handTop = widthEl.offsetTop + widthEl.offsetHeight + handGap;
-        let bestTiles = Math.ceil(maxHand / MOBILE_HAND_ROW_CANDIDATES[0]!);
-        let bestTileSize = -Infinity;
-        let bestFillingTiles: number | null = null;
-        let bestFillingTileSize = -Infinity;
-        for (const rows of MOBILE_HAND_ROW_CANDIDATES) {
-          const tiles = Math.ceil(maxHand / rows);
-          const rowNaturalWidth = handTileW * tiles + handTileGap * (tiles - 1) + handPadX * 2 + drawnGap + 4;
-          const handNaturalHeight = handTileH * rows + handTileGap * (rows - 1) + handPadY * 2 + 4;
-          let candidateScale = Math.min(
-            availableHeight / el.offsetHeight,
-            availableWidth / widthEl.offsetWidth,
-            availableHeight / (handTop + handNaturalHeight),
-          );
-          candidateScale = Math.max(candidateScale, MIN_BOARD_SCALE);
-          candidateScale = Math.min(candidateScale, MAX_BOARD_SCALE);
-          const targetWidthScale = availableWidth / rowNaturalWidth;
-          let candidateHandScale = targetWidthScale;
-          const candidateSpareHeight = Math.max(0, availableHeight - (handTop + handNaturalHeight) * candidateScale);
-          candidateHandScale = Math.min(candidateHandScale, candidateScale + candidateSpareHeight / handNaturalHeight);
-          const tileSize = handTileW * candidateHandScale;
-          if (tileSize > bestTileSize) {
-            bestTileSize = tileSize;
-            bestTiles = tiles;
-          }
-          if (candidateHandScale >= targetWidthScale * 0.999 && tileSize > bestFillingTileSize) {
-            bestFillingTileSize = tileSize;
-            bestFillingTiles = tiles;
-          }
-        }
-        const chosenTiles = bestFillingTiles ?? bestTiles;
-        setHandRowTiles((prev) => (prev === chosenTiles ? prev : chosenTiles));
-      }
       // Include the separately positioned hand in the full-stack height budget.
       const handFooterNaturalHeight = handFooterRef?.current?.offsetHeight ?? 0;
       // Use Infinity for an inactive constraint; dividing by Infinity would force the scale to zero.
@@ -132,6 +93,15 @@ export function useBoardScale(
         if (scale > 1) scale = Math.min(scale, Math.max(widthFit, 1));
       } else {
         scale = Math.min(availableHeight / el.offsetHeight, widthFit, fullStackHeightTerm);
+      }
+
+      if (isPortrait && handRowTiles !== null) {
+        // Reserve a full-width three-row hand before fitting the board into the space above it.
+        const rowWidth = handTileW * handRowTiles + handTileGap * (handRowTiles - 1) + handPadX * 2 + drawnGap + 4;
+        const rowHeight = handTileH * 3 + handTileGap * 2 + handPadY * 2 + 4;
+        const handHeight = Math.max(rowHeight, handFooterNaturalHeight) * availableWidth / rowWidth;
+        const handTop = widthEl.offsetTop + widthEl.offsetHeight + handGap;
+        scale = Math.min(scale, Math.max(0, availableHeight - handHeight) / handTop);
       }
 
       scale = Math.max(scale, MIN_BOARD_SCALE);
@@ -232,7 +202,8 @@ export function useBoardScale(
     landscapeRightReserve,
     oppListRef,
     handGap,
-    maxHand,
+    isPortrait,
+    handRowTiles,
     handTileW,
     handTileH,
     handTileGap,

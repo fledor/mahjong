@@ -126,8 +126,9 @@ copies, including when a pair and a chi share a tile identity.
 
 Reserve the maximum hand, concealed rack, and exposed meld space before
 those tiles appear. Drawing, discarding, or claiming must not resize the
-surrounding board. Portrait hands wrap at six tiles per row; landscape
-uses a single row and places opponents beside the felt.
+surrounding board. Portrait reserves three full-width hand rows, then fits
+the board into the remaining height. Landscape uses a single hand row and
+places opponents beside the felt.
 
 Board scaling uses untransformed dimensions. The hand and landscape
 opponent list receive independent nested scales within their own width

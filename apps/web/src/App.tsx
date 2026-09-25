@@ -2086,7 +2086,7 @@ function App() {
   const maxHand = maxHandTiles(game.ruleset);
   const handTileW = isMobile ? (isPortrait ? MOBILE_HAND_TILE_W : MOBILE_LANDSCAPE_HAND_TILE_W) : HAND_TILE_W;
   const handTileH = isMobile ? (isPortrait ? MOBILE_HAND_TILE_H : MOBILE_LANDSCAPE_HAND_TILE_H) : HAND_TILE_H;
-  const { handRowTiles: optimalPortraitHandRowTiles } = useBoardScale(
+  const { handRowTiles: portraitHandRowTiles } = useBoardScale(
     tableRef,
     !showMenu,
     boardShellPadding,
@@ -2504,8 +2504,9 @@ function App() {
       ? lockedInFan(human.melds, human.flowers, seatWindOf(mySeat, game.dealer), game.prevalentWind)
       : null;
 
+  // Reserve three portrait rows even after tiles move into exposed melds.
   const handRowTiles =
-    isMobile && isPortrait ? (optimalPortraitHandRowTiles ?? Math.ceil(maxHand / 2)) : maxHand;
+    isMobile && isPortrait ? (portraitHandRowTiles ?? Math.ceil(maxHand / 3)) : maxHand;
   // Include the two 2px borders in the row's border-box reservation.
   const handRowWidth = handTileW * handRowTiles + HAND_GAP * (handRowTiles - 1) + HAND_PAD_X * 2 + DRAWN_GAP + 4;
   // Reserve the maximum row count so exposing melds cannot resize or reposition the board.
