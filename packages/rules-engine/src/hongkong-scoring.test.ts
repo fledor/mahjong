@@ -413,3 +413,23 @@ describe("lockedInFan", () => {
     expect(result.fan).toBe(3); // Green Dragon (1) + Seat Wind (1) + Flower (1)
   });
 });
+
+describe("fixed meld scoring", () => {
+  it("does not award All Pengs by rearranging an exposed chi", () => {
+    const meld = { kind: "chi" as const, tiles: ["3w", "4w", "5w"].map(parseTile), exposed: true };
+    const result = scoreHongKongHand(parseHand("3w 4w 5w 3w 4w 5w dong dong dong bei bei"), silent, [meld]);
+    expect(result).toEqual({ fan: 3, entries: [{ name: "Mixed One Suit", fan: 3 }] });
+  });
+
+  it.each(["peng", "gang"] as const)("does not rearrange a fixed %s into chis", kind => {
+    const meld = { kind, tiles: Array(kind === "gang" ? 4 : 3).fill(parseTile("3w")), exposed: true };
+    const result = scoreHongKongHand(parseHand("4w 4w 4w 5w 5w 5w 2t 3t 4t bei bei"), silent, [meld]);
+    expect(result).toEqual({ fan: 0, entries: [] });
+  });
+
+  it("does not award Nine Gates to a hand with a fixed meld", () => {
+    const meld = { kind: "peng" as const, tiles: Array(3).fill(parseTile("1w")), exposed: true };
+    const result = scoreHongKongHand(parseHand("1w 2w 3w 4w 5w 6w 7w 8w 9w 9w 9w"), silent, [meld]);
+    expect(result?.fan).toBe(7);
+  });
+});

@@ -1,3 +1,4 @@
+import { decomposeHand, isThirteenOrphans } from "./hand-structure.js";
 import {
   TILE_TYPE_COUNT,
   TileId,
@@ -9,7 +10,6 @@ import {
   isSuited,
   totalTileCount,
 } from "./tiles.js";
-import { decomposeStandardHand } from "./decomposition.js";
 import { scoreHongKongHand, FanEntry, HongKongScore } from "./hongkong-scoring.js";
 import {
   canCompleteWenzhouEightPairs,
@@ -185,25 +185,13 @@ export function fullHandCounts(player: PlayerState): Uint8Array {
   return counts;
 }
 
-export function winningCounts(player: PlayerState): Uint8Array {
-  return winningCountsFor(player.concealed, player);
-}
-
-function winningCountsFor(concealed: Uint8Array, player: PlayerState): Uint8Array {
-  const counts = Uint8Array.from(concealed);
-  for (const meld of player.melds) {
-    for (const tile of meld.tiles) counts[tile]!++;
-    if (meld.kind === "gang") counts[meld.tiles[0]!]!--;
-  }
-  return counts;
-}
-
 function hasConcealedWinShape(player: PlayerState, extraTile?: TileId): boolean {
   const counts = Uint8Array.from(player.concealed);
   if (extraTile !== undefined) counts[extraTile]!++;
   const meldsNeeded = 4 - player.melds.length;
   if (totalTileCount(counts) !== meldsNeeded * 3 + 2) return false;
-  return decomposeStandardHand(counts).length > 0;
+  return decomposeHand({ concealed: counts, melds: player.melds }).length > 0
+    || (player.melds.length === 0 && isThirteenOrphans(counts));
 }
 
 export function canWin(player: PlayerState, extraTile?: TileId): boolean {
@@ -219,7 +207,7 @@ function winningFan(
 ): number | "limit" | null {
   const player = state.players[seat]!;
   if (!hasConcealedWinShape(player, extraTile)) return null;
-  const counts = winningCounts(player);
+  const counts = Uint8Array.from(player.concealed);
   if (extraTile !== undefined) counts[extraTile]!++;
   return scoreForWinningCounts(state, seat, player, counts, selfDrawn, robbingGang)?.fan ?? null;
 }
@@ -248,7 +236,7 @@ function scoreForWinningCounts(
     noFlowersBonus: state.noFlowersBonus,
     consecutiveDealerBonus: state.consecutiveDealerBonus,
     dealerStreak: state.dealerStreak,
-  });
+  }, player.melds);
 }
 
 export function currentHandFan(state: GameState, seat: Seat, selfDrawn: boolean): number | "limit" | null {
@@ -274,7 +262,7 @@ function waitsFor(state: GameState, seat: Seat, player: PlayerState, concealed: 
       ? state.jokerTile === null || !hasConcealedWenzhouWinShape(state, candidate, tile)
       : !hasConcealedWinShape(candidate, tile)) continue;
 
-    const counts = winningCountsFor(concealed, player);
+    const counts = Uint8Array.from(concealed);
     counts[tile]!++;
     const score = state.ruleset === "hongkong" ? scoreForWinningCounts(state, seat, player, counts, false, false) : null;
 
@@ -1081,7 +1069,7 @@ export function scoreWinner(state: GameState): HongKongScore | null {
   }
   if (state.winnerType === null) return null;
   const player = state.players[state.winner]!;
-  const counts = winningCounts(player);
+  const counts = Uint8Array.from(player.concealed);
   if (state.winnerType === "hu" && state.winningTile !== null) {
     counts[state.winningTile]!++;
   }
@@ -1101,7 +1089,7 @@ export function scoreWinner(state: GameState): HongKongScore | null {
     noFlowersBonus: state.noFlowersBonus,
     consecutiveDealerBonus: state.consecutiveDealerBonus,
     dealerStreak: state.dealerStreak,
-  });
+  }, player.melds);
 }
 
 export interface SettlementConfig {

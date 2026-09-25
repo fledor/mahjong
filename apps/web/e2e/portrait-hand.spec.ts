@@ -13,17 +13,24 @@ for (const ruleset of ['hongkong', 'wenzhou'] as const) {
     await expect(hand).toBeVisible();
     for (const height of [844, 664, 600, 844]) {
       await page.setViewportSize({ width: 390, height });
-      await expect.poll(() => page.evaluate(() => {
+      await expect(async () => {
+        const metrics = await page.evaluate(() => {
         const hand = document.querySelector('.hand-row')!;
         const rect = hand.getBoundingClientRect();
         const header = document.querySelector('.portrait-header-wrap')!.getBoundingClientRect();
         const board = document.querySelector('.board')!.getBoundingClientRect();
         return {
           rows: new Set([...hand.querySelectorAll('.hand-tile-wrap')].map(tile => Math.round(tile.getBoundingClientRect().top))).size,
-          fits: rect.bottom <= innerHeight - 10 && rect.left >= 9 && rect.width > 350,
+          bottom: rect.bottom, left: rect.left, width: rect.width, viewportHeight: innerHeight,
           separated: board.top >= header.bottom && board.bottom < rect.top,
         };
-      })).toEqual({ rows: 3, fits: true, separated: true });
+        });
+        expect(metrics.rows).toBe(3);
+        expect(metrics.separated).toBe(true);
+        expect(metrics.bottom).toBeLessThanOrEqual(metrics.viewportHeight - 10);
+        expect(metrics.left).toBeGreaterThanOrEqual(9);
+        expect(metrics.width).toBeGreaterThan(350);
+      }).toPass({ timeout: 5000 });
       if (height === 600) await page.screenshot({ path: test.info().outputPath("short-portrait.png") });
     }
     await page.screenshot({ path: test.info().outputPath('portrait-hand.png') });

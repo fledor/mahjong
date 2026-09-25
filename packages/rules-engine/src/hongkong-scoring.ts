@@ -1,4 +1,5 @@
-import { decomposeStandardHand, Meld, STANDARD_HAND_SIZE } from "./decomposition.js";
+import { decomposeHand, physicalHandCounts, isThirteenOrphans, type FixedMeld } from "./hand-structure.js";
+import { Meld, STANDARD_HAND_SIZE } from "./decomposition.js";
 import {
   FLOWER_START,
   TILE_TYPE_COUNT,
@@ -87,8 +88,21 @@ export const LIMIT_HAND_NAMES: readonly string[] = Object.values(LIMIT);
 export function scoreHongKongHand(
   counts: ArrayLike<number>,
   context: ScoringContext,
+  fixedMelds: readonly FixedMeld[] = [],
 ): HongKongScore | null {
-  if (totalTileCount(counts) !== STANDARD_HAND_SIZE) return null;
+  const physical = physicalHandCounts({ concealed: counts, melds: fixedMelds });
+  if (!physical || totalTileCount(counts) !== STANDARD_HAND_SIZE - 3 * fixedMelds.length) return null;
+  const decompositions = decomposeHand({ concealed: counts, melds: fixedMelds }).map(groups =>
+    groups.map(group => ({ type: group.type === "gang" ? "peng" as const : group.type, tile: group.tile })),
+  );
+  const special = fixedMelds.length === 0 ? scoreSpecialShape(counts) : null;
+  if (decompositions.length === 0 && !special) return null;
+  if (fixedMelds.length > 0) context = {
+    ...context,
+    fullyConcealed: fixedMelds.every(meld => !meld.exposed),
+    gangCount: fixedMelds.filter(meld => meld.kind === "gang").length,
+  };
+  counts = physical;
 
   if (context.heavenlyHand) {
     return { fan: "limit", entries: [{ name: LIMIT.heavenlyHand, fan: "limit" }] };
@@ -100,7 +114,6 @@ export function scoreHongKongHand(
     return { fan: "limit", entries: [{ name: LIMIT.winByDoubleKong, fan: "limit" }] };
   }
 
-  const special = scoreSpecialShape(counts);
   if (special) return special;
 
   if (context.gangCount === 4) {
@@ -110,15 +123,13 @@ export function scoreHongKongHand(
   if (isAllTerminals(counts)) {
     return { fan: "limit", entries: [{ name: LIMIT.allTerminals, fan: "limit" }] };
   }
-  if (isNineGates(counts)) {
+  if (fixedMelds.length === 0 && isNineGates(counts)) {
     return { fan: "limit", entries: [{ name: LIMIT.nineGates, fan: "limit" }] };
   }
   if (isAllHonors(counts)) {
     return { fan: "limit", entries: [{ name: LIMIT.allHonors, fan: "limit" }] };
   }
 
-  const decompositions = decomposeStandardHand(counts);
-  if (decompositions.length === 0) return null;
 
   for (const melds of decompositions) {
     const limitName = scoreDragonWindLimit(melds);
@@ -320,30 +331,9 @@ function isAllPengs(counts: ArrayLike<number>): boolean {
 }
 
 function scoreSpecialShape(counts: ArrayLike<number>): HongKongScore | null {
-  if (totalTileCount(counts) !== STANDARD_HAND_SIZE) return null;
-
-  let terminalOrHonorTypes = 0;
-  let duplicated = false;
-  let allTerminalOrHonor = true;
-  for (let tile = 0; tile < TILE_TYPE_COUNT; tile++) {
-    const count = counts[tile]!;
-    if (count === 0) continue;
-    if (!isTerminalOrHonor(tile)) {
-      allTerminalOrHonor = false;
-      break;
-    }
-    terminalOrHonorTypes++;
-    if (count === 2) duplicated = true;
-    else if (count > 2) {
-      allTerminalOrHonor = false;
-      break;
-    }
-  }
-  if (allTerminalOrHonor && terminalOrHonorTypes === 13 && duplicated) {
-    return { fan: "limit", entries: [{ name: LIMIT.thirteenOrphans, fan: "limit" }] };
-  }
-
-  return null;
+  return isThirteenOrphans(counts)
+    ? { fan: "limit", entries: [{ name: LIMIT.thirteenOrphans, fan: "limit" }] }
+    : null;
 }
 
 const DRAGON_LABEL: Record<DragonName, string> = {

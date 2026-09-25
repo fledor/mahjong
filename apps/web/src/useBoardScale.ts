@@ -181,9 +181,11 @@ export function useBoardScale(
       if (handRowRef?.current) resizeObserver.observe(handRowRef.current);
       if (handFooterRef?.current) resizeObserver.observe(handFooterRef.current);
     }
+    window.addEventListener("resize", update);
     window.addEventListener("orientationchange", update);
     return () => {
       resizeObserver.disconnect();
+      window.removeEventListener("resize", update);
       window.removeEventListener("orientationchange", update);
     };
   }, [

@@ -6,3 +6,4 @@ export * from "./wenzhou.js";
 export * from "./game.js";
 export * from "./bot.js";
 export * from "./redact.js";
+export * from "./hand-structure.js";

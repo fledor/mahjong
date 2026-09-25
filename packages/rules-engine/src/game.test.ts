@@ -2506,3 +2506,30 @@ describe("Wenzhou completion hints", () => {
     expect(waits.map(wait => wait.tile)).toEqual([parseTile("fa"), parseTile("bai")]);
   });
 });
+
+
+describe("fixed meld scoring across game paths", () => {
+  it("keeps hints, minimum fan, and settlement consistent with the declared chi", () => {
+    const state = makeState([empty(), parseHand("3w 4w 5w 3w 4w 5w dong dong dong bei"), empty(), empty()], {
+      prevalentWind: "bei", discards: 4, minFan: 4, current: 0, phase: "discard",
+    });
+    state.players[0]!.concealed[parseTile("bei")] = 1;
+    state.players[1]!.melds = [{ kind: "chi", tiles: ["3w", "4w", "5w"].map(parseTile), exposed: true }];
+    expect(currentWaits(state, 1).find(wait => wait.tile === parseTile("bei"))?.fan).toBe(3);
+    const rejected = applyAction(state, 0, { type: "discard", tile: parseTile("bei") });
+    expect(rejected.openClaims).not.toContainEqual({ seat: 1, type: "hu" });
+    const accepted = applyAction({ ...state, minFan: 3 }, 0, { type: "discard", tile: parseTile("bei") });
+    expect(accepted.openClaims).toContainEqual({ seat: 1, type: "hu" });
+    const won = applyAction(accepted, 1, { type: "claim", meld: [] });
+    expect(scoreWinner(won)?.fan).toBe(3);
+    expect(settleScore(won)?.base).toBe(8);
+  });
+
+  it("offers Thirteen Orphans through the same eligibility path as scoring", () => {
+    const hand = parseHand("1w 9w 1t 9t 1o 9o dong nan xi bei zhong fa bai 1w");
+    const state = makeState([hand, empty(), empty(), empty()], { phase: "discard", current: 0, allowSelfDrawWin: true, discards: 4, minFan: 10 });
+    expect(canWin(state.players[0]!)).toBe(true);
+    expect(getLegalActions(state, 0)).toContainEqual({ type: "zimo" });
+    expect(scoreWinner(applyAction(state, 0, { type: "zimo" }))?.entries).toEqual([{ name: "Thirteen Orphans", fan: "limit" }]);
+  });
+});
