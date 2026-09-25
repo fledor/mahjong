@@ -376,6 +376,7 @@ export function MobileLandscapeBoard({
                   type="button"
                   className={`ml-icon-btn${isFullscreen ? " ml-icon-btn--active" : ""}`}
                   onClick={onToggleFullscreen}
+                  data-fullscreen-toggle
                   aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
                 >
                   <span className="pixel-rotate-icon" />
@@ -431,7 +432,7 @@ export function MobileLandscapeBoard({
 
               <div className="ml-felt-center">
                 <span className="ml-felt-wind-glyph">{WIND_GLYPH_ML[game.prevalentWind]}</span>
-                <span className="ml-felt-status">{shortStatus}</span>
+                <span className="ml-felt-status">{shortStatus.endsWith(" TURN") ? <>{shortStatus.slice(0, -5)}<br />TURN</> : shortStatus}</span>
               </div>
               {showTurnTimer && <TurnTimer deadlineAt={deadlineAt!} />}
 

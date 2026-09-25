@@ -175,6 +175,9 @@ The Vite plugin adds content-hashed JS/CSS filenames to the built worker.
 An offline load requires a prior completed online installation. Online
 multiplayer still requires its server connection. The installed app requests
 fullscreen display, with browser-dependent fallback to standalone mode.
+On the first tap in an installed app, the client requests immersive fullscreen
+with hidden navigation UI. Browser tabs keep fullscreen manual. An explicit
+exit is respected for the rest of the session.
 
 Keep the tile and font lists in `public/sw.js` aligned with the vendored
 files when adding assets. Preserve their license notices.

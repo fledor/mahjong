@@ -1204,9 +1204,13 @@ function WinBanner({
                           ) : <>2<sup>{score.fan}</sup></>}
                         </>
                       )}
-                      {settlement.base === 256 ? " (cap)" : ""}
+                      {settlement.base === 2 ** game.fanCap ? " (capped)" : ""}
                     </span>
                     <span className="win-val">= {settlement.base} points</span>
+                  </li>
+                  <li>
+                    <span>{game.fanCap}-fan cap</span>
+                    <span className="win-val">{2 ** game.fanCap} points</span>
                   </li>
                 </ul>
                 <div className="win-subheading">Payments to {seatDisplayName(game.winner, mySeat, lobbySeats)}</div>
@@ -1235,7 +1239,7 @@ function WinBanner({
                     </li>
                   ))}
                   <li className="win-payment-total">
-                    <span>{seatDisplayName(game.winner, mySeat, lobbySeats)} receives</span>
+                    <span>{game.winner === mySeat ? "You receive" : `${seatDisplayName(game.winner, mySeat, lobbySeats)} receives`}</span>
                     <span className="win-val">+{settlement.points} points</span>
                   </li>
                 </ul>
@@ -2196,7 +2200,7 @@ function App() {
   const [lockedFanHovered, setLockedFanHovered] = useState(false);
   const [maxFanHovered, setMaxFanHovered] = useState(false);
   const [settingsSummaryHovered, setSettingsSummaryHovered] = useState(false);
-  const { isFullscreen, isSupported: fullscreenSupported, toggleFullscreen } = useFullscreen();
+  const { isFullscreen, isInstalled, isSupported: fullscreenSupported, toggleFullscreen } = useFullscreen();
   const { isSupported: orientationLockSupported, toggleOrientation } = useOrientationLock();
   // Offer fullscreen when entering landscape during a game, where browser chrome limits height.
   const [rotatePromptDismissed, setRotatePromptDismissed] = useState(false);
@@ -2204,13 +2208,14 @@ function App() {
     if (isPortrait) setRotatePromptDismissed(false);
   }, [isPortrait]);
   const rotateFullscreenPromptOpen =
-    !showMenu && isMobile && fullscreenSupported && !isPortrait && !isFullscreen && !rotatePromptDismissed;
+    !showMenu && isMobile && fullscreenSupported && !isInstalled && !isPortrait && !isFullscreen && !rotatePromptDismissed;
   // Reuse the same fullscreen control on the menu and board.
   const fullscreenButton = isMobile && fullscreenSupported && (
     <button
       type="button"
       className={`fullscreen-button${isFullscreen ? " fullscreen-button--active" : ""}`}
       onClick={toggleFullscreen}
+      data-fullscreen-toggle
       aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
     >
       <span className="fullscreen-bracket fullscreen-bracket--tl" />
@@ -2889,7 +2894,7 @@ function App() {
                 />
                 <div className="prompt-box">
                   <span className="prompt-glyph">{WIND_GLYPH[game.prevalentWind]}</span>
-                  <span className="prompt-text">{status}</span>
+                  <span className="prompt-text">{isMobile && status.endsWith(" TURN") ? <>{status.slice(0, -5)}<br />TURN</> : status}</span>
                 </div>
                 {flashLive && (
                   <DiscardFlash

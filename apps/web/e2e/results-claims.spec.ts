@@ -45,3 +45,49 @@ test('winning tiles retain their proportions and stay inside the result card', a
   }
   await expect.poll(() => tiles.locator('img').evaluateAll(images => images.every(img => (img as HTMLImageElement).naturalWidth > 0))).toBe(true);
 });
+
+for (const { fanCap, halfSpicy, limit, points, capped } of [
+  { fanCap: 5, halfSpicy: false, limit: false, points: 32, capped: true },
+  { fanCap: 10, halfSpicy: false, limit: false, points: 256, capped: false },
+  { fanCap: 10, halfSpicy: true, limit: false, points: 64, capped: false },
+  { fanCap: 8, halfSpicy: false, limit: true, points: 256, capped: true },
+  { fanCap: 13, halfSpicy: true, limit: true, points: 8192, capped: true },
+]) {
+  test(`score explains ${fanCap}-fan cap, half spicy ${halfSpicy}, limit ${limit}`, async ({ page }) => {
+    const game = createGame({ seed: 1, fanCap, halfSpicy });
+    game.phase = 'won';
+    game.winner = 0;
+    game.winnerType = 'zimo';
+    game.players[0]!.concealed = parseHand(limit
+      ? '1w 9w 1t 9t 1o 9o dong dong nan xi bei zhong fa bai'
+      : '1w 2w 3w 4w 5w 6w 7w 8w 9w 2w 3w 4w dong dong');
+    game.players[0]!.flowers = limit ? [] : [34, 38];
+    const saved = JSON.stringify({ config: { ...DEFAULT_MATCH_CONFIG, fanCap, halfSpicy }, game, started: true }, jsonReplacer);
+    await page.addInitScript(value => sessionStorage.setItem('mahjong-solo-session', value), saved);
+    await page.goto('/');
+    const base = page.locator('.win-base li').first();
+    await expect(base).toContainText(`= ${points} points`);
+    if (capped) await expect(base).toContainText('(capped)');
+    else await expect(base).not.toContainText('(capped)');
+    await expect(page.locator('.win-base li').last()).toHaveText(`${fanCap}-fan cap${2 ** fanCap} points`);
+    await expect(page.locator('.win-payment-total')).toContainText('You receive');
+    await expect(page.locator('.win-payment-total')).not.toContainText('You receives');
+  });
+}
+
+test('mobile center turn announcement puts TURN on its own line', async ({ page }) => {
+  const game = createGame({ seed: 1 });
+  game.phase = 'claim';
+  game.lastDiscard = { seat: 3, tile: parseTile('zhong') };
+  game.provisionalClaim = { seat: 0, type: 'peng' };
+  game.openClaims = [];
+  const saved = JSON.stringify({ config: DEFAULT_MATCH_CONFIG, game, started: true }, jsonReplacer);
+  await page.addInitScript(value => sessionStorage.setItem('mahjong-solo-session', value), saved);
+  // Freeze automatic game advancement while measuring the announcement.
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
+  await page.goto('/');
+  const status = page.locator('.prompt-text, .ml-felt-status').first();
+  await expect(status).toHaveText("BOT 4'STURN");
+  await expect(status.locator('br')).toHaveCount(1);
+});

@@ -88,51 +88,72 @@ export function usePortraitLayout(): boolean {
   return isPortrait;
 }
 
-function isDisplayModeFullscreen(): boolean {
-  return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(display-mode: fullscreen)").matches;
+function isInstalledDisplayMode(): boolean {
+  return window.matchMedia("(display-mode: fullscreen), (display-mode: standalone)").matches;
 }
 
 /* Fullscreen requests must run directly from a user gesture. Gate the control on API availability
  * and permissions. */
-export function useFullscreen(): { isFullscreen: boolean; isSupported: boolean; toggleFullscreen: () => void } {
+export function useFullscreen(): { isFullscreen: boolean; isInstalled: boolean; isSupported: boolean; toggleFullscreen: () => void } {
   const isSupported =
     typeof document !== "undefined" &&
     typeof document.documentElement.requestFullscreen === "function" &&
     document.fullscreenEnabled !== false;
+  const [isInstalled] = useState(isInstalledDisplayMode);
   const [isFullscreen, setIsFullscreen] = useState(
-    () => isDisplayModeFullscreen() || (isSupported && document.fullscreenElement !== null),
+    () => isSupported && document.fullscreenElement != null,
   );
   // Resync on visibility changes because some browsers exit fullscreen without firing
   // fullscreenchange.
   useEffect(() => {
-    const resync = () => setIsFullscreen(isDisplayModeFullscreen() || (isSupported && document.fullscreenElement !== null));
+    const resync = () => setIsFullscreen(isSupported && document.fullscreenElement != null);
     if (isSupported) {
       document.addEventListener("fullscreenchange", resync);
       document.addEventListener("visibilitychange", resync);
     }
-    const mql = typeof window !== "undefined" && typeof window.matchMedia === "function" ? window.matchMedia("(display-mode: fullscreen)") : null;
-    mql?.addEventListener("change", resync);
     return () => {
       if (isSupported) {
         document.removeEventListener("fullscreenchange", resync);
         document.removeEventListener("visibilitychange", resync);
       }
-      mql?.removeEventListener("change", resync);
     };
   }, [isSupported]);
   // Prevent overlapping requests while the browser's fullscreen state is still changing.
   const togglePending = useRef(false);
+  const autoAttempted = useRef(false);
+  useEffect(() => {
+    if (!isInstalled || !isSupported) return;
+    const enterOnFirstTap = (event: MouseEvent) => {
+      if (!event.isTrusted || autoAttempted.current) return;
+      autoAttempted.current = true;
+      // The explicit control handles its own request; exiting must not trigger re-entry.
+      if (document.fullscreenElement || togglePending.current ||
+          (event.target instanceof Element && event.target.closest("[data-fullscreen-toggle]"))) return;
+      togglePending.current = true;
+      const settle = () => {
+        togglePending.current = false;
+        setIsFullscreen(document.fullscreenElement != null);
+      };
+      try {
+        document.documentElement.requestFullscreen({ navigationUI: "hide" }).then(settle, settle);
+      } catch {
+        settle();
+      }
+    };
+    document.addEventListener("click", enterOnFirstTap, true);
+    return () => document.removeEventListener("click", enterOnFirstTap, true);
+  }, [isInstalled, isSupported]);
   const toggleFullscreen = () => {
     if (!isSupported || togglePending.current) return;
     togglePending.current = true;
     const settle = () => {
       togglePending.current = false;
-      setIsFullscreen(document.fullscreenElement !== null);
+      setIsFullscreen(document.fullscreenElement != null);
     };
     // Read live DOM state in case the displayed state has fallen behind.
     try {
       // Release the pending guard on synchronous throws as well as promise rejection.
-      const action = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+      const action = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: "hide" });
       action.then(settle, settle);
     } catch {
       settle();
@@ -154,7 +175,7 @@ export function useFullscreen(): { isFullscreen: boolean; isSupported: boolean; 
     root.setProperty("--safe-bottom", cs.paddingBottom || "0px");
     document.body.removeChild(probe);
   }, []);
-  return { isFullscreen, isSupported, toggleFullscreen };
+  return { isFullscreen, isInstalled, isSupported, toggleFullscreen };
 }
 
 /* Orientation locking is manual and best-effort; the caller gates it on fullscreen. */
