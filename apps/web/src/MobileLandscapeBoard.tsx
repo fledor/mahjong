@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   currentHandFan,
+  prospectiveMcrScore,
   currentlyOfferedClaims,
   getLegalActions,
   type Action,
@@ -118,7 +119,7 @@ function OppCard({
         <span className="ml-opp-backs-count">{count}</span>
       </div>
       <MeldGroup
-        melds={player.melds}
+        melds={player.melds.map(meld => !meld.exposed ? { ...meld, hidden: true } : meld)}
         flowers={player.flowers}
         rotation={0}
         tileSize={MELD_TILE}
@@ -177,18 +178,22 @@ export function MobileLandscapeBoard({
   const myOfferedClaim =
     game.phase === "claim" ? currentlyOfferedClaims(game.openClaims).find((c) => c.seat === mySeat) : undefined;
   const myClaim = myOfferedClaim !== undefined;
+  const isMyFlowerTurn = game.phase === "flower" && game.current === mySeat;
   const isMyDiscardTurn = game.phase === "discard" && game.current === mySeat;
   const isMyTurn = game.current === mySeat && (game.phase === "discard" || game.phase === "draw");
   const isMyMaidiTurn = game.phase === "maidi" && game.maidiActive === null && mySeat === game.dealer;
   const isMyDingdiTurn = game.phase === "maidi" && game.maidiActive === true && game.dingdiPending.includes(mySeat);
-  const showTurnTimer = deadlineAt !== null && (isMyDiscardTurn || myClaim || isMyMaidiTurn || isMyDingdiTurn);
+  const showTurnTimer = deadlineAt !== null && (isMyFlowerTurn || isMyDiscardTurn || myClaim || isMyMaidiTurn || isMyDingdiTurn);
 
   const legalActions =
-    isMyDiscardTurn || myClaim || isMyMaidiTurn || isMyDingdiTurn ? getLegalActions(game, mySeat) : [];
+    isMyFlowerTurn || isMyDiscardTurn || myClaim || isMyMaidiTurn || isMyDingdiTurn ? getLegalActions(game, mySeat) : [];
+  const flowerActions = isMyFlowerTurn ? legalActions : [];
   const canMaidi = isMyMaidiTurn && legalActions.some((a) => a.type === "maidi");
   const canDingdi = isMyDingdiTurn && legalActions.some((a) => a.type === "dingdi");
   const canZimo = isMyDiscardTurn && legalActions.some((a) => a.type === "zimo");
-  const zimoFan = canZimo ? currentHandFan(game, mySeat, true) : null;
+  const mcrCurrentScore = game.ruleset === "mcr" && isMyDiscardTurn && game.allowSelfDrawWin ? prospectiveMcrScore(game, mySeat, human, true, game.lastDraw) : null;
+  const unqualifiedPoints = mcrCurrentScore && !mcrCurrentScore.canWin ? mcrCurrentScore.qualifyingPoints : null;
+  const zimoFan = canZimo ? game.ruleset === "mcr" ? mcrCurrentScore?.qualifyingPoints ?? null : currentHandFan(game, mySeat, true) : null;
   const canFlowerWin = isMyDiscardTurn && legalActions.some((a) => a.type === "flower-win");
   const gangActions = isMyDiscardTurn ? legalActions.filter((a) => a.type === "gang") : [];
   const gangTiles = gangActions.map((a) => (a.type === "gang" ? gangActionTiles(a, human, game) : []));
@@ -212,6 +217,7 @@ export function MobileLandscapeBoard({
     isMyDiscardTurn && (legalDiscardTiles === null || legalDiscardTiles.has(tile));
 
   const optionCount =
+    flowerActions.length +
     gangActions.length +
     claimActions.length +
     (myClaim && claimType === "hu" ? 1 : 0) +
@@ -325,7 +331,7 @@ export function MobileLandscapeBoard({
                 MAHJONG
               </button>
               <span className="ml-header-divider" />
-              <span className="ml-header-ruleset">{wenzhou ? "WENZHOU" : "HONG KONG"}</span>
+              <span className="ml-header-ruleset">{wenzhou ? "WENZHOU" : game.ruleset === "mcr" ? "MCR" : "HONG KONG"}</span>
             </div>
             <div className="ml-header-box ml-header-stats">
               <span className="ml-stat">
@@ -484,8 +490,11 @@ export function MobileLandscapeBoard({
                     {claimPanelActive ? `${optionCount} OPTION${optionCount === 1 ? "" : "S"}` : "NONE AVAILABLE"}
                   </span>
                 </div>
+                {unqualifiedPoints !== null && <p className="mcr-qualification">{unqualifiedPoints}/8 points. Discard to improve.</p>}
                 {claimPanelActive ? (
                   <div className="ml-claim-options">
+                    {isMyFlowerTurn && game.pendingFlower != null && <Tile face={tileFace(game.pendingFlower)} w={CLAIM_TILE.w} h={CLAIM_TILE.h} highlight />}
+                    {flowerActions.map(action => <button type="button" className="ml-claim-btn" key={action.type} onClick={() => dispatch(action)}>{action.type === "replace-flower" ? "REPLACE FLOWER" : "DISCARD FLOWER"}</button>)}
                     {canMaidi && (
                       <>
                         <button type="button" className="ml-claim-btn" onClick={() => dispatch({ type: "maidi" })}>
@@ -549,7 +558,7 @@ export function MobileLandscapeBoard({
                       claimActions.map((action, i) =>
                         action.type === "claim" ? (
                           <button type="button" className="ml-claim-option" key={i} onClick={() => dispatch(action)}>
-                            <span className="ml-claim-option-label">{claimButtonLabel}</span>
+                            <span className="ml-claim-option-label">{claimType === "gang" && action.meld.length === 3 ? "PENG" : claimButtonLabel}</span>
                             {action.meld.map((tile, j) => (
                               <Tile face={tileFace(tile)} w={CLAIM_TILE.w} h={CLAIM_TILE.h} key={j}
                                 highlight={game.lastDiscard !== null && j === action.meld.indexOf(game.lastDiscard.tile)} />

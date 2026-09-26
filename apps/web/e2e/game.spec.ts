@@ -12,7 +12,7 @@ async function solo(page: Page) {
   await expect(page.locator(':is(.hand-row, .ml-hand-row)')).toBeVisible();
 }
 
-for (const ruleset of ['Hong Kong', 'Wenzhou']) {
+for (const ruleset of ['Hong Kong', 'Wenzhou', 'MCR']) {
   test(`${ruleset} solo starts, discards, and restores on reload`, async ({ page, browserName }) => {
     if (browserName === 'webkit') test.setTimeout(60_000);
     await page.goto('/');
@@ -20,6 +20,10 @@ for (const ruleset of ['Hong Kong', 'Wenzhou']) {
     await page.getByRole('button', { name: 'Play solo', exact: true }).click();
     await page.getByRole('button', { name: 'Start game', exact: true }).click();
     await expect(page.locator(':is(.hand-row, .ml-hand-row)')).toBeVisible();
+    if (ruleset === 'MCR') {
+      await expect.poll(() => page.evaluate(() => ['discard', 'flower'].includes(JSON.parse(sessionStorage.getItem('mahjong-solo-session')!).game.phase))).toBe(true);
+      while (await page.getByRole('button', { name: /replace flower/i }).count()) await page.getByRole('button', { name: /replace flower/i }).click();
+    }
     await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('mahjong-solo-session')!).game.phase)).toBe('discard');
     const hand = page.locator(':is(.hand-row, .ml-hand-row) .hand-tile-wrap').first();
     await tapTile(hand);
@@ -33,9 +37,11 @@ for (const ruleset of ['Hong Kong', 'Wenzhou']) {
   });
 }
 
-test('two players join and restore the same seat after reload', async ({ page, context }) => {
+for (const ruleset of ['Hong Kong', 'MCR']) {
+test(`${ruleset} players join and restore the same seat after reload`, async ({ page, context }) => {
   test.setTimeout(60_000);
   await page.goto('/');
+  await page.getByRole('button', { name: ruleset, exact: true }).click();
   await page.getByRole('button', { name: 'Play online', exact: true }).click();
   await page.locator('.setup-name-section input').fill('Host');
   await page.getByRole('button', { name: 'Create', exact: true }).click();
@@ -70,6 +76,7 @@ test('two players join and restore the same seat after reload', async ({ page, c
   expect(await guest.evaluate(() => sessionStorage.getItem('mahjong-mp-session'))).toBe(before);
   await expect(guest.getByRole('status').filter({ hasText: 'Connecting' })).toHaveCount(0);
 });
+}
 
 test('installed app reloads and plays solo offline', async ({ page, context, browserName }) => {
   test.skip(browserName !== 'chromium', 'Offline service-worker automation runs in Chromium.');

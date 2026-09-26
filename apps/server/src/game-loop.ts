@@ -26,6 +26,7 @@ function actingSeats(game: GameState): Seat[] {
       return game.maidiActive === null ? [game.dealer] : game.dingdiPending;
     case "draw":
     case "discard":
+    case "flower":
       return [game.current];
     case "claim":
       return currentlyOfferedClaims(game.openClaims).map((c) => c.seat);
@@ -137,6 +138,8 @@ function actionsEqual(a: Action, b: Action): boolean {
     case "draw":
     case "zimo":
     case "flower-win":
+    case "replace-flower":
+    case "discard-flower":
     case "pass":
     case "maidi":
     case "skip-maidi":

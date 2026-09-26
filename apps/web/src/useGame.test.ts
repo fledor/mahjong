@@ -18,3 +18,20 @@ it('restores the eight-fan limit of sessions saved before configurable caps', ()
   expect(restored.game.fanCap).toBe(8);
   expect(restored.game.players[0]!.concealed).toEqual(game.players[0]!.concealed);
 });
+
+it('restores the pinned MCR version without applying Hong Kong settings', () => {
+  const game = createGame({ ruleset: 'mcr', seed: 2 });
+  const saved = JSON.stringify({ config: { ...DEFAULT_MATCH_CONFIG, ruleset: 'mcr' }, game, started: true }, jsonReplacer);
+  vi.stubGlobal('sessionStorage', { getItem: () => saved });
+  const restored = loadStoredSolo()!;
+  expect(restored.game.ruleset).toBe('mcr');
+  expect(restored.game.mcrRulesVersion).toBe('wmo-2014');
+  expect(restored.config.minFan).toBe(8);
+});
+
+it('does not reinterpret an unknown saved MCR edition', () => {
+  const game = { ...createGame({ ruleset: 'mcr' }), mcrRulesVersion: 'unknown' };
+  const saved = JSON.stringify({ config: { ...DEFAULT_MATCH_CONFIG, ruleset: 'mcr' }, game, started: true }, jsonReplacer);
+  vi.stubGlobal('sessionStorage', { getItem: () => saved });
+  expect(loadStoredSolo()).toBeNull();
+});

@@ -216,3 +216,22 @@ test('each human seat gets an untimed first discard, then a capped bank', async 
     assert.deepEqual(c.room.hasDiscardedThisHand, [false, false, false, false]);
   }
 });
+
+test('MCR starts with its own rules and validates flower decisions', async () => {
+  const c = await host();
+  c.send({ type: 'startGame', config: { ...DEFAULT_MATCH_CONFIG, ruleset: 'mcr' } });
+  const { game } = await c.take('state');
+  assert.equal(game.ruleset, 'mcr');
+  assert.equal(game.mcrRulesVersion, 'wmo-2014');
+  assert.equal(game.minFan, 8);
+  const seat = c.session.seat;
+  c.room.game.current = seat;
+  c.room.game.phase = 'flower';
+  c.room.game.pendingFlower = 34;
+  c.room.game.players[seat].flowers = [];
+  c.send({ type: 'action', action: { type: 'discard-flower' } });
+  const after = (await c.take('state')).game;
+  assert.equal(after.phase, 'draw');
+  assert.equal(after.players[seat].discards.at(-1), 34);
+  assert.equal(after.pendingFlower, null);
+});

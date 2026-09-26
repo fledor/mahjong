@@ -1,3 +1,4 @@
+import { bestMcrDiscard, mcrClaimHasQualifiedWait } from "./mcr-bot.js";
 import { TILE_TYPE_COUNT, TileId } from "./tiles.js";
 import { calculateShanten, calculateWenzhouShanten } from "./shanten.js";
 import { isWildcard } from "./wenzhou.js";
@@ -46,6 +47,7 @@ export function autoActingSeats(state: GameState, isBotSeat: (seat: Seat) => boo
       return state.dingdiPending.filter(isBotSeat);
     case "draw":
       return [state.current];
+    case "flower":
     case "discard":
       return isBotSeat(state.current) ? [state.current] : [];
     case "claim":
@@ -63,6 +65,7 @@ const BOT_DINGDI_CHANCE = 0.5;
 
 export function autoAction(state: GameState, seat: Seat): Action {
   const legal = getLegalActions(state, seat);
+  if (state.phase === "flower") return legal.find(action => action.type === "replace-flower") ?? legal[0]!;
 
   if (state.phase === "maidi") {
     if (state.maidiActive === null) {
@@ -87,7 +90,10 @@ export function autoAction(state: GameState, seat: Seat): Action {
       if (own.type === "hu" || own.type === "gang") {
         return claims[0]!;
       }
-      if (Math.random() < BOT_CLAIM_CHANCE) {
+      if (state.ruleset === "mcr") {
+        const qualified = claims.find(action => action.type === "claim" && mcrClaimHasQualifiedWait(state, seat, action.meld));
+        if (qualified) return qualified;
+      } else if (Math.random() < BOT_CLAIM_CHANCE) {
         return claims[Math.floor(Math.random() * claims.length)]!;
       }
     }
@@ -99,7 +105,7 @@ export function autoAction(state: GameState, seat: Seat): Action {
   if (draw) return draw;
 
   const discardTiles = legal.filter((a) => a.type === "discard").map((a) => a.tile);
-  const best = bestDiscard(state.players[state.current]!, state.ruleset, state.jokerTile, discardTiles);
+  const best = state.ruleset === "mcr" ? bestMcrDiscard(state, seat, discardTiles) : bestDiscard(state.players[state.current]!, state.ruleset, state.jokerTile, discardTiles);
   if (best !== null) return { type: "discard", tile: best };
 
   return { type: "discard", tile: discardTiles[Math.floor(Math.random() * discardTiles.length)]! };

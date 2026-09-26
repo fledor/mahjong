@@ -17,8 +17,8 @@ export function isClientMessage(v: unknown): v is ClientMessage {
     case "nextHand": return true;
     case "startGame": {
       const c = v.config;
-      return object(c) && (c.ruleset === "hongkong" || c.ruleset === "wenzhou") &&
-        integer(c.minFan, 0, 5) && integer(c.gameLengthRounds, 0, 8) &&
+      return object(c) && (c.ruleset === "hongkong" || c.ruleset === "wenzhou" || c.ruleset === "mcr") &&
+        integer(c.minFan, 0, c.ruleset === "mcr" ? 8 : 5) && integer(c.gameLengthRounds, 0, 8) &&
         (c.fanCap === undefined || [5, 8, 10, 13].includes(c.fanCap as number)) &&
         integer(c.timeBankSeconds, 5, 60) && integer(c.timeBankIncrementSeconds, 0, 10) &&
         ["useFlowers", "noFlowersBonus", "halfSpicy", "consecutiveDealerBonus", "timersEnabled"].every(k => typeof c[k] === "boolean") &&
@@ -31,6 +31,7 @@ export function isClientMessage(v: unknown): v is ClientMessage {
       const a = v.action;
       if (!object(a)) return false;
       switch (a.type) {
+        case "replace-flower": case "discard-flower":
         case "draw": case "zimo": case "flower-win": case "pass":
         case "maidi": case "skip-maidi": case "dingdi": case "skip-dingdi": return true;
         case "discard": return tile(a.tile);

@@ -1,3 +1,4 @@
+import { McrReference } from "./McrReference";
 import { winningPatternIndices } from "./winningPattern";
 import { AboutOverlay, ConfirmLeaveOverlay, RotateFullscreenOverlay, InfoOverlay } from "./Overlays";
 import { AmbientTileLayer } from "./AmbientTileLayer";
@@ -49,6 +50,8 @@ import {
   lockedInFan,
   nextHandConfig,
   scoreWinner,
+  scoreMcrWinner,
+  prospectiveMcrScore,
   seatWindOf,
   settleScore,
   SIMPLIFIED_WENZHOU_RULES,
@@ -67,7 +70,7 @@ import {
   type WenzhouRules,
   type WindName,
 } from "@mahjong/rules-engine";
-import { DEFAULT_MATCH_CONFIG, type LobbySeat, type MatchConfig } from "@mahjong/protocol";
+import { normalizeMatchConfig, DEFAULT_MATCH_CONFIG, type LobbySeat, type MatchConfig } from "@mahjong/protocol";
 import {
   Fragment,
   useCallback,
@@ -317,7 +320,7 @@ export function MeldGroup({
     <div className={`meld-row${rotClass}`}>
       {melds.map((meld, i) => (
         <span className="meld" key={i}>
-          {meld.tiles.map((tile, j) => (
+          {meld.tiles.map((tile, j) => meld.hidden ? <BackTile side="bottom" size={tileSize} key={j} /> : (
             <Tile
               face={tileFace(tile)}
               w={tileSize.w}
@@ -399,7 +402,7 @@ function OpponentPanel({
         {/* Reserve meld height even when empty so the first meld cannot move the felt. */}
         <div className="opp-meld-reserve">
           <MeldGroup
-            melds={player.melds}
+            melds={player.melds.map(meld => !meld.exposed ? { ...meld, hidden: true } : meld)}
             flowers={player.flowers}
             rotation={ROTATION[side]}
             hoveredTile={hoveredTile}
@@ -418,7 +421,7 @@ function OpponentPanel({
           <>
             <div className="opp-meld-box">
               <MeldGroup
-                melds={player.melds}
+                melds={player.melds.map(meld => !meld.exposed ? { ...meld, hidden: true } : meld)}
                 flowers={player.flowers}
                 rotation={ROTATION[side]}
                 hoveredTile={hoveredTile}
@@ -432,7 +435,7 @@ function OpponentPanel({
             {backs}
             <div className="opp-meld-box">
               <MeldGroup
-                melds={player.melds}
+                melds={player.melds.map(meld => !meld.exposed ? { ...meld, hidden: true } : meld)}
                 flowers={player.flowers}
                 rotation={ROTATION[side]}
                 hoveredTile={hoveredTile}
@@ -485,7 +488,7 @@ function OpponentListItem({
       </div>
       <div className="opp-list-melds">
         <MeldGroup
-          melds={player.melds}
+          melds={player.melds.map(meld => !meld.exposed ? { ...meld, hidden: true } : meld)}
           flowers={player.flowers}
           rotation={0}
           hoveredTile={hoveredTile}
@@ -567,6 +570,9 @@ function ActionOverlay({
   canZimo,
   zimoFan,
   canFlowerWin,
+  flowerActions,
+  pendingFlower,
+  unqualifiedPoints,
   gangActions,
   gangTiles,
   myClaim,
@@ -582,6 +588,9 @@ function ActionOverlay({
   canZimo: boolean;
   zimoFan: number | "limit" | null;
   canFlowerWin: boolean;
+  flowerActions: Action[];
+  pendingFlower: TileId | null;
+  unqualifiedPoints: number | null;
   gangActions: Action[];
   gangTiles: TileId[][];
   myClaim: boolean;
@@ -629,6 +638,9 @@ function ActionOverlay({
             }}
           >
             <div className="action-overlay-card">
+              {unqualifiedPoints !== null && <span className="mcr-qualification">{unqualifiedPoints}/8 points. Discard to improve.</span>}
+              {pendingFlower !== null && <Tile face={tileFace(pendingFlower)} w={32} h={44} highlight />}
+              {flowerActions.map(action => <button type="button" className="btn-pixel btn-pixel--sm" key={action.type} onClick={() => dispatch(action)}>{action.type === "replace-flower" ? "Replace flower" : "Discard flower"}</button>)}
               {canMaidi && (
                 <>
                   <button
@@ -1083,12 +1095,13 @@ function WinBanner({
   const cardRef = useRef<HTMLDivElement>(null);
   useFitScale(cardRef, true, 16);
   const [activeFan, setActiveFan] = useState<number | null>(null);
+  const [hoveredMcrFan, setHoveredMcrFan] = useState<number | null>(null);
   const settlement = settleScore(game);
   const finalStandings = gameOver && (
     <div className="win-score">
       <div className="win-fan">Final results</div>
       <ul>
-        {[...game.scores]
+        {[...(nextHandConfig(game).scores ?? game.scores)]
           .map((pts, seatIndex) => ({ seat: seatIndex as Seat, pts }))
           .sort((a, b) => b.pts - a.pts)
           .map(({ seat, pts }) => (
@@ -1134,12 +1147,27 @@ function WinBanner({
   }
   if (game.phase !== "won" || game.winner === null || game.winnerType === null) return null;
   const score = scoreWinner(game);
+  const mcrScore = scoreMcrWinner(game);
   const counts = fullHandCounts(game.players[game.winner]!);
   if (game.winnerType === "hu" && game.winningTile !== null) counts[game.winningTile]!++;
-  const winHandTiles = [...tilesFromCounts(counts), ...game.players[game.winner]!.flowers];
+  const winHandTiles = [...(mcrScore ? mcrScore.decomposition.groups.flatMap(group => group.tiles) : tilesFromCounts(counts)), ...game.players[game.winner]!.flowers];
+  const winningTileIndex = game.winningTile === null ? -1 : mcrScore
+    ? mcrScore.decomposition.groups.slice(0, mcrScore.winningGroup).reduce((sum, group) => sum + group.tiles.length, 0) + mcrScore.decomposition.groups[mcrScore.winningGroup]!.tiles.indexOf(game.winningTile)
+    : winHandTiles.indexOf(game.winningTile);
   const activeEntry = activeFan === null ? null : score?.entries[activeFan];
-  const relevantTiles = activeEntry ? winningPatternIndices(game, activeEntry.name, winHandTiles) : null;
-  const winningTileIndex = game.winningTile === null ? -1 : winHandTiles.indexOf(game.winningTile);
+  const activeMcrFan = activeFan ?? hoveredMcrFan;
+  const mcrEntry = activeMcrFan === null ? null : mcrScore?.entries[activeMcrFan];
+  const relevantTiles = mcrEntry && mcrScore ? (() => {
+    const indices = new Set<number>();
+    let offset = 0;
+    mcrScore.decomposition.groups.forEach((group, index) => {
+      if (mcrEntry.groups.includes(index)) group.tiles.forEach((tile, position) => { if (mcrEntry.tiles.includes(tile)) indices.add(offset + position); });
+      offset += group.tiles.length;
+    });
+    if (mcrEntry.id === "flower-tiles") for (let i = offset; i < winHandTiles.length; i++) indices.add(i);
+    else if (!mcrEntry.groups.length && mcrEntry.tiles.length) indices.add(winningTileIndex);
+    return indices;
+  })() : activeEntry ? winningPatternIndices(game, activeEntry.name, winHandTiles) : null;
   // Simplified Wenzhou displays win counts; scoring tiers use point totals.
   const scoringTiers = game.wenzhouRules?.scoringTiers ?? false;
   const wenzhouTally = game.ruleset === "wenzhou" && (
@@ -1247,6 +1275,21 @@ function WinBanner({
             )}
           </div>
         )}
+        {mcrScore && <div className="win-score">
+          <div className="win-fan">{mcrScore.totalPoints} points</div>
+          <p>{mcrScore.qualifyingPoints} qualifying points{mcrScore.flowerPoints ? ` + ${mcrScore.flowerPoints} flower points` : ""}</p>
+          <ul>{mcrScore.entries.map((entry, index) => <li key={`${entry.id}-${index}`}>
+            <button type="button" className="win-fan-trigger" onClick={() => setActiveFan(activeFan === index ? null : index)} onMouseEnter={() => setHoveredMcrFan(index)} onMouseLeave={() => setHoveredMcrFan(null)} onFocus={() => setHoveredMcrFan(index)} onBlur={() => setHoveredMcrFan(null)}>
+              <span>{entry.name}</span><span className="win-val">{entry.points} {entry.points === 1 ? "point" : "points"}</span>
+            </button>
+          </li>)}</ul>
+          {settlement && <><div className="win-subheading">Payments to {seatDisplayName(game.winner, mySeat, lobbySeats)}</div>
+            <ul>{settlement.payments.map(payment => <li key={payment.seat}>
+              <span>{seatDisplayName(payment.seat, mySeat, lobbySeats)}{game.winnerType === "hu" && payment.seat === game.discarderSeat ? " · discard" : ""}<small> · 8{payment.points > 8 ? ` + ${mcrScore.totalPoints}` : ""}</small></span>
+              <span className="win-val">−{payment.points}</span>
+            </li>)}<li><span>{game.winner === mySeat ? "You receive" : `${seatDisplayName(game.winner, mySeat, lobbySeats)} receives`}</span><span className="win-val">+{settlement.points}</span></li></ul>
+          </>}
+        </div>}
         {!gameOver && wenzhouTally}
         {finalStandings}
         <div className="win-actions">
@@ -1351,7 +1394,7 @@ function configSummaryEntries(config: MatchConfig, isOnline?: boolean): ConfigSu
     if (config.fanCap !== DEFAULT_MATCH_CONFIG.fanCap) {
       entries.push({ label: `${config.fanCap}-fan cap`, info: SETTING_INFO.fanCap });
     }
-  } else {
+  } else if (config.ruleset === "wenzhou") {
     if (config.wenzhouRules.allowWildcardGangUpgrade && !config.wenzhouRules.noWildcardClaims) entries.push({ label: "joker gang promotion", info: SETTING_INFO.allowWildcardGangUpgrade });
     const active = WENZHOU_RULE_ROWS.filter((row) => config.wenzhouRules[row.key]).length;
     if (active === WENZHOU_RULE_ROWS.length) entries.push({ label: "canonical rules" });
@@ -1427,7 +1470,7 @@ function MatchConfigFields({
   const resetToDefaults = () => {
     setConfig({
       ...config,
-      minFan: MIN_FAN_DEFAULT,
+      minFan: config.ruleset === "mcr" ? 8 : MIN_FAN_DEFAULT,
       gameLengthRounds: GAME_LENGTH_OPTIONS[GAME_LENGTH_DEFAULT_INDEX]!.value,
       useFlowers: true,
       noFlowersBonus: false,
@@ -1706,7 +1749,7 @@ function MatchConfigFields({
               </label>
             </>
           )}
-          {!isHongKong && (
+          {isWenzhou && (
             <>
               <label
                 className="setup-field setup-field--check"
@@ -1805,7 +1848,7 @@ function MatchConfigFields({
               </label>
             </>
           )}
-          {!isHongKong && WENZHOU_RULE_ROWS_RIGHT.map(wenzhouRuleRow)}
+          {isWenzhou && WENZHOU_RULE_ROWS_RIGHT.map(wenzhouRuleRow)}
         </div>
     </div>
   );
@@ -1876,13 +1919,12 @@ const RULESETS: RulesetInfo[] = [
     id: "mcr",
     name: "MCR",
     descriptor: "Official & Complex",
-    blurb: "The competitive international ruleset. 81 scoring patterns. Coming soon.",
-    disabled: true,
+    blurb: "The competitive international ruleset. 81 scoring patterns; eight points required before flowers.",
   },
 ];
 
 function toEngineRuleset(id: RulesetId): Ruleset {
-  return id === "wenzhou" ? "wenzhou" : "hongkong";
+  return id === "hk" ? "hongkong" : id;
 }
 
 function App() {
@@ -1904,7 +1946,7 @@ function App() {
 
   const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
   // The ruleset is selected before entering either setup flow.
-  const [ruleset, setRuleset] = useState<RulesetId>(() => (loadStoredSolo()?.config.ruleset === "wenzhou" ? "wenzhou" : "hk"));
+  const [ruleset, setRuleset] = useState<RulesetId>(() => (loadStoredSolo()?.config.ruleset === "mcr" ? "mcr" : loadStoredSolo()?.config.ruleset === "wenzhou" ? "wenzhou" : "hk"));
 
   const [hoveredRuleset, setHoveredRuleset] = useState<RulesetId | null>(null);
   const rulesetName = RULESETS.find((r) => r.id === ruleset)!.name.toUpperCase();
@@ -1951,10 +1993,11 @@ function App() {
   const online = useMultiplayerGame();
   useEffect(() => {
     const engineRuleset = toEngineRuleset(ruleset);
-    const useFlowers = engineRuleset === "hongkong";
-    const applyRuleset = (c: MatchConfig): MatchConfig => ({
+    const useFlowers = engineRuleset !== "wenzhou";
+    const applyRuleset = (c: MatchConfig): MatchConfig => normalizeMatchConfig({
       ...c,
       ruleset: engineRuleset,
+      minFan: engineRuleset === "hongkong" && c.ruleset === "mcr" ? MIN_FAN_DEFAULT : c.minFan,
       useFlowers,
       ...(engineRuleset === "wenzhou"
         ? {
@@ -2461,15 +2504,19 @@ function App() {
   const isMyMaidiTurn = game.phase === "maidi" && game.maidiActive === null && mySeat === game.dealer;
   const isMyDingdiTurn =
     game.phase === "maidi" && game.maidiActive === true && game.dingdiPending.includes(mySeat);
-  const showTurnTimer = deadlineAt !== null && (isMyDiscardTurn || myClaim || isMyMaidiTurn || isMyDingdiTurn);
+  const showTurnTimer = deadlineAt !== null && (isMyDiscardTurn || (game.phase === "flower" && game.current === mySeat) || myClaim || isMyMaidiTurn || isMyDingdiTurn);
   const cornerVisibility = startPhase === "sweeping" ? " corner--hidden" : "";
 
+  const isMyFlowerTurn = game.phase === "flower" && game.current === mySeat;
   const legalActions =
-    isMyDiscardTurn || myClaim || isMyMaidiTurn || isMyDingdiTurn ? getLegalActions(game, mySeat) : [];
+    isMyFlowerTurn || isMyDiscardTurn || myClaim || isMyMaidiTurn || isMyDingdiTurn ? getLegalActions(game, mySeat) : [];
+  const flowerActions = isMyFlowerTurn ? legalActions : [];
   const canMaidi = isMyMaidiTurn && legalActions.some((a) => a.type === "maidi");
   const canDingdi = isMyDingdiTurn && legalActions.some((a) => a.type === "dingdi");
   const canZimo = isMyDiscardTurn && legalActions.some((a) => a.type === "zimo");
-  const zimoFan = canZimo ? currentHandFan(game, mySeat, true) : null;
+  const mcrCurrentScore = game.ruleset === "mcr" && isMyDiscardTurn && game.allowSelfDrawWin ? prospectiveMcrScore(game, mySeat, human, true, game.lastDraw) : null;
+  const unqualifiedPoints = mcrCurrentScore && !mcrCurrentScore.canWin ? mcrCurrentScore.qualifyingPoints : null;
+  const zimoFan = canZimo ? game.ruleset === "mcr" ? mcrCurrentScore?.qualifyingPoints ?? null : currentHandFan(game, mySeat, true) : null;
   const canFlowerWin = isMyDiscardTurn && legalActions.some((a) => a.type === "flower-win");
   const gangActions = isMyDiscardTurn ? legalActions.filter((a) => a.type === "gang") : [];
   const gangTiles = gangActions.map((a) => (a.type === "gang" ? gangActionTiles(a, human, game) : []));
@@ -2520,7 +2567,7 @@ function App() {
   const handRowMaxRows = isMobile ? Math.ceil(maxHand / handRowTiles) : 1;
   const handRowMinHeight = handTileH * handRowMaxRows + HAND_GAP * (handRowMaxRows - 1) + HAND_PAD_Y * 2 + 4;
 
-  const renderFanValuesContent = () => (
+  const renderFanValuesContent = () => game.ruleset === "mcr" ? <McrReference /> : (
     <>
       <ul className="rules-list">
         {FAN_VALUES_SORTED.filter((entry) => entry.name !== "No Flowers" || game.noFlowersBonus).map((entry) => (
@@ -2597,7 +2644,12 @@ function App() {
     </ul>
   );
 
-  const renderTurnOrderContent = () => (
+  const renderTurnOrderContent = () => game.ruleset === "mcr" ? <ul className="rules-list rules-list--text">
+    <li>Dealer advances after every hand, including wins and draws. Four hands make one wind round.</li>
+    <li>Eight points before flowers are required to win. Points add directly, with no cap or dealer multiplier.</li>
+    <li>Every opponent pays eight points. On a discard win, the discarder also pays the hand value; on self-draw, all three also pay it.</li>
+    <li>Drawn flowers may be replaced or discarded. A flower replacement does not earn a gang-replacement bonus.</li>
+  </ul> : (
     <ul className="rules-list rules-list--text">
       <li className="rules-row rules-row--text">Dealer is East (dong); the other three seats follow in order.</li>
       <li className="rules-row rules-row--text">
@@ -2650,7 +2702,7 @@ function App() {
   const infoTopics: { key: string; title: string; content: () => ReactNode }[] = [
     game.ruleset === "wenzhou"
       ? { key: "joker", title: "JOKER & CAISHEN", content: renderJokerCaishenContent }
-      : { key: "fan", title: "FAN VALUES", content: renderFanValuesContent },
+      : { key: "fan", title: game.ruleset === "mcr" ? "SCORING PATTERNS" : "FAN VALUES", content: renderFanValuesContent },
     ...activeRuleGroups.map((group) => ({
       key: group.groupKey,
       title: group.title,
@@ -2704,7 +2756,7 @@ function App() {
                 MAHJONG
               </button>
               <span className="portrait-title-box-ruleset">
-                {game.ruleset === "wenzhou" ? "WENZHOU" : "HONG KONG"}
+                {game.ruleset === "wenzhou" ? "WENZHOU" : game.ruleset === "mcr" ? "MCR" : "HONG KONG"}
               </span>
               <span className="portrait-title-box-meta">
                 WALL {tilesRemaining(game)} · RND {game.roundNumber}
@@ -2741,7 +2793,7 @@ function App() {
           <div className="brand-box">
             <button type="button" className="brand-title" onClick={() => setConfirmLeaveOpen(true)}>MAHJONG</button>
             <div className="brand-rule" />
-            <div className="brand-ruleset">{game.ruleset === "wenzhou" ? "WENZHOU" : "HONG KONG"}</div>
+            <div className="brand-ruleset">{game.ruleset === "wenzhou" ? "WENZHOU" : game.ruleset === "mcr" ? "MCR" : "HONG KONG"}</div>
           </div>
           <div className="status-box">
             {mode === "online" ? (
@@ -2922,8 +2974,11 @@ function App() {
                     }
                   />
                 )}
-                {(canZimo || canFlowerWin || gangActions.length > 0 || myClaim || canMaidi || canDingdi) && (
+                {(unqualifiedPoints !== null || isMyFlowerTurn || canZimo || canFlowerWin || gangActions.length > 0 || myClaim || canMaidi || canDingdi) && (
                   <ActionOverlay
+                    unqualifiedPoints={unqualifiedPoints}
+                    flowerActions={flowerActions}
+                    pendingFlower={isMyFlowerTurn ? game.pendingFlower ?? null : null}
                     canZimo={canZimo}
                     zimoFan={zimoFan}
                     canFlowerWin={canFlowerWin}
@@ -3125,9 +3180,9 @@ function App() {
               type="button"
               className={`ml-icon-btn ml-icon-btn--wide${openReferencePanel === fanTopicKey ? " ml-icon-btn--active" : ""}`}
               onClick={() => setOpenReferencePanel((p) => (p === fanTopicKey ? null : fanTopicKey))}
-              aria-label={openReferencePanel === fanTopicKey ? "Collapse fan values" : "Expand fan values"}
+              aria-label={`${openReferencePanel === fanTopicKey ? "Collapse" : "Expand"} ${game.ruleset === "mcr" ? "scoring patterns" : "fan values"}`}
             >
-              FAN
+              {game.ruleset === "mcr" ? "POINTS" : "FAN"}
             </button>
             <button
               type="button"

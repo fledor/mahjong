@@ -1,4 +1,4 @@
-import { SIMPLIFIED_WENZHOU_RULES, type GameState, type Ruleset, type WenzhouRules } from "@mahjong/rules-engine";
+import { nextHandConfig, SIMPLIFIED_WENZHOU_RULES, type GameState, type Ruleset, type WenzhouRules } from "@mahjong/rules-engine";
 
 /* Shared match settings. gameLengthRounds is enforced by the solo client or multiplayer server
  * after a hand ends. */
@@ -33,12 +33,17 @@ export const DEFAULT_MATCH_CONFIG: MatchConfig = {
 };
 
 export function matchIsOver(
-  game: Pick<GameState, "phase" | "roundsCompleted">,
+  game: GameState,
   gameLengthRounds: number,
 ): boolean {
   return (
     gameLengthRounds > 0 &&
     (game.phase === "won" || game.phase === "draw-game") &&
-    game.roundsCompleted >= gameLengthRounds
+    (nextHandConfig(game).roundsCompleted ?? game.roundsCompleted) >= gameLengthRounds
   );
+}
+
+export function normalizeMatchConfig(config: MatchConfig): MatchConfig {
+  if (config.ruleset !== "mcr") return config;
+  return { ...config, minFan: 8, useFlowers: true, noFlowersBonus: false, halfSpicy: false, consecutiveDealerBonus: false };
 }

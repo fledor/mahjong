@@ -42,6 +42,7 @@ test.afterEach(async () => {
 for (const { ruleset, stalled } of [
   { ruleset: 'Hong Kong', stalled: false },
   { ruleset: 'Wenzhou', stalled: false },
+  { ruleset: 'MCR', stalled: false },
   { ruleset: 'Hong Kong', stalled: true },
 ]) {
   test(`${ruleset} cold launch with ${stalled ? 'a stalled network' : 'no server'}`, async ({ browserName }) => {
@@ -74,6 +75,10 @@ for (const { ruleset, stalled } of [
       await launched.getByRole('button', { name: 'Start game', exact: true }).click();
       const hand = launched.locator(':is(.hand-row, .ml-hand-row)');
       await expect(hand).toBeVisible();
+      if (ruleset === 'MCR') {
+        await expect.poll(() => launched.evaluate(() => ['discard', 'flower'].includes(JSON.parse(sessionStorage.getItem('mahjong-solo-session')!).game.phase))).toBe(true);
+        while (await launched.getByRole('button', { name: /replace flower/i }).count()) await launched.getByRole('button', { name: /replace flower/i }).click();
+      }
       await expect.poll(() => launched.evaluate(() => JSON.parse(sessionStorage.getItem('mahjong-solo-session')!).game.phase)).toBe('discard');
       const tile = hand.locator('.hand-tile-wrap').first();
       if (test.info().project.use.hasTouch) await tile.tap();

@@ -127,7 +127,7 @@ export function AboutOverlay({ onClose }: { onClose: () => void }) {
               </button>
             </div>
             <div className="info-card-body">
-              <p>Play Hong Kong or Wenzhou mahjong solo or online with friends. MCR coming soon.</p>
+              <p>Play Hong Kong, Wenzhou or MCR mahjong solo or online with friends.</p>
               <p className="about-credit">
                 Built by{" "}
                 <a href="https://fledor.com" target="_blank" rel="noreferrer">

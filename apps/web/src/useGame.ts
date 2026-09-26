@@ -16,6 +16,7 @@ import {
   OVERRIDE_DELAY_MS,
   jsonReplacer,
   matchIsOver,
+  normalizeMatchConfig,
   reviveGameState,
   type MatchConfig,
 } from "@mahjong/protocol";
@@ -39,7 +40,7 @@ export function loadStoredSolo(): StoredSoloSession | null {
     const parsed = JSON.parse(raw) as StoredSoloSession;
     return {
       ...parsed,
-      config: { ...DEFAULT_MATCH_CONFIG, ...parsed.config, fanCap: parsed.config.fanCap ?? 8 },
+      config: normalizeMatchConfig({ ...DEFAULT_MATCH_CONFIG, ...parsed.config, fanCap: parsed.config.fanCap ?? 8 }),
       game: reviveGameState(parsed.game),
     };
   } catch {
@@ -97,7 +98,7 @@ export function useGame() {
 
   // Rule toggles are locked once a match starts; "New game" returns to setup.
   const startGame = useCallback(() => {
-    setGame(createGame(config));
+    setGame(createGame(normalizeMatchConfig(config)));
     setStarted(true);
   }, [config]);
 

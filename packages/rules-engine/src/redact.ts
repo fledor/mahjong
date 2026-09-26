@@ -18,7 +18,9 @@ export function redactGameStateFor(state: GameState, viewer: Seat): GameState {
 }
 
 function redactedPlayer(player: PlayerState): PlayerState {
-  return { ...player, concealed: redactedConcealed(player.concealed) };
+  return { ...player, concealed: redactedConcealed(player.concealed),
+    melds: player.melds.map(meld => meld.exposed ? meld : { ...meld, hidden: true, tiles: meld.tiles.map(() => 0) }),
+  };
 }
 
 function redactedConcealed(concealed: Uint8Array): Uint8Array {

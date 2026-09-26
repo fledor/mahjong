@@ -1,3 +1,6 @@
+import { decomposeMcrHand } from "./mcr-decomposition.js";
+import { MCR_RULES_VERSION } from "./mcr-patterns.js";
+import { prospectiveMcrScore, settleMcrScore, type McrSettlement } from "./mcr-game.js";
 import { decomposeHand, isThirteenOrphans } from "./hand-structure.js";
 import {
   TILE_TYPE_COUNT,
@@ -41,6 +44,9 @@ export interface MeldedSet {
   kind: MeldKind;
   tiles: TileId[];
   exposed: boolean;
+  claimedFrom?: Seat;
+  claimedTile?: TileId;
+  hidden?: boolean;
 }
 
 export interface PlayerState {
@@ -50,9 +56,9 @@ export interface PlayerState {
   flowers: TileId[];
 }
 
-export type Phase = "maidi" | "draw" | "discard" | "claim" | "won" | "draw-game";
+export type Phase = "maidi" | "flower" | "draw" | "discard" | "claim" | "won" | "draw-game";
 
-export type Ruleset = "hongkong" | "wenzhou";
+export type Ruleset = "hongkong" | "wenzhou" | "mcr";
 
 export interface WenzhouRules {
   simplified: boolean;
@@ -109,6 +115,9 @@ export interface Claim {
 }
 
 export interface GameState {
+  mcrRulesVersion?: typeof MCR_RULES_VERSION;
+  pendingFlower?: TileId | null;
+  drawProvenance?: "normal" | "gang" | "flower" | null;
   wall: TileId[];
   wallIndex: number;
   replacementDraws: number;
@@ -161,6 +170,8 @@ export interface GameState {
 }
 
 export type Action =
+  | { type: "replace-flower" }
+  | { type: "discard-flower" }
   | { type: "draw" }
   | { type: "discard"; tile: TileId }
   | { type: "zimo" }
@@ -249,6 +260,7 @@ export interface WaitInfo {
   remaining: number;
   fan: number | "limit" | null;
   entries: FanEntry[];
+  mcr?: { discardPoints: number; selfDrawPoints: number; discardEligible: boolean; selfDrawEligible: boolean };
 }
 
 const COPIES_PER_TILE = 4;
@@ -260,15 +272,17 @@ function waitsFor(state: GameState, seat: Seat, player: PlayerState, concealed: 
     const candidate = { ...player, concealed };
     if (state.ruleset === "wenzhou"
       ? state.jokerTile === null || !hasConcealedWenzhouWinShape(state, candidate, tile)
-      : !hasConcealedWinShape(candidate, tile)) continue;
+      : !canPlayerWin(state, candidate, tile, false)) continue;
 
     const counts = Uint8Array.from(concealed);
     counts[tile]!++;
     const score = state.ruleset === "hongkong" ? scoreForWinningCounts(state, seat, player, counts, false, false) : null;
 
+    const mcrDiscard = state.ruleset === "mcr" ? prospectiveMcrScore({ ...state, wallExhausted: false, drawProvenance: null }, seat, candidate, false, tile) : null;
+    const mcrDraw = state.ruleset === "mcr" ? prospectiveMcrScore({ ...state, wallExhausted: false, drawProvenance: null }, seat, { ...candidate, concealed: counts }, true, tile) : null;
     let seen = player.concealed[tile]! + (state.ruleset === "wenzhou" && tile === state.jokerTile ? 1 : 0);
-    for (const p of state.players) {
-      for (const meld of p.melds) for (const t of meld.tiles) if (t === tile) seen++;
+    for (const [owner, p] of state.players.entries()) {
+      for (const meld of p.melds) if (meld.exposed || owner === seat) for (const t of meld.tiles) if (t === tile) seen++;
       for (const d of p.discards) if (d === tile) seen++;
     }
     waits.push({
@@ -276,6 +290,7 @@ function waitsFor(state: GameState, seat: Seat, player: PlayerState, concealed: 
       remaining: Math.max(0, COPIES_PER_TILE - seen),
       fan: score?.fan ?? null,
       entries: score?.entries ?? [],
+      ...(mcrDiscard && mcrDraw ? { mcr: { discardPoints: mcrDiscard.qualifyingPoints, selfDrawPoints: mcrDraw.qualifyingPoints, discardEligible: mcrDiscard.canWin, selfDrawEligible: mcrDraw.canWin } } : {}),
     });
   }
   return waits;
@@ -372,6 +387,11 @@ function legalDiscards(state: GameState, player: PlayerState): TileId[] {
 
 function canPlayerWin(state: GameState, player: PlayerState, extraTile?: TileId, selfDrawn = true): boolean {
   if (state.ruleset === "wenzhou") return hasConcealedWenzhouWinShape(state, player, extraTile, selfDrawn);
+  if (state.ruleset === "mcr") {
+    const concealed = Uint8Array.from(player.concealed);
+    if (extraTile !== undefined) concealed[extraTile]!++;
+    return decomposeMcrHand({ concealed, melds: player.melds }).length > 0;
+  }
   return canWin(player, extraTile);
 }
 
@@ -385,6 +405,7 @@ function meetsWinRequirement(
 ): boolean {
   if (!canPlayerWin(state, player, extraTile, selfDrawn)) return false;
   if (state.ruleset === "wenzhou") return true;
+  if (state.ruleset === "mcr") return prospectiveMcrScore(state, seat, player, selfDrawn, extraTile ?? state.lastDraw, robbingGang)?.canWin ?? false;
   return meetsMinFan(winningFan(state, seat, selfDrawn, extraTile, robbingGang), state.minFan);
 }
 
@@ -425,7 +446,7 @@ function shuffle(wall: TileId[], seed?: number): void {
 function clonePlayers(players: PlayerState[]): PlayerState[] {
   return players.map((p) => ({
     concealed: Uint8Array.from(p.concealed),
-    melds: p.melds.map((m) => ({ kind: m.kind, tiles: [...m.tiles], exposed: m.exposed })),
+    melds: p.melds.map((m) => ({ ...m, tiles: [...m.tiles] })),
     discards: [...p.discards],
     flowers: [...p.flowers],
   }));
@@ -465,30 +486,35 @@ function dealSize(ruleset: Ruleset): number {
 
 export function createGame(config: GameConfig = {}): GameState {
   const ruleset = config.ruleset ?? "hongkong";
+  if (!["hongkong", "wenzhou", "mcr"].includes(ruleset)) throw new Error("Unsupported ruleset");
   const wall = buildFullWall(config.useFlowers ?? true);
   shuffle(wall, config.seed);
   const jokerTile = ruleset === "wenzhou" ? wall[wall.length - 1]! : null;
   const players = emptyPlayers();
   let idx = 0;
+  let initialReplacements = 0;
   const toDeal = dealSize(ruleset);
   for (const seat of SEATS) {
     let dealt = 0;
     while (dealt < toDeal) {
-      const tile = wall[idx++]!;
-      if (isFlower(tile)) {
+      let tile = wall[idx++]!;
+      while (isFlower(tile)) {
         players[seat]!.flowers.push(tile);
-      } else {
-        players[seat]!.concealed[tile]!++;
-        dealt++;
+        tile = ruleset === "mcr" ? wall[wall.length - 1 - initialReplacements++]! : wall[idx++]!;
       }
+      players[seat]!.concealed[tile]!++;
+      dealt++;
     }
   }
   const dealer = config.dealer ?? 0;
   const wenzhouRules = ruleset === "wenzhou" ? { ...SIMPLIFIED_WENZHOU_RULES, ...config.wenzhouRules } : null;
   return {
+    ...(ruleset === "mcr" ? { mcrRulesVersion: MCR_RULES_VERSION } : {}),
+    pendingFlower: null,
+    drawProvenance: null,
     wall,
     wallIndex: idx,
-    replacementDraws: 0,
+    replacementDraws: initialReplacements,
     gangStreak: 0,
     discards: 0,
     wallExhausted: false,
@@ -522,7 +548,7 @@ export function createGame(config: GameConfig = {}): GameState {
     dealerStreak: config.dealerStreak ?? 1,
     dealerKongedBeforeFirstDiscard: false,
     scores: config.scores ?? [0, 0, 0, 0],
-    minFan: config.minFan ?? 0,
+    minFan: ruleset === "mcr" ? 8 : config.minFan ?? 0,
     noFlowersBonus: config.noFlowersBonus ?? false,
     halfSpicy: config.halfSpicy ?? false,
     consecutiveDealerBonus: config.consecutiveDealerBonus ?? false,
@@ -548,6 +574,8 @@ export function tilesRemaining(state: GameState): number {
 
 export function getLegalActions(state: GameState, seat: Seat): Action[] {
   switch (state.phase) {
+    case "flower":
+      return seat === state.current ? [...(tilesRemaining(state) > 0 ? [{ type: "replace-flower" } as const] : []), { type: "discard-flower" }] : [];
     case "maidi":
       if (state.maidiActive === null) {
         return seat === state.dealer ? [{ type: "maidi" }, { type: "skip-maidi" }] : [];
@@ -565,7 +593,8 @@ export function getLegalActions(state: GameState, seat: Seat): Action[] {
       if (state.allowSelfDrawWin && meetsWinRequirement(state, state.current, player, true)) {
         actions.push({ type: "zimo" });
       }
-      for (let tile = 0; tile < TILE_TYPE_COUNT; tile++) {
+      const allowGang = state.ruleset !== "mcr" || (state.allowSelfDrawWin && tilesRemaining(state) > 0);
+      for (let tile = 0; allowGang && tile < TILE_TYPE_COUNT; tile++) {
         if (state.ruleset === "wenzhou") {
           if (
             player.concealed[tile]! >= 1 &&
@@ -578,7 +607,7 @@ export function getLegalActions(state: GameState, seat: Seat): Action[] {
         }
       }
       for (const meld of player.melds) {
-        if (meld.kind !== "peng") continue;
+        if (!allowGang || meld.kind !== "peng") continue;
         const anchor = meld.tiles[0]!;
         const eligible =
           state.ruleset === "wenzhou"
@@ -586,7 +615,7 @@ export function getLegalActions(state: GameState, seat: Seat): Action[] {
             : player.concealed[anchor]! >= 1;
         if (eligible) actions.push({ type: "gang", tile: anchor, added: true });
       }
-      if (player.flowers.length === 7) actions.push({ type: "flower-win" });
+      if (state.ruleset !== "mcr" && player.flowers.length === 7) actions.push({ type: "flower-win" });
       return actions;
     }
     case "claim": {
@@ -614,6 +643,7 @@ export function getLegalActions(state: GameState, seat: Seat): Action[] {
         for (const meld of melds) actions.push({ type: "claim", meld });
       } else if (own.type === "gang") {
         actions.push({ type: "claim", meld: [tile, tile, tile, tile] });
+        if (state.ruleset === "mcr") actions.push({ type: "claim", meld: [tile, tile, tile] });
       } else {
         actions.push({ type: "claim", meld: [tile, tile, tile] });
       }
@@ -628,6 +658,10 @@ export function getLegalActions(state: GameState, seat: Seat): Action[] {
 
 export function applyAction(state: GameState, seat: Seat, action: Action): GameState {
   switch (action.type) {
+    case "replace-flower":
+      return replaceMcrFlower(state);
+    case "discard-flower":
+      return discardMcrFlower(state);
     case "draw":
       return draw(state);
     case "discard":
@@ -665,7 +699,7 @@ function resolveDingdi(state: GameState, seat: Seat, countered: boolean): GameSt
 function revealFlower(state: GameState, tile: TileId): GameState {
   const players = clonePlayers(state.players);
   players[state.current]!.flowers.push(tile);
-  if (players[state.current]!.flowers.length >= 8) {
+  if (state.ruleset !== "mcr" && players[state.current]!.flowers.length >= 8) {
     return finishWin({ ...state, players }, state.current, "zimo", null, {
       eightImmortals: true,
     });
@@ -696,6 +730,7 @@ function draw(state: GameState): GameState {
   let tile = s.wall[s.wallIndex]!;
   s = { ...s, wallIndex: s.wallIndex + 1 };
   while (isFlower(tile)) {
+    if (s.ruleset === "mcr") return { ...s, phase: "flower", pendingFlower: tile, lastDraw: tile, drawProvenance: "flower", wallExhausted: wallDepleted(s), allowSelfDrawWin: false };
     s = revealFlower(s, tile);
     if (s.phase === "won") return s;
     const r = takeReplacement(s);
@@ -712,6 +747,7 @@ function draw(state: GameState): GameState {
     lastDraw: tile,
     wallExhausted: wallDepleted(s),
     gangStreak: 0,
+    drawProvenance: "normal",
     phase: "discard",
     allowSelfDrawWin: true,
   };
@@ -724,6 +760,7 @@ function drawReplacement(state: GameState, players: PlayerState[]): GameState {
   s = r.state;
   let tile = r.tile;
   while (isFlower(tile)) {
+    if (s.ruleset === "mcr") return { ...s, phase: "flower", pendingFlower: tile, lastDraw: tile, drawProvenance: "flower", wallExhausted: wallDepleted(s), allowSelfDrawWin: false };
     s = revealFlower(s, tile);
     if (s.phase === "won") return s;
     const r2 = takeReplacement(s);
@@ -740,9 +777,32 @@ function drawReplacement(state: GameState, players: PlayerState[]): GameState {
     lastDraw: tile,
     wallExhausted: wallDepleted(s),
     gangStreak: s.gangStreak + 1,
+    drawProvenance: "gang",
     phase: "discard",
     allowSelfDrawWin: true,
   };
+}
+
+function replaceMcrFlower(state: GameState): GameState {
+  if (state.ruleset !== "mcr" || state.phase !== "flower" || state.pendingFlower == null) return state;
+  const players = clonePlayers(state.players);
+  players[state.current]!.flowers.push(state.pendingFlower);
+  const replacement = takeReplacement({ ...state, players, pendingFlower: null });
+  if (!replacement) return { ...state, players, pendingFlower: null, phase: "draw-game" };
+  const { tile } = replacement;
+  const next = { ...replacement.state, lastDraw: tile, drawProvenance: "flower" as const, wallExhausted: wallDepleted(replacement.state), gangStreak: 0 };
+  if (isFlower(tile)) return { ...next, pendingFlower: tile, phase: "flower" };
+  players[state.current]!.concealed[tile]!++;
+  return { ...next, phase: "discard", allowSelfDrawWin: true };
+}
+
+function discardMcrFlower(state: GameState): GameState {
+  if (state.ruleset !== "mcr" || state.phase !== "flower" || state.pendingFlower == null) return state;
+  const players = clonePlayers(state.players);
+  players[state.current]!.discards.push(state.pendingFlower);
+  return { ...state, players, pendingFlower: null, lastDiscard: { seat: state.current, tile: state.pendingFlower },
+    current: nextSeat(state.current), phase: "draw", discards: state.discards + 1, gangStreak: 0,
+    drawProvenance: null, allowSelfDrawWin: false, openClaims: [] };
 }
 
 function applyConcealedGang(state: GameState, tile: TileId): GameState {
@@ -844,7 +904,7 @@ function computeOpenClaims(
       if (melds.length > 0) {
         claims.push({ seat, type: melds.some((m) => m.length === 4) ? "gang" : "peng" });
       }
-    } else if (concealed[tile]! >= 3) {
+    } else if (concealed[tile]! >= 3 && (state.ruleset !== "mcr" || tilesRemaining(state) > 0)) {
       claims.push({ seat, type: "gang" });
     } else if (concealed[tile]! >= 2) {
       claims.push({ seat, type: "peng" });
@@ -934,6 +994,8 @@ function finalizeClaim(state: GameState, claim: Claim, meld: TileId[]): GameStat
     kind: claim.type === "chi" ? "chi" : isGang ? "gang" : "peng",
     tiles: [...meld],
     exposed: true,
+    claimedFrom: discarded.seat,
+    claimedTile: discarded.tile,
   });
   players[discarded.seat]!.discards.pop();
 
@@ -1060,7 +1122,7 @@ export function scoreWinner(state: GameState): HongKongScore | null {
   if (state.phase !== "won" || state.winner === null) {
     return null;
   }
-  if (state.ruleset === "wenzhou") return null;
+  if (state.ruleset !== "hongkong") return null;
   if (state.eightImmortals) {
     return { fan: "limit", entries: [{ name: "Eight Immortals", fan: "limit" }] };
   }
@@ -1105,6 +1167,7 @@ export interface SettlementPayment {
 }
 
 export interface Settlement {
+  ruleset?: "hongkong";
   winner: Seat;
   winnerType: "hu" | "zimo";
   fan: HongKongScore["fan"];
@@ -1129,7 +1192,8 @@ export function fanToPoints(fan: HongKongScore["fan"], config: SettlementConfig 
   return Math.min(points, capPoints);
 }
 
-export function settleScore(state: GameState, config: SettlementConfig = {}): Settlement | null {
+export function settleScore(state: GameState, config: SettlementConfig = {}): Settlement | McrSettlement | null {
+  if (state.ruleset === "mcr") return settleMcrScore(state);
   if (state.phase !== "won" || state.winner === null || state.winnerType === null) {
     return null;
   }
@@ -1292,7 +1356,7 @@ function wenzhouCaishenDeltas(state: GameState, multiplier: number, baseStake: n
 }
 
 export function nextHandConfig(state: GameState, seed?: number): GameConfig {
-  let dealer = state.dealer;
+  let dealer = state.ruleset === "mcr" ? nextSeat(state.dealer) : state.dealer;
   if (state.phase === "won" && state.winner !== null && state.winner !== state.dealer) {
     dealer = nextSeat(state.dealer);
   } else if (

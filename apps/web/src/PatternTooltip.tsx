@@ -186,7 +186,8 @@ export function WaitsTooltip({ waits, showFan = true }: { waits: WaitInfo[]; sho
           <div className="waits-tooltip-row" key={wait.tile}>
             <Tile face={tileFace(wait.tile)} w={22} h={30} />
             <span className="waits-tooltip-remaining">×{wait.remaining} left</span>
-            {showFan && <span className="waits-tooltip-fan">
+            {wait.mcr && <span className="waits-tooltip-fan waits-tooltip-fan--mcr">Discard {wait.mcr.discardPoints}{wait.mcr.discardEligible ? " points" : " (needs 8)"}<br />Self-draw {wait.mcr.selfDrawPoints}{wait.mcr.selfDrawEligible ? " points" : " (needs 8)"}</span>}
+            {showFan && !wait.mcr && <span className="waits-tooltip-fan">
               {wait.fan === null ? "—" : wait.fan === "limit" ? "LIMIT" : `${wait.fan} fan`}
             </span>}
           </div>

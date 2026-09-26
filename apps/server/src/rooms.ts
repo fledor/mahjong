@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { WebSocket } from "ws";
 import { createGame, GameState, Seat, SEATS } from "@mahjong/rules-engine";
-import { jsonReplacer, type MatchConfig } from "@mahjong/protocol";
+import { normalizeMatchConfig, jsonReplacer, type MatchConfig } from "@mahjong/protocol";
 
 export interface RoomSeat {
   name: string;
@@ -104,7 +104,7 @@ export function verifySeatToken(room: Room, seat: Seat, token: string): boolean 
 }
 
 export function startRoomGame(room: Room, config: MatchConfig): void {
-  config = { ...config, fanCap: config.fanCap ?? 8 };
+  config = normalizeMatchConfig({ ...config, fanCap: config.fanCap ?? 8 });
   room.config = config;
   room.game = createGame({
     ruleset: config.ruleset,

@@ -179,7 +179,7 @@ describe("peng", () => {
     const claimed = applyAction(after, 1, claimAction);
     expect(claimed.current).toBe(1);
     expect(claimed.phase).toBe("discard");
-    expect(claimed.players[1]!.melds).toEqual([
+    expect(claimed.players[1]!.melds).toMatchObject([
       { kind: "peng", tiles: [five, five, five], exposed: true },
     ]);
     expect(claimed.players[1]!.concealed[five]).toBe(0);
@@ -210,7 +210,7 @@ describe("chi", () => {
       type: "claim",
       meld: [parseTile("3w"), parseTile("4w"), five],
     });
-    expect(claimed.players[1]!.melds).toEqual([
+    expect(claimed.players[1]!.melds).toMatchObject([
       { kind: "chi", tiles: [parseTile("3w"), parseTile("4w"), five], exposed: true },
     ]);
   });
@@ -319,7 +319,7 @@ describe("claim priority", () => {
     expect(afterPass.openClaims).toEqual([{ seat: 2, type: "peng" }]);
     const claimAction = getLegalActions(afterPass, 2).find((a) => a.type === "claim")!;
     const claimed = applyAction(afterPass, 2, claimAction);
-    expect(claimed.players[2]!.melds).toEqual([
+    expect(claimed.players[2]!.melds).toMatchObject([
       { kind: "peng", tiles: [five, five, five], exposed: true },
     ]);
   });
@@ -386,7 +386,7 @@ describe("gang", () => {
     expect(gang).toEqual({ type: "gang", tile: w1, added: false });
 
     const after = applyAction(state, 0, gang);
-    expect(after.players[0]!.melds).toEqual([
+    expect(after.players[0]!.melds).toMatchObject([
       { kind: "gang", tiles: [w1, w1, w1, w1], exposed: false },
     ]);
     expect(after.players[0]!.concealed[w1]).toBe(0);
@@ -412,7 +412,7 @@ describe("gang", () => {
     expect(gang).toEqual({ type: "gang", tile: w9, added: true });
 
     const after = applyAction(state, 0, gang);
-    expect(after.players[0]!.melds).toEqual([
+    expect(after.players[0]!.melds).toMatchObject([
       { kind: "gang", tiles: [w9, w9, w9, w9], exposed: true },
     ]);
     expect(after.gangStreak).toBe(1);
@@ -506,7 +506,7 @@ describe("gang", () => {
     expect(claimAction).toEqual({ type: "claim", meld: [w1, w1, w1, w1] });
 
     const claimed = applyAction(after, 1, claimAction);
-    expect(claimed.players[1]!.melds).toEqual([
+    expect(claimed.players[1]!.melds).toMatchObject([
       { kind: "gang", tiles: [w1, w1, w1, w1], exposed: true },
     ]);
     expect(claimed.gangStreak).toBe(1);
@@ -1160,7 +1160,7 @@ describe("wenzhou", () => {
     expect(claimAction).toEqual({ type: "claim", meld: [one, one, joker] });
 
     const claimed = applyAction(after, 1, claimAction);
-    expect(claimed.players[1]!.melds).toEqual([{ kind: "peng", tiles: [one, one, joker], exposed: true }]);
+    expect(claimed.players[1]!.melds).toMatchObject([{ kind: "peng", tiles: [one, one, joker], exposed: true }]);
     expect(claimed.players[1]!.concealed[one]).toBe(0);
     expect(claimed.players[1]!.concealed[joker]).toBe(0);
   });
@@ -1187,7 +1187,7 @@ describe("wenzhou", () => {
     expect(claimAction).toEqual({ type: "claim", meld: [five, joker, seven] });
 
     const claimed = applyAction(after, 1, claimAction);
-    expect(claimed.players[1]!.melds).toEqual([{ kind: "chi", tiles: [five, joker, seven], exposed: true }]);
+    expect(claimed.players[1]!.melds).toMatchObject([{ kind: "chi", tiles: [five, joker, seven], exposed: true }]);
   });
 
   it("declares a concealed gang using wildcards, but only with at least one real anchor tile", () => {
@@ -1205,7 +1205,7 @@ describe("wenzhou", () => {
     expect(gangAction).toEqual({ type: "gang", tile: one, added: false });
 
     const after = applyAction(state, 0, gangAction!);
-    expect(after.players[0]!.melds).toEqual([
+    expect(after.players[0]!.melds).toMatchObject([
       { kind: "gang", tiles: [one, one, joker, joker], exposed: false },
     ]);
     expect(after.players[0]!.concealed[one]).toBe(0);
@@ -1259,7 +1259,7 @@ describe("wenzhou", () => {
     // appending the wildcard as the fourth.
     const after = applyAction(state, 0, addedGang!);
     expect(after.phase).toBe("discard");
-    expect(after.players[0]!.melds).toEqual([
+    expect(after.players[0]!.melds).toMatchObject([
       { kind: "gang", tiles: [one, one, one, joker], exposed: true },
     ]);
     expect(after.players[0]!.concealed[joker]).toBe(0);
@@ -1297,7 +1297,7 @@ describe("wenzhou", () => {
 
     // Seat 1 declines — the window elapses and the gang completes for real.
     const passed = applyAction(after, 1, { type: "pass" });
-    expect(passed.players[0]!.melds).toEqual([
+    expect(passed.players[0]!.melds).toMatchObject([
       { kind: "gang", tiles: [one, one, one, joker], exposed: true },
     ]);
     expect(passed.players[0]!.concealed[joker]).toBe(0);
@@ -1328,7 +1328,7 @@ describe("wenzhou", () => {
     expect(claimAction).toEqual({ type: "claim", meld: [five, joker, joker] });
 
     const claimed = applyAction(after, 1, claimAction);
-    expect(claimed.players[1]!.melds).toEqual([
+    expect(claimed.players[1]!.melds).toMatchObject([
       { kind: "peng", tiles: [five, joker, joker], exposed: true },
     ]);
     expect(claimed.players[1]!.concealed[five]).toBe(0);
@@ -1420,7 +1420,7 @@ describe("wenzhou", () => {
     // The peng spends only the 2 real 1w + the discard; the joker stays in
     // hand, and it's a peng (no replacement draw), straight back to discard.
     const pengClaimed = applyAction(after, 1, peng!);
-    expect(pengClaimed.players[1]!.melds).toEqual([
+    expect(pengClaimed.players[1]!.melds).toMatchObject([
       { kind: "peng", tiles: [one, one, one], exposed: true },
     ]);
     expect(pengClaimed.players[1]!.concealed[joker]).toBe(1);
@@ -1468,7 +1468,7 @@ describe("wenzhou", () => {
     // claimant's own joker stays in hand.
     const peng = claims.find((a) => a.type === "claim" && a.meld.length === 3)!;
     const pengClaimed = applyAction(after, 1, peng);
-    expect(pengClaimed.players[1]!.melds).toEqual([
+    expect(pengClaimed.players[1]!.melds).toMatchObject([
       { kind: "peng", tiles: [one, one, joker], exposed: true },
     ]);
     expect(pengClaimed.players[1]!.concealed[joker]).toBe(1);
