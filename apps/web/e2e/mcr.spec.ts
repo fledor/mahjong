@@ -104,4 +104,12 @@ test('the scoring reference searches all 81 patterns and shows an example', asyn
   expect(tileStyles.filter(tile => !tile.filter)).toHaveLength(3);
   expect(tileStyles.filter(tile => tile.filter.includes('grayscale'))).toHaveLength(11);
   expect(tileStyles.some(tile => tile.shadow.includes('232, 163, 61'))).toBe(false);
+  if (!isMobile) {
+    await dragon.click();
+    await page.getByRole('searchbox', { name: 'Find a pattern' }).hover();
+    await expect(dragonDetail).toBeVisible();
+    await dragon.click();
+    await page.getByRole('searchbox', { name: 'Find a pattern' }).hover();
+    await expect(dragonDetail).toHaveCount(0);
+  }
 });
