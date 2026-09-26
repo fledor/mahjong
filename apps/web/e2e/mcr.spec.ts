@@ -74,6 +74,15 @@ test('the scoring reference searches all 81 patterns and shows an example', asyn
     await page.getByRole('button', { name: 'SCORING PATTERNS', exact: true }).click();
   }
   await expect(page.locator('.mcr-reference .win-fan-trigger')).toHaveCount(81);
+  const list = page.getByRole('list', { name: 'Scoring patterns' });
+  const values = await list.locator('.win-val').allTextContents();
+  expect(values.map(Number)).toEqual(values.map(Number).sort((a, b) => a - b));
+  await expect(page.locator('.mcr-reference')).not.toContainText('WMO');
+  expect(await list.evaluate(element => {
+    element.scrollTop = element.scrollHeight;
+    return element.scrollTop > 0 && element.scrollHeight > element.clientHeight;
+  })).toBe(true);
+  expect(await page.getByRole('searchbox', { name: 'Find a pattern' }).evaluate(element => getComputedStyle(element).fontFamily)).toContain('Silkscreen');
   await page.getByRole('searchbox', { name: 'Find a pattern' }).fill('Nine Gates');
   await expect(page.locator('.mcr-reference .win-fan-trigger')).toHaveCount(1);
   await page.getByRole('button', { name: 'Nine Gates 88' }).click();

@@ -3,14 +3,16 @@ import { MCR_PATTERNS, MCR_EXAMPLES, MCR_DESCRIPTIONS, parseTile } from "@mahjon
 import { Tile } from "./Tile";
 import { tileFace } from "./tileArt";
 
+const PATTERNS_ASCENDING = [...MCR_PATTERNS].sort((a, b) => a[2] - b[2]);
+
 export function McrReference() {
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
   return <div className="mcr-reference">
-    <p>WMO 2014 rules. Eight points are required before flowers. Patterns add points; included or reused combinations do not count twice.</p>
+    <p>Eight points are required before flowers. Patterns add points; included or reused combinations do not count twice.</p>
     <label>Find a pattern<input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Name or points" /></label>
-    <ul className="rules-list">
-      {MCR_PATTERNS.filter(([, name, points]) => `${name} ${points}`.toLowerCase().includes(query.toLowerCase())).map(([id, name, points]) => {
+    <ul className="rules-list mcr-pattern-list" aria-label="Scoring patterns">
+      {PATTERNS_ASCENDING.filter(([, name, points]) => `${name} ${points}`.toLowerCase().includes(query.toLowerCase())).map(([id, name, points]) => {
         const example = MCR_EXAMPLES.find(([key]) => key === id)!;
         const concealed = example[1].split("/")[0]!.trim().split(/\s+/);
         const winningIndex = concealed.lastIndexOf(example[2] ?? concealed.at(-1)!);

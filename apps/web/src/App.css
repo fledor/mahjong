@@ -3344,9 +3344,49 @@
   margin-top: 0.4rem;
 }
 
-.mcr-reference p, .mcr-example p { line-height: 1.5; font-size: 11px; }
-.mcr-reference input { display: block; width: 100%; box-sizing: border-box; margin: 8px 0; padding: 8px; color: inherit; background: #10291f; border: 1px solid #487359; }
-.mcr-reference .win-fan-trigger { width: 100%; gap: 12px; text-align: left; }
+.mcr-reference {
+  font-family: "Silkscreen", monospace;
+  font-size: 12px;
+  color: #c7a874;
+}
+
+.mcr-reference p { line-height: 1.5; font-size: 11px; }
+
+.mcr-reference input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 8px 0 12px;
+  padding: 8px;
+  font: inherit;
+  color: #e9d8b8;
+  background: rgba(14, 9, 5, 0.92);
+  border: 2px solid #6a4a2c;
+  border-radius: 0;
+}
+
+.mcr-reference input:focus-visible,
+.mcr-pattern-list:focus-visible {
+  outline: 2px solid #dcb173;
+  outline-offset: 2px;
+}
+
+.mcr-pattern-list {
+  max-height: min(52dvh, 480px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #7a5228 transparent;
+  padding-right: 8px;
+}
+
+.mcr-reference .win-fan-trigger {
+  width: 100%;
+  gap: 12px;
+  padding: 5px 0;
+  text-align: left;
+  cursor: pointer;
+}
+
 .mcr-example { padding: 8px 0 12px; }
 .mcr-example .win-hand { justify-content: flex-start; }
 .mcr-example .meld { flex-wrap: wrap; max-width: 100%; }
