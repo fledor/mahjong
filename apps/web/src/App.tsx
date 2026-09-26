@@ -2645,10 +2645,10 @@ function App() {
   );
 
   const renderTurnOrderContent = () => game.ruleset === "mcr" ? <ul className="rules-list rules-list--text">
-    <li>Dealer advances after every hand, including wins and draws. Four hands make one wind round.</li>
-    <li>Eight points before flowers are required to win. Points add directly, with no cap or dealer multiplier.</li>
-    <li>Every opponent pays eight points. On a discard win, the discarder also pays the hand value; on self-draw, all three also pay it.</li>
-    <li>Drawn flowers may be replaced or discarded. A flower replacement does not earn a gang-replacement bonus.</li>
+    <li className="rules-row rules-row--text">Dealer advances after every hand, including wins and draws. Four hands make one wind round.</li>
+    <li className="rules-row rules-row--text">Eight points before flowers are required to win. Points add directly, with no cap or dealer multiplier.</li>
+    <li className="rules-row rules-row--text">Every opponent pays eight points. On a discard win, the discarder also pays the hand value; on self-draw, all three also pay it.</li>
+    <li className="rules-row rules-row--text">Drawn flowers may be replaced or discarded. A flower replacement does not earn a gang-replacement bonus.</li>
   </ul> : (
     <ul className="rules-list rules-list--text">
       <li className="rules-row rules-row--text">Dealer is East (dong); the other three seats follow in order.</li>
