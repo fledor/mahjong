@@ -2567,7 +2567,7 @@ function App() {
   const handRowMaxRows = isMobile ? Math.ceil(maxHand / handRowTiles) : 1;
   const handRowMinHeight = handTileH * handRowMaxRows + HAND_GAP * (handRowMaxRows - 1) + HAND_PAD_Y * 2 + 4;
 
-  const renderFanValuesContent = () => game.ruleset === "mcr" ? <McrReference /> : (
+  const renderFanValuesContent = () => game.ruleset === "mcr" ? <McrReference isMobile={isMobile} /> : (
     <>
       <ul className="rules-list">
         {FAN_VALUES_SORTED.filter((entry) => entry.name !== "No Flowers" || game.noFlowersBonus).map((entry) => (

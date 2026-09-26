@@ -62,7 +62,7 @@ test('MCR results show additive points and preserve mobile tile proportions', as
   await expect.poll(() => card.locator('.win-hand > div').evaluateAll(tiles => tiles.filter(tile => (tile as HTMLElement).style.boxShadow.includes('232, 163, 61')).length)).toBe(9);
 });
 
-test('the scoring reference searches all 81 patterns and shows an example', async ({ page }) => {
+test('the scoring reference searches all 81 patterns and shows an example', async ({ page, isMobile }) => {
   const game = createGame({ ruleset: 'mcr', seed: 2 });
   game.current = 0;
   game.phase = 'discard';
@@ -75,7 +75,7 @@ test('the scoring reference searches all 81 patterns and shows an example', asyn
   }
   await expect(page.locator('.mcr-reference .win-fan-trigger')).toHaveCount(81);
   const list = page.getByRole('list', { name: 'Scoring patterns' });
-  const values = await list.locator('.win-val').allTextContents();
+  const values = await list.locator('.rules-fan').allTextContents();
   expect(values.map(Number)).toEqual(values.map(Number).sort((a, b) => a - b));
   await expect(page.locator('.mcr-reference')).not.toContainText('WMO');
   expect(await list.evaluate(element => {
@@ -85,7 +85,23 @@ test('the scoring reference searches all 81 patterns and shows an example', asyn
   expect(await page.getByRole('searchbox', { name: 'Find a pattern' }).evaluate(element => getComputedStyle(element).fontFamily)).toContain('Silkscreen');
   await page.getByRole('searchbox', { name: 'Find a pattern' }).fill('Nine Gates');
   await expect(page.locator('.mcr-reference .win-fan-trigger')).toHaveCount(1);
-  await page.getByRole('button', { name: 'Nine Gates 88' }).click();
-  await expect(page.locator('.mcr-example')).toContainText('1112345678999');
-  await expect.poll(() => page.locator('.mcr-example img').evaluateAll(images => images.length === 14 && images.every(img => (img as HTMLImageElement).naturalWidth > 0))).toBe(true);
+  const nineGates = page.getByRole('button', { name: 'Nine Gates 88' });
+  if (isMobile) await nineGates.click();
+  else await nineGates.hover();
+  const detail = page.locator(isMobile ? '.rules-row-detail' : '.pattern-tooltip').filter({ hasText: '1112345678999' });
+  await expect(detail).toBeVisible();
+  await expect(detail).not.toContainText('Example hand');
+  await expect.poll(() => detail.locator('img').evaluateAll(images => images.length === 14 && images.every(img => (img as HTMLImageElement).naturalWidth > 0))).toBe(true);
+  await page.getByRole('searchbox', { name: 'Find a pattern' }).fill('Dragon Pung');
+  const dragon = page.getByRole('button', { name: 'Dragon Pung 2', exact: true });
+  if (isMobile) await dragon.click();
+  else await dragon.hover();
+  const dragonDetail = page.locator(isMobile ? '.rules-row-detail' : '.pattern-tooltip');
+  await expect(dragonDetail).toBeVisible();
+  const tileStyles = await dragonDetail.locator('.pattern-tooltip-tiles > div').evaluateAll(tiles => tiles.map(tile => ({
+    filter: (tile as HTMLElement).style.filter, shadow: (tile as HTMLElement).style.boxShadow,
+  })));
+  expect(tileStyles.filter(tile => !tile.filter)).toHaveLength(3);
+  expect(tileStyles.filter(tile => tile.filter.includes('grayscale'))).toHaveLength(11);
+  expect(tileStyles.some(tile => tile.shadow.includes('232, 163, 61'))).toBe(false);
 });

@@ -181,12 +181,28 @@ export function useBoardScale(
       if (handRowRef?.current) resizeObserver.observe(handRowRef.current);
       if (handFooterRef?.current) resizeObserver.observe(handFooterRef.current);
     }
-    window.addEventListener("resize", update);
-    window.addEventListener("orientationchange", update);
+    let resizeFrame = 0;
+    const scheduleUpdate = () => {
+      cancelAnimationFrame(resizeFrame);
+      // WebKit can deliver resize before the new viewport dimensions reach layout.
+      resizeFrame = requestAnimationFrame(() => {
+        update();
+        resizeFrame = requestAnimationFrame(update);
+      });
+    };
+    const visualResize = () => {
+      // Browser chrome changes need a settled measurement; pinch zoom must not refit the board.
+      if (window.visualViewport?.scale === 1) scheduleUpdate();
+    };
+    window.addEventListener("resize", scheduleUpdate);
+    window.addEventListener("orientationchange", scheduleUpdate);
+    window.visualViewport?.addEventListener("resize", visualResize);
     return () => {
+      cancelAnimationFrame(resizeFrame);
       resizeObserver.disconnect();
-      window.removeEventListener("resize", update);
-      window.removeEventListener("orientationchange", update);
+      window.removeEventListener("resize", scheduleUpdate);
+      window.removeEventListener("orientationchange", scheduleUpdate);
+      window.visualViewport?.removeEventListener("resize", visualResize);
     };
   }, [
     scaleRef,
