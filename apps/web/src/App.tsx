@@ -1285,10 +1285,9 @@ function WinBanner({
             {activeMcrFan === index && <WinningPatternTooltip {...mcrPatternInfo(entry.id)} />}
           </li>)}<li className="win-payment-total"><span>Hand value</span><span className="win-val">{mcrScore.totalPoints} points</span></li></ul>
           {settlement && <><div className="win-subheading">Payments to {seatDisplayName(game.winner, mySeat, lobbySeats)}</div>
-            <p className="win-payment-explanation">MCR requires an 8-point base payment from each opponent. {game.winnerType === "hu" ? "The player who discarded the winning tile also pays" : "On self-draw, each opponent also pays"} the {mcrScore.totalPoints}-point hand value.</p>
             <ul>{settlement.payments.map(payment => <li key={payment.seat} className="win-payment">
               <div className="win-payment-line"><span>{seatDisplayName(payment.seat, mySeat, lobbySeats)}{game.winnerType === "hu" && payment.seat === game.discarderSeat ? " · winning discard" : ""}</span><span className="win-val">−{payment.points}</span></div>
-              <div className="win-payment-line"><small>8 base{payment.points > 8 ? ` + ${mcrScore.totalPoints} hand value` : ""}</small></div>
+              <div className="win-payment-line"><small>8 base{payment.points > 8 ? ` + ${mcrScore.totalPoints} hand` : ""}</small></div>
             </li>)}<li><span>{game.winner === mySeat ? "You receive" : `${seatDisplayName(game.winner, mySeat, lobbySeats)} receives`}</span><span className="win-val">+{settlement.points}</span></li></ul>
           </>}
         </div>}

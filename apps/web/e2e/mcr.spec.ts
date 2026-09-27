@@ -53,8 +53,7 @@ test(`MCR ${winnerType} results explain payments and preserve mobile tile propor
   await expect(card).toContainText(`${score.qualifyingPoints} qualifying points + 8 flower points`);
   await expect(card).toContainText('You receive');
   await expect(card.locator('.win-fan')).toHaveCount(0);
-  await expect(card).toContainText('8-point base payment from each opponent');
-  await expect(card).toContainText(`8 base + ${score.totalPoints} hand value`);
+  await expect(card).toContainText(`8 base + ${score.totalPoints} hand`);
   await expect(card).not.toContainText('cap');
   await expect(card).not.toContainText('spicy');
   await expect(card.locator('.win-hand > div')).toHaveCount(22);
