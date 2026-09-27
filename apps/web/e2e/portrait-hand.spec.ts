@@ -65,3 +65,34 @@ for (const ruleset of ['hongkong', 'wenzhou'] as const) {
     await page.screenshot({ path: test.info().outputPath('portrait-hand.png') });
   });
 }
+
+for (const ruleset of ['hongkong', 'wenzhou'] as const) {
+  for (const height of [844, 664, 600]) {
+    test(`${ruleset} fits a fixed portrait viewport at ${height}px`, async ({ page }) => {
+      const game = createGame({ seed: 1, ruleset });
+      const saved = JSON.stringify({ config: { ...DEFAULT_MATCH_CONFIG, ruleset }, game, started: true }, jsonReplacer);
+      await page.addInitScript(value => sessionStorage.setItem('mahjong-solo-session', value), saved);
+      await page.setViewportSize({ width: 390, height });
+      await page.goto('/');
+      await expect(page.locator('.hand-row')).toBeVisible();
+      await expect(async () => {
+        const metrics = await page.evaluate(() => {
+          const hand = document.querySelector('.hand-row')!;
+          const rect = hand.getBoundingClientRect();
+          const header = document.querySelector('.portrait-header-wrap')!.getBoundingClientRect();
+          const board = document.querySelector('.board')!.getBoundingClientRect();
+          return {
+            rows: new Set([...hand.querySelectorAll('.hand-tile-wrap')].map(tile => Math.round(tile.getBoundingClientRect().top))).size,
+            bottom: rect.bottom, left: rect.left, width: rect.width,
+            separated: board.top >= header.bottom && board.bottom < rect.top,
+          };
+        });
+        expect(metrics.rows).toBe(3);
+        expect(metrics.separated).toBe(true);
+        expect(metrics.bottom).toBeLessThanOrEqual(height - 10);
+        expect(metrics.left).toBeGreaterThanOrEqual(9);
+        expect(metrics.width).toBeGreaterThan(350);
+      }).toPass({ timeout: 5000 });
+    });
+  }
+}

@@ -42,3 +42,22 @@ recorded yet for this checklist.
 Optimize shared layout constraints for the failing size or interaction.
 Add a device-specific exception only when the behavior cannot be addressed
 by the shared layout.
+
+## Automated viewport checks
+
+CI runs Chromium and Firefox on Linux and both WebKit projects on macOS.
+[Playwright recommends macOS for the closest Safari behavior](https://playwright.dev/docs/browsers#webkit).
+All projects retain the same three-row, viewport-fit, and board-separation assertions.
+Mobile WebKit repeats the live-resize cases three times without retries.
+Linux mobile WebKit additionally checks initial layout at 844, 664, and 600 pixels high.
+
+In [run 36310482350](https://github.com/fledor/mahjong/actions/runs/36310482350),
+Linux mobile WebKit changed `innerHeight` without dispatching `resize` or
+`visualViewport.resize` before the assertion expired. When an event arrived,
+the board updated to fit within about 22 ms. Live mobile resizing therefore
+runs on macOS WebKit; Linux's fixed-size checks still verify the layout at
+every tested height. Resize failures attach event timing, visibility,
+viewport dimensions, and board scale for diagnosis.
+
+CI fails on tests that pass only after retrying. Browser reports and traces
+are retained for seven days, including successful runs.

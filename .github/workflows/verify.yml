@@ -24,8 +24,9 @@ jobs:
       - run: pnpm --filter @mahjong/web build
       - run: pnpm --filter @mahjong/web lint
   browsers:
+    name: ${{ matrix.project }} (${{ matrix.os }})
     needs: verify
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -33,14 +34,23 @@ jobs:
         include:
           - project: chromium
             browser: chromium
+            os: ubuntu-latest
           - project: firefox
             browser: firefox
+            os: ubuntu-latest
           - project: webkit
             browser: webkit
+            os: macos-latest
           - project: touch-portrait
             browser: chromium
+            os: ubuntu-latest
           - project: touch-landscape
             browser: webkit
+            os: macos-latest
+          - project: touch-landscape
+            browser: webkit
+            os: ubuntu-latest
+            fixedViewport: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -53,11 +63,17 @@ jobs:
       - run: pnpm --filter @mahjong/server build
       - run: pnpm --filter @mahjong/web exec playwright install --with-deps ${{ matrix.browser }}
       - run: pnpm --filter @mahjong/web test:e2e --project=${{ matrix.project }}
+        if: ${{ !matrix.fixedViewport }}
+      - run: pnpm --filter @mahjong/web test:e2e e2e/portrait-hand.spec.ts --project=touch-landscape --grep 'fixed portrait'
+        if: ${{ matrix.fixedViewport }}
+      - run: pnpm --filter @mahjong/web test:e2e e2e/portrait-hand.spec.ts --project=touch-landscape --grep 'browser chrome' --repeat-each=3 --retries=0 --reporter=list --output=test-results-resize
+        if: ${{ matrix.project == 'touch-landscape' && matrix.os == 'macos-latest' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: browser-test-results-${{ matrix.project }}
+          name: browser-test-results-${{ matrix.project }}-${{ matrix.os }}
           path: |
             apps/web/playwright-report
             apps/web/test-results
+            apps/web/test-results-resize
           retention-days: 7
