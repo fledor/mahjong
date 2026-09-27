@@ -46,6 +46,9 @@ test('MCR results show additive points and preserve mobile tile proportions', as
   await expect(card).toContainText(`${score.totalPoints} points`);
   await expect(card).toContainText(`${score.qualifyingPoints} qualifying points + 8 flower points`);
   await expect(card).toContainText('You receive');
+  await expect(card.locator('.win-fan')).toHaveCount(0);
+  await expect(card).toContainText('8-point base payment from each opponent');
+  await expect(card).toContainText(`8 base + ${score.totalPoints} hand value`);
   await expect(card).not.toContainText('cap');
   await expect(card).not.toContainText('spicy');
   await expect(card.locator('.win-hand > div')).toHaveCount(22);
@@ -59,6 +62,7 @@ test('MCR results show additive points and preserve mobile tile proportions', as
   }
   await page.screenshot({ path: test.info().outputPath('mcr-results.png') });
   await card.getByRole('button', { name: 'Pure Straight 16 points' }).click();
+  await expect(page.getByRole('tooltip')).toContainText('123');
   await expect.poll(() => card.locator('.win-hand > div').evaluateAll(tiles => tiles.filter(tile => (tile as HTMLElement).style.boxShadow.includes('232, 163, 61')).length)).toBe(9);
 });
 

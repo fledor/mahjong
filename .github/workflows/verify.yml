@@ -23,12 +23,40 @@ jobs:
       - run: pnpm --filter @mahjong/web test
       - run: pnpm --filter @mahjong/web build
       - run: pnpm --filter @mahjong/web lint
-      - run: pnpm --filter @mahjong/web exec playwright install --with-deps chromium firefox webkit
-      - run: pnpm --filter @mahjong/web test:e2e
+  browsers:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - project: chromium
+            browser: chromium
+          - project: firefox
+            browser: firefox
+          - project: webkit
+            browser: webkit
+          - project: touch-portrait
+            browser: chromium
+          - project: touch-landscape
+            browser: webkit
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @mahjong/rules-engine build
+      - run: pnpm --filter @mahjong/protocol build
+      - run: pnpm --filter @mahjong/server build
+      - run: pnpm --filter @mahjong/web exec playwright install --with-deps ${{ matrix.browser }}
+      - run: pnpm --filter @mahjong/web test:e2e --project=${{ matrix.project }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: browser-test-results
+          name: browser-test-results-${{ matrix.project }}
           path: |
             apps/web/playwright-report
             apps/web/test-results
