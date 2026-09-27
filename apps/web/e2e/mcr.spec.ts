@@ -32,7 +32,8 @@ test('a pending flower can be replaced on every board layout', async ({ page }) 
   await expect(page.getByRole('button', { name: /replace flower/i })).toHaveCount(0);
 });
 
-test('MCR results show additive points and preserve mobile tile proportions', async ({ page }) => {
+for (const winnerType of ['zimo', 'hu'] as const) {
+test(`MCR ${winnerType} results explain payments and preserve mobile tile proportions`, async ({ page, isMobile }) => {
   let game = createGame({ ruleset: 'mcr', seed: 1 });
   game.phase = 'discard';
   game.current = 0;
@@ -40,6 +41,11 @@ test('MCR results show additive points and preserve mobile tile proportions', as
   game.players[0]!.concealed = parseHand('1w 2w 3w 4w 5w 6w 7w 8w 9w 2t 3t 4t bei bei');
   game.players[0]!.flowers = [34, 35, 36, 37, 38, 39, 40, 41];
   game = applyAction(game, 0, { type: 'zimo' });
+  if (winnerType === 'hu') {
+    game.winnerType = 'hu';
+    game.discarderSeat = 1;
+    game.players[0]!.concealed[game.winningTile!]!--;
+  }
   const score = scoreMcrWinner(game)!;
   await restore(page, game);
   const card = page.locator('.win-card--won');
@@ -61,10 +67,14 @@ test('MCR results show additive points and preserve mobile tile proportions', as
     expect(dimensions.right).toBeGreaterThanOrEqual(-1);
   }
   await page.screenshot({ path: test.info().outputPath('mcr-results.png') });
-  await card.getByRole('button', { name: 'Pure Straight 16 points' }).click();
+  const pattern = card.getByRole('button', { name: 'Pure Straight 16 points' });
+  if (isMobile) await pattern.click();
+  else await pattern.hover();
   await expect(page.getByRole('tooltip')).toContainText('123');
   await expect.poll(() => card.locator('.win-hand > div').evaluateAll(tiles => tiles.filter(tile => (tile as HTMLElement).style.boxShadow.includes('232, 163, 61')).length)).toBe(9);
 });
+
+}
 
 test('the scoring reference searches all 81 patterns and shows an example', async ({ page, isMobile }) => {
   const game = createGame({ ruleset: 'mcr', seed: 2 });

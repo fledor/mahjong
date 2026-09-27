@@ -52,8 +52,10 @@ for (const ruleset of ['hongkong', 'wenzhou'] as const) {
         expect(metrics.left).toBeGreaterThanOrEqual(9);
         expect(metrics.width).toBeGreaterThan(350);
       }).toPass({ timeout: 5000 }).catch(async error => {
+        const diagnostics = await page.evaluate(() => (window as Window & { layoutDiagnostics?: unknown[] }).layoutDiagnostics);
+        console.log('Layout diagnostics:', JSON.stringify(diagnostics));
         await testInfo.attach('layout-diagnostics', {
-          body: JSON.stringify(await page.evaluate(() => (window as Window & { layoutDiagnostics?: unknown[] }).layoutDiagnostics), null, 2),
+          body: JSON.stringify(diagnostics, null, 2),
           contentType: 'application/json',
         });
         throw error;

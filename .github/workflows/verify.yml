@@ -54,7 +54,7 @@ jobs:
       - run: pnpm --filter @mahjong/web exec playwright install --with-deps ${{ matrix.browser }}
       - run: pnpm --filter @mahjong/web test:e2e --project=${{ matrix.project }}
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: always()
         with:
           name: browser-test-results-${{ matrix.project }}
           path: |
