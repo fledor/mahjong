@@ -1283,7 +1283,7 @@ function WinBanner({
               <span>{entry.name}</span><span className="win-val">{entry.points} {entry.points === 1 ? "point" : "points"}</span>
             </button>
             {activeMcrFan === index && <WinningPatternTooltip {...mcrPatternInfo(entry.id)} />}
-          </li>)}<li className="win-payment-total"><span>Hand value</span><span className="win-val">{mcrScore.totalPoints} points</span></li></ul>
+          </li>)}</ul>
           {settlement && <><div className="win-subheading">Payments to {seatDisplayName(game.winner, mySeat, lobbySeats)}</div>
             <ul>{settlement.payments.map(payment => <li key={payment.seat} className="win-payment">
               <div className="win-payment-line"><span>{seatDisplayName(payment.seat, mySeat, lobbySeats)}{game.winnerType === "hu" && payment.seat === game.discarderSeat ? " · winning discard" : ""}</span><span className="win-val">−{payment.points}</span></div>

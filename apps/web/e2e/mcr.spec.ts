@@ -49,7 +49,7 @@ test(`MCR ${winnerType} results explain payments and preserve mobile tile propor
   const score = scoreMcrWinner(game)!;
   await restore(page, game);
   const card = page.locator('.win-card--won');
-  await expect(card).toContainText(`${score.totalPoints} points`);
+  await expect(card.getByText('Hand value', { exact: true })).toHaveCount(0);
   await expect(card).toContainText(`${score.qualifyingPoints} qualifying points + 8 flower points`);
   await expect(card).toContainText('You receive');
   await expect(card.locator('.win-fan')).toHaveCount(0);
