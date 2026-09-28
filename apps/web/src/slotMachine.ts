@@ -53,7 +53,7 @@ export function spinMahjongHand(random = Math.random) {
     }
     const winds = ["dong", "nan", "xi", "bei"] as const;
     const context = {
-      winningTile: tiles.at(-1)!, selfDrawn: true,
+      winningTile: tiles.at(-1)!, selfDrawn: pick(2) === 0,
       seatWind: winds[pick(4)]!, prevalentWind: winds[pick(4)]!,
     };
     const score = scoreMcrHand({ concealed, melds, context });

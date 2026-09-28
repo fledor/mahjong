@@ -92,7 +92,7 @@ export function MahjongSlots({ onBack, muted, onToggleMuted }: { onBack: () => v
           {activePattern === entry.id && <PatternTooltip {...mcrPatternInfo(entry.id)} placement="below" />}
         </li>)}</ul>
       </div>}
-      <footer className="slots-footer">MCR scoring · 8 points to win<br />Self-draw · No flowers{result && <><br />{windLabel[result.context.seatWind]} seat · {windLabel[result.context.prevalentWind]} round</>}</footer>
+      <footer className="slots-footer">MCR scoring · 8 points to win · No flowers{result && <><br />{result.context.selfDrawn ? "Self-draw" : "Discard"} · {windLabel[result.context.seatWind]} seat · {windLabel[result.context.prevalentWind]} round</>}</footer>
     </section>
   </main>;
 }

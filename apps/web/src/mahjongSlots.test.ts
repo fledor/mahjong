@@ -16,6 +16,7 @@ describe("Mahjong slots", () => {
     const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32);
     const seats = new Set<string>();
     const rounds = new Set<string>();
+    const selfDrawn = new Set<boolean>();
     const exposureCounts = new Set<number>();
     let wins = 0;
     let misses = 0;
@@ -23,6 +24,7 @@ describe("Mahjong slots", () => {
       const result = spinMahjongHand(random);
       seats.add(result.context.seatWind);
       rounds.add(result.context.prevalentWind);
+      selfDrawn.add(result.context.selfDrawn);
       exposureCounts.add(result.melds.length);
       expect(scoreMcrHand({ concealed: result.concealed, melds: result.melds, context: result.context })).toEqual(result.score);
       expect(result.exposed.filter(Boolean)).toHaveLength(result.melds.length * 3);
@@ -35,6 +37,7 @@ describe("Mahjong slots", () => {
     }
     expect(seats.size).toBe(4);
     expect(rounds.size).toBe(4);
+    expect(selfDrawn).toEqual(new Set([true, false]));
     expect(exposureCounts).toEqual(new Set([0, 1, 2, 3, 4]));
     expect(wins).toBeGreaterThan(0);
     expect(misses).toBeGreaterThan(0);
