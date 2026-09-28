@@ -53,7 +53,7 @@
 @media (prefers-reduced-motion: reduce) { .slots-reel-track { animation: none; } .slots-reel--stopped { animation: none; } }
 
 
-.slots-reel--exposed > div { background: linear-gradient(#fae4d3, #e9c6aa) !important; border-color: #b58b6b !important; }
+.slots-reel--exposed > div { background: linear-gradient(#fae4d3, #e9c6aa) !important; border-color: #b58b6b !important; box-shadow: 0 3px 0 #c89b7b, 0 7px 0 #987053, 0 12px 18px rgba(30, 15, 5, .55) !important; }
 
 @media (max-height: 850px) {
   .slots-machine { padding: 16px; }
