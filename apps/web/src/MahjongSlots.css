@@ -43,4 +43,4 @@
 @media (prefers-reduced-motion: reduce) { .slots-reel-track { animation: none; } .slots-reel--stopped { animation: none; } }
 
 
-.slots-reel--exposed > div { filter: sepia(.45) saturate(1.35); }
+.slots-reel--exposed > div { filter: sepia(.55) saturate(1.65) hue-rotate(-20deg); }
