@@ -5,6 +5,7 @@ import { PatternTooltip } from "./PatternTooltip";
 import { mcrPatternInfo } from "./mcrReferenceData";
 import { spinMahjongHand } from "./slotMachine";
 import { playDiscardSound } from "./sound";
+import { useIsMobile } from "./useViewport";
 import "./MahjongSlots.css";
 
 const windLabel = { dong: "East", nan: "South", xi: "West", bei: "North" };
@@ -28,6 +29,9 @@ export function MahjongSlots({ onBack, muted, onToggleMuted }: { onBack: () => v
     try { localStorage.setItem("mahjong-slots-high-score", String(highScore)); } catch { /* Storage can be unavailable in private browsing. */ }
   }, [highScore]);
   const [activePattern, setActivePattern] = useState<string | null>(null);
+  // Phones use smaller tiles: two rows of seven in portrait, one row of fourteen in landscape.
+  const compact = useIsMobile();
+  const tile = compact ? { w: 38, h: 54 } : { w: 48, h: 68 };
 
   useEffect(() => {
     const dismiss = (event: KeyboardEvent) => {
@@ -65,7 +69,7 @@ export function MahjongSlots({ onBack, muted, onToggleMuted }: { onBack: () => v
     setPhase("settling");
   };
 
-  return <main className="slots-page">
+  return <main className={`slots-page${compact ? " slots-page--compact" : ""}`}>
     <div className="crt-overlay" />
     <div className="slots-topbar">
       <button className="btn-pixel btn-pixel--sm" onClick={onBack}>Back to Mahjong</button>
@@ -76,8 +80,8 @@ export function MahjongSlots({ onBack, muted, onToggleMuted }: { onBack: () => v
       <div className="slots-meters"><div><span>Total points</span><strong>{total}</strong></div><div><span>High score</span><strong>{highScore}</strong></div><div><span>Spins</span><strong>{spins}</strong></div></div>
       <div className={`slots-reels slots-reels--${phase}`} aria-label="Slot machine tiles" aria-busy={phase !== "scored"}>
         {reels.map((faces, index) => <div className={`slots-reel${index < stopped ? " slots-reel--stopped" : ""}${result?.exposed[index] && index < stopped ? " slots-reel--exposed" : ""}`} key={index}>
-          {result && index < stopped ? <Tile face={tileFace(result.tiles[index]!)} w={48} h={68} /> : <div className="slots-reel-track" style={{ animationDelay: `${-index * 0.037}s`, animationDuration: `${0.38 + index % 4 * 0.06}s` }}>
-            {[...faces, faces[0]!].map((tile, position) => <Tile key={position} face={tileFace(tile)} w={48} h={68} />)}
+          {result && index < stopped ? <Tile face={tileFace(result.tiles[index]!)} w={tile.w} h={tile.h} /> : <div className="slots-reel-track" style={{ animationDelay: `${-index * 0.037}s`, animationDuration: `${0.38 + index % 4 * 0.06}s` }}>
+            {[...faces, faces[0]!].map((face, position) => <Tile key={position} face={tileFace(face)} w={tile.w} h={tile.h} />)}
           </div>}
         </div>)}
       </div>

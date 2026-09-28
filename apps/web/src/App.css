@@ -420,6 +420,8 @@
 .brand-title--hero {
   font-size: 34px;
   text-align: center;
+  /* Rapid taps count toward the slots easter egg, so they must not zoom the page. */
+  touch-action: manipulation;
 }
 
 .brand-sub--copy,

@@ -2380,10 +2380,6 @@ function App() {
   ) : null;
 
   const countTitleClick = () => {
-    if (isMobile || !window.matchMedia("(hover: hover)").matches) {
-      titleClicks.current = [];
-      return;
-    }
     titleClicks.current = titleClickWindow(titleClicks.current, performance.now());
     if (titleClicks.current.length >= 8) {
       titleClicks.current = [];

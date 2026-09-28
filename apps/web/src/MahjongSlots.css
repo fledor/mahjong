@@ -49,7 +49,7 @@
 @keyframes slots-roll { to { transform: translateY(-380px); } }
 @keyframes slots-land { 0% { transform: translateY(-5px); } 65% { transform: translateY(3px); } 100% { transform: translateY(0); } }
 @media (max-width: 760px) { .slots-reels { grid-template-columns: repeat(7, 1fr); row-gap: 14px; } }
-@media (max-width: 600px) { .slots-page { padding: 16px; } .slots-machine { padding: 12px; } .slots-marquee h1 { font-size: 22px; } .slots-reels { grid-template-columns: repeat(4, 1fr); } .slots-meters { gap: 20px; } }
+@media (max-width: 600px) { .slots-page { padding: 16px; } .slots-machine { padding: 12px; } .slots-marquee h1 { font-size: 22px; } .slots-meters { gap: 20px; } }
 @media (prefers-reduced-motion: reduce) { .slots-reel-track { animation: none; } .slots-reel--stopped { animation: none; } }
 
 
@@ -72,4 +72,29 @@
   .slots-reels { padding-block: 0; }
   .slots-controls .btn-pixel { padding-block: 8px; }
   .slots-footer { font-size: 9px; padding-top: 4px; }
+}
+
+/* Phones use 38x54 tiles. Each reel rolls five tiles plus their gaps: (54 + 8) * 5. */
+.slots-page--compact .slots-reels { gap: 5px; padding-inline: 8px; }
+.slots-page--compact .slots-reel { height: 76px; padding-top: 11px; }
+.slots-page--compact .slots-reel-track { animation-name: slots-roll-compact; }
+.slots-page--compact .slots-meters > div { gap: 10px; }
+.slots-page--compact .slots-meters strong { font-size: 18px; }
+.slots-page--compact .slots-stop,
+.slots-page--compact .slots-spin { min-width: 180px; }
+@keyframes slots-roll-compact { to { transform: translateY(-310px); } }
+/* Phone landscape: the result and its button share a row so the score list keeps some height. */
+@media (max-height: 500px) {
+  .slots-page--compact { padding: 6px 12px 8px; }
+  .slots-page--compact .slots-machine { margin-top: 6px; padding: 8px 12px; }
+  .slots-page--compact .slots-marquee { padding: 0 0 4px; }
+  .slots-page--compact .slots-marquee h1 { font-size: 16px; margin: 0; text-shadow: 2px 2px #6a4a2c; }
+  .slots-page--compact .slots-meters { margin: 4px 0; }
+  .slots-page--compact .slots-meters strong { font-size: 15px; }
+  .slots-page--compact .slots-controls { display: flex; align-items: center; justify-content: center; gap: 18px; margin: 6px 0; }
+  .slots-page--compact .slots-controls output { margin: 0; min-height: 0; font-size: 11px; }
+  .slots-page--compact .slots-controls .btn-pixel { padding-block: 6px; }
+  .slots-page--compact .slots-score { margin: 4px auto; padding: 6px 12px; }
+  .slots-page--compact .slots-score .rules-title { margin-bottom: 6px; }
+  .slots-page--compact .slots-footer { font-size: 8px; line-height: 1.6; padding-top: 4px; }
 }
