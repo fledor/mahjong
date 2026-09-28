@@ -20,6 +20,13 @@ test('eight desktop title clicks open slots; Stop scores one hand and another sp
   const payout = Number((await page.getByRole('status').textContent())?.match(/^\+(\d+)/)?.[1] ?? 0);
   await expect(page.locator('.slots-meters strong').first()).toHaveText(String(payout));
   await expect(page.locator('.slots-meters strong').nth(1)).toHaveText(String(payout));
+  for (const height of [720, 600, 500]) {
+    await page.setViewportSize({ width: 1280, height });
+    await expect.poll(() => page.locator('.slots-footer').evaluate(el => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(height);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(height);
+    await expect(page.getByRole('button', { name: 'Spin again' })).toBeInViewport();
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.screenshot({ path: test.info().outputPath('mahjong-slots.png') });
   await page.getByRole('button', { name: 'Spin again' }).click();
   await expect(page.locator('.slots-reel-track')).toHaveCount(14);
