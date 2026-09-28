@@ -2329,10 +2329,10 @@ function App() {
     });
   }, [game, mySeat]);
 
-  const connectionNotice = mode === "online" && online.connectionStatus !== "idle" && online.connectionStatus !== "connected" ? (
+  const connectionNotice = mode === "online" && online.connectionStatus === "disconnected" ? (
     <output className="connection-notice">
-      <span>{online.connectionStatus === "connecting" ? "Connecting…" : online.error ?? "Connection lost."}</span>
-      {online.connectionStatus === "disconnected" && online.hasStoredSession && (
+      <span>{online.error ?? "Connection lost."}</span>
+      {online.hasStoredSession && (
         <button type="button" className="btn-pixel btn-pixel--sm" onClick={() => online.reconnect({ resumeEvenIfSolo: true })}>Reconnect</button>
       )}
     </output>

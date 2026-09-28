@@ -68,13 +68,13 @@ test(`${ruleset} players join and restore the same seat after reload`, async ({ 
   await page.getByRole('button', { name: 'Start game', exact: true }).click();
   await expect(guest.locator(':is(.hand-row, .ml-hand-row)')).toBeVisible();
   await guest.evaluate(() => (window as unknown as { testSocket: WebSocket }).testSocket.close());
-  await expect(guest.getByRole('status').filter({ hasText: 'Connecting' })).toBeVisible();
-  await expect(guest.getByRole('status').filter({ hasText: 'Connecting' })).toHaveCount(0, { timeout: 20_000 });
+  await expect.poll(() => guest.evaluate(() => (window as unknown as { testSocket: WebSocket }).testSocket.readyState), { timeout: 20_000 }).toBe(1);
+  await expect(guest.locator('.connection-notice')).toHaveCount(0);
   expect(await guest.evaluate(() => sessionStorage.getItem('mahjong-mp-session'))).toBe(before);
   await guest.reload();
   await expect(guest.locator(':is(.hand-row, .ml-hand-row)')).toBeVisible();
   expect(await guest.evaluate(() => sessionStorage.getItem('mahjong-mp-session'))).toBe(before);
-  await expect(guest.getByRole('status').filter({ hasText: 'Connecting' })).toHaveCount(0);
+  await expect(guest.locator('.connection-notice')).toHaveCount(0);
 });
 }
 
