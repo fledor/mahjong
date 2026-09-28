@@ -1,0 +1,27 @@
+import { test, expect } from '@playwright/test';
+
+test('eight desktop title clicks open slots; Stop scores one hand and another spin resets the reels', async ({ page, isMobile }) => {
+  await page.goto('/');
+  const title = page.getByRole('button', { name: 'MAHJONG', exact: true });
+  await title.click({ clickCount: 7 });
+  await expect(page.getByRole('heading', { name: 'MAHJONG SLOTS' })).toHaveCount(0);
+  await title.click();
+  if (isMobile) {
+    await expect(page.getByRole('heading', { name: 'MAHJONG SLOTS' })).toHaveCount(0);
+    return;
+  }
+  await expect(page.getByRole('heading', { name: 'MAHJONG SLOTS' })).toBeVisible();
+  await expect(page.locator('.slots-reel-track')).toHaveCount(14);
+  await page.getByRole('button', { name: 'Stop tiles' }).click();
+  await expect(page.getByRole('button', { name: 'Spin again' })).toBeVisible();
+  await expect(page.locator('.slots-reel--stopped')).toHaveCount(14);
+  await expect(page.locator('.slots-score .rules-row')).not.toHaveCount(0);
+  await expect(page.locator('.slots-meters > div').nth(1)).toContainText('1');
+  const payout = Number((await page.getByRole('status').textContent())?.match(/^\+(\d+)/)?.[1] ?? 0);
+  await expect(page.locator('.slots-meters strong').first()).toHaveText(String(payout));
+  await page.screenshot({ path: test.info().outputPath('mahjong-slots.png') });
+  await page.getByRole('button', { name: 'Spin again' }).click();
+  await expect(page.locator('.slots-reel-track')).toHaveCount(14);
+  await page.getByRole('button', { name: 'Back to Mahjong' }).click();
+  await expect(title).toBeVisible();
+});

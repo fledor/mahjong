@@ -1,3 +1,5 @@
+import { MahjongSlots } from "./MahjongSlots";
+import { titleClickWindow } from "./slotMachine";
 import { mcrPatternInfo } from "./mcrReferenceData";
 import { McrReference } from "./McrReference";
 import { winningPatternIndices } from "./winningPattern";
@@ -1929,6 +1931,8 @@ function toEngineRuleset(id: RulesetId): Ruleset {
 }
 
 function App() {
+  const [slotsOpen, setSlotsOpen] = useState(false);
+  const titleClicks = useRef<number[]>([]);
   // Both hooks must run unconditionally. The multiplayer hook connects only when requested.
   const [mode, setMode] = useState<"solo" | "online" | null>(() => {
     if (hasStoredOnlineSession()) return "online";
@@ -2334,6 +2338,19 @@ function App() {
     </output>
   ) : null;
 
+  const countTitleClick = () => {
+    if (isMobile || !window.matchMedia("(hover: hover)").matches) {
+      titleClicks.current = [];
+      return;
+    }
+    titleClicks.current = titleClickWindow(titleClicks.current, performance.now());
+    if (titleClicks.current.length >= 8) {
+      titleClicks.current = [];
+      setSlotsOpen(true);
+    }
+  };
+  if (slotsOpen) return <MahjongSlots onBack={() => setSlotsOpen(false)} muted={muted} onToggleMuted={toggleMuted} />;
+
   // Keep one menu shell mounted so background animations and the brand remain stable between screens.
   if (showMenu) {
     // Hide menu content while its background tiles finish despawning.
@@ -2357,7 +2374,7 @@ function App() {
         <div className={`setup-shell${menuHidden ? " setup-shell--hidden" : ""}`}>
           <div className="setup-shell-content" ref={menuContentRef}>
           <div className="setup-shell-stack">
-          <div className="brand-box" ref={setBrandBoxRef}>
+          <div className="brand-box" ref={setBrandBoxRef} onClickCapture={countTitleClick}>
             <button type="button" className="brand-title brand-title--hero" onClick={goHome}>
               MAHJONG
             </button>
