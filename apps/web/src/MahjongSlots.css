@@ -53,7 +53,7 @@
 @media (prefers-reduced-motion: reduce) { .slots-reel-track { animation: none; } .slots-reel--stopped { animation: none; } }
 
 
-.slots-reel--exposed > div { background: linear-gradient(#ffc18a, #ed873b) !important; border-color: #b76029 !important; }
+.slots-reel--exposed > div { background: linear-gradient(#fae4d3, #e9c6aa) !important; border-color: #b58b6b !important; }
 
 @media (max-height: 850px) {
   .slots-machine { padding: 16px; }
