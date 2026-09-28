@@ -1,4 +1,4 @@
-import { scoreMcrHand, type TileId } from "@mahjong/rules-engine";
+import { scoreMcrHand, type FixedMeld, type TileId } from "@mahjong/rules-engine";
 
 export function titleClickWindow(clicks: number[], now: number): number[] {
   return [...clicks.filter(time => now - time <= 8000), now];
@@ -37,9 +37,26 @@ export function spinMahjongHand(random = Math.random) {
     const concealed = new Uint8Array(34);
     for (const tile of tiles) concealed[tile]!++;
     if (concealed.some(count => count > 4)) continue;
-    const score = scoreMcrHand({ concealed, melds: [], context: {
-      winningTile: tiles.at(-1)!, selfDrawn: true, seatWind: "dong", prevalentWind: "dong",
-    } });
-    if (score) return { tiles, score, points: score.canWin ? score.totalPoints : 0 };
+    const melds: FixedMeld[] = [];
+    const exposed = tiles.map(() => false);
+    if (theme >= 6) {
+      for (let group = 0; group < 4; group++) {
+        if (pick(2) === 0) continue;
+        const start = group * 3;
+        const groupTiles = tiles.slice(start, start + 3);
+        melds.push({ kind: groupTiles[0] === groupTiles[1] ? "peng" : "chi", tiles: groupTiles, exposed: true });
+        for (let offset = 0; offset < 3; offset++) {
+          concealed[groupTiles[offset]!]!--;
+          exposed[start + offset] = true;
+        }
+      }
+    }
+    const winds = ["dong", "nan", "xi", "bei"] as const;
+    const context = {
+      winningTile: tiles.at(-1)!, selfDrawn: true,
+      seatWind: winds[pick(4)]!, prevalentWind: winds[pick(4)]!,
+    };
+    const score = scoreMcrHand({ concealed, melds, context });
+    if (score) return { tiles, exposed, concealed, melds, context, score, points: score.canWin ? score.totalPoints : 0 };
   }
 }
