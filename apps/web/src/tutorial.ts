@@ -30,23 +30,41 @@ export function createTutorialGame(): GameState {
   return applyAction(game, 0, { type: "draw" });
 }
 
+export type TutorialLayout = "desktop" | "portrait" | "landscape";
+
+/* Portrait falls back to desktop, and landscape to portrait. */
+export type PerLayout<T> = T | { desktop: T; portrait?: T; landscape?: T };
+
+export function forLayout<T>(value: PerLayout<T>, layout: TutorialLayout): T {
+  if (typeof value !== "object" || value === null || Array.isArray(value) || !("desktop" in value)) return value as T;
+  if (layout === "landscape") return value.landscape ?? value.portrait ?? value.desktop;
+  if (layout === "portrait") return value.portrait ?? value.desktop;
+  return value.desktop;
+}
+
 export interface TutorialStep {
-  text: string;
+  text: PerLayout<string>;
   /* Hand, meld, and flower tiles to highlight. */
   highlight?: TileId[];
   /* Elements outlined in orange. */
-  ring?: string;
+  ring?: PerLayout<string>;
   /* Elements spotlit one after another, once, ending on the last entry. */
-  sequence?: string[];
+  sequence?: PerLayout<string[]>;
   /* Spotlight centre when it differs from the outlined elements or highlighted hand tiles. */
-  target?: string;
+  target?: PerLayout<string>;
   /* Labelled tile groups drawn in the card. */
   example?: { label: string; tiles: TileId[] }[];
   expect?: { type: "discard"; tile: TileId } | { type: "claim" } | { type: "labels" };
   /* Moves the card out of the centre when the step points there. */
-  placement?: "top";
+  placement?: "aside";
+  /* Skips the step where the element it explains does not exist. */
+  desktopOnly?: boolean;
   /* Shows the score card's Play solo and Back to menu buttons. */
   finish?: boolean;
+}
+
+export function handTileSelector(tile: TileId, layout: TutorialLayout): string {
+  return `${layout === "landscape" ? ".ml-hand-row" : ".hand-row"} [data-tile-id="${tile}"]`;
 }
 
 const DONG = 27;
@@ -61,20 +79,25 @@ const EXAMPLE_HAND = [
   { label: "Pair", tiles: [XI, XI] },
 ];
 const ICON = (n: number) => `.corner--right .corner-icon-row > button:nth-child(${n})`;
-const CLAIM_BOX = ".action-overlay-card";
+const HAND_ROW = { desktop: ".hand-row", landscape: ".ml-hand-row" };
+const INFO_BUTTON = { desktop: ICON(3), portrait: ".portrait-header-info-button", landscape: '.ml-header-icons button[aria-label="Rules & reference"]' };
+const MELD_ROW = { desktop: ".hand-label-float .meld-row", landscape: ".ml-you-melds-row .meld-row" };
+const FIRST_MELD = { desktop: ".hand-label-float .meld-row .meld:first-child", landscape: ".ml-you-melds-row .meld:first-child" };
+const CLAIM_BOX = { desktop: ".action-overlay-card", landscape: ".ml-claim-card" };
+const LANDSCAPE_OPP = (n: number) => `.ml-opp-col > .ml-opp-card:nth-child(${n})`;
 
 export const TUTORIAL_STEPS: TutorialStep[] = [
   { text: "Welcome to Mahjong. Four players race to complete a hand. Let's play one together." },
-  { text: "This is your hand. Only you can see it.", ring: ".hand-row" },
+  { text: "This is your hand. Only you can see it.", ring: HAND_ROW },
   { text: "Most tiles belong to one of three suits, each numbered 1 to 9.", highlight: SUITED },
   { text: "Characters: the red symbol below the number.", highlight: [wan(1)] },
   { text: "Bamboo: count the sticks.", highlight: BAMBOO },
   { text: "Dots: count the circles.", highlight: [tong(5)] },
-  { text: "Every tile exists four times.", ring: ".hand-row" },
+  { text: "Every tile exists four times.", ring: HAND_ROW },
   { text: "Then there are honour tiles. They have no numbers.", highlight: HONOURS },
   { text: "Winds: East, South, West and North. You hold West and North.", highlight: [XI, BEI] },
   { text: "Dragons: Red, Green and White. You hold two Red Dragons.", highlight: [ZHONG] },
-  { text: "Toggle the 中 button to label every tile in English.", ring: ICON(1), expect: { type: "labels" } },
+  { text: "Toggle the 中 button to label every tile in English.", ring: 'button[aria-label$="tile labels"]', expect: { type: "labels" } },
   { text: "To win, collect four melds and a pair: 14 tiles. For example:", example: EXAMPLE_HAND },
   { text: "A chi is three in a row of one suit. Your 6-7-8 of bamboo is one.", highlight: [tiao(6), tiao(7), tiao(8)] },
   { text: "A peng is three of a kind. Your 9s of bamboo are one.", highlight: [tiao(9)] },
@@ -90,41 +113,56 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
   {
     text: "Your first draw was a flower. Flowers aren't part of play: they are set aside and replaced right away. One matching your seat scores a bonus fan, which matters for scoring later.",
     highlight: [PLUM],
-    ring: ".hand-label-float .meld-row",
+    ring: MELD_ROW,
   },
   {
-    text: "You are East, the dealer, so you start. Scores and seat winds are listed here.",
-    ring: ".score-box, .score-box .score-row:first-child",
+    text: {
+      desktop: "You are East, the dealer, so you start. Scores and seat winds are listed here.",
+      portrait: "You are East, the dealer, so you start. Your seat wind and score are shown here.",
+    },
+    ring: { desktop: ".score-box, .score-box .score-row:first-child", portrait: ".hand-label-id", landscape: ".ml-you-card .ml-opp-row" },
   },
   {
-    text: "Play passes counter-clockwise: to your right, across, then left, and back to you.",
-    sequence: [".hand-row", ".opp--right", ".opp--top", ".opp--left", ".hand-row"],
+    text: {
+      desktop: "Play passes counter-clockwise: to your right, across, then left, and back to you.",
+      landscape: "Play passes in turn order: Bot 2, Bot 3, Bot 4, and back to you.",
+    },
+    sequence: {
+      desktop: [".hand-row", ".opp--right", ".opp--top", ".opp--left", ".hand-row"],
+      landscape: [".ml-you-card", LANDSCAPE_OPP(1), LANDSCAPE_OPP(2), LANDSCAPE_OPP(3), ".ml-you-card"],
+    },
   },
   {
     text: "The symbol in the centre is the prevalent wind, East for now. A peng of the prevalent wind or your seat wind scores fan (more points).",
-    target: ".prompt-glyph",
-    placement: "top",
+    target: { desktop: ".prompt-glyph", landscape: ".ml-felt-wind-glyph" },
+    placement: "aside",
   },
   {
     text: "Tiles left in the wall, which is the draw pile. If it runs out, nobody wins the hand.",
-    ring: ".stat-pair .stat-box:first-child",
+    ring: { desktop: ".stat-pair .stat-box:first-child", portrait: ".portrait-title-box-meta", landscape: ".ml-header-stats > .ml-stat:nth-child(1)" },
   },
   {
     text: "The hand number. The dealer keeps the deal after winning or a draw; otherwise it passes to the next seat. The prevalent wind changes once every seat has dealt.",
-    ring: ".stat-pair .stat-box:nth-child(2)",
+    ring: { desktop: ".stat-pair .stat-box:nth-child(2)", portrait: ".portrait-title-box-meta", landscape: ".ml-header-stats > .ml-stat:nth-child(3)" },
   },
   {
-    text: "The fan overview lists every scoring pattern and its value. Games typically require at least 3 fan to declare a winning hand. You can check each pattern in detail during play.",
-    ring: ICON(2),
+    text: {
+      desktop: "The fan overview lists every scoring pattern and its value. Games typically require at least 3 fan to declare a winning hand. You can check each pattern in detail during play.",
+      portrait: "The info button opens the fan overview: every scoring pattern and its value. Games typically require at least 3 fan to declare a winning hand. You can check each pattern in detail during play.",
+    },
+    ring: { desktop: ICON(2), portrait: INFO_BUTTON.portrait, landscape: INFO_BUTTON.landscape },
   },
-  { text: "The info button explains the turn order and scoring rules.", ring: ICON(3) },
+  {
+    text: { desktop: "The info button explains the turn order and scoring rules.", portrait: "It also explains the turn order and scoring rules." },
+    ring: INFO_BUTTON,
+  },
   { text: "Drawing is automatic. The tile you just drew always sits at the right end of your hand.", highlight: [tong(5)] },
   {
     text: "Each turn you draw one tile and discard one. Discard the North wind: tap it, or drag it onto the table.",
     highlight: [BEI],
     expect: { type: "discard", tile: BEI },
   },
-  { text: "Discards land in front of each player, visible to everyone.", target: ".discard-cell--bottom" },
+  { text: "Discards land in front of each player, visible to everyone.", target: { desktop: ".discard-cell--bottom", landscape: ".ml-zone--bottom" } },
   {
     text: "Bot 2 discarded a Red Dragon. You can claim any discard for a peng, even out of turn. Peng it.",
     ring: CLAIM_BOX,
@@ -133,7 +171,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
   {
     text: "Claimed melds are shown face up and can't be changed later. The only exception: adding the fourth tile turns a peng into a gang.",
     highlight: [ZHONG],
-    ring: ".hand-label-float .meld-row .meld:first-child",
+    ring: FIRST_MELD,
   },
   {
     text: "Claims are optional: normally you can also pass. A hand without claimed melds is concealed, and a concealed win scores extra fan.",
@@ -144,21 +182,25 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     expect: { type: "discard", tile: wan(1) },
   },
   {
-    text: "A chi can only be claimed from the player before you, on your left. Chi the 2 of bamboo.",
+    text: "A chi can only be claimed from the player before you, Bot 4. Chi the 2 of bamboo.",
     ring: CLAIM_BOX,
     expect: { type: "claim" },
   },
   { text: "When several players want the same discard, a win beats a peng or gang, which beats a chi." },
-  { text: "Fan already secured by your exposed melds and flowers.", ring: ".locked-fan-badge" },
-  { text: "The most fan this hand can still reach.", ring: ".max-fan-badge" },
+  { text: "Fan already secured by your exposed melds and flowers.", ring: ".locked-fan-badge", desktopOnly: true },
+  { text: "The most fan this hand can still reach.", ring: ".max-fan-badge", desktopOnly: true },
   {
     text: "Hovering any tile highlights every copy you can see, in the discards and in other players' melds. Hover your 7 of bamboo: Bot 3 discarded one.",
     highlight: [tiao(7)],
     target: `.hand-row [data-tile-id="${tiao(7)}"], .discard-cell--top`,
-    placement: "top",
+    placement: "aside",
+    desktopOnly: true,
   },
   {
-    text: "Hover a tile in your hand to preview what you would wait for if you were to discard it. Then discard the 5 of dots: one West wind will win.",
+    text: {
+      desktop: "Hover a tile in your hand to preview what you would wait for if you were to discard it. Then discard the 5 of dots: one West wind will win.",
+      portrait: "Discard the 5 of dots. Then one West wind will win.",
+    },
     highlight: [tong(5)],
     expect: { type: "discard", tile: tong(5) },
   },

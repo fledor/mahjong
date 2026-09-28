@@ -1,7 +1,7 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { Tile } from "./Tile";
 import { tileFace } from "./tileArt";
-import type { TutorialStep } from "./tutorial";
+import { forLayout, handTileSelector, type TutorialLayout, type TutorialStep } from "./tutorial";
 
 interface Rect {
   x: number;
@@ -57,16 +57,96 @@ function useTrackedRects(selector: string | null, merge: boolean): Rect[] {
   return selector ? rects : [];
 }
 
-function useSequenceIndex(step: TutorialStep): number {
+function useSequenceIndex(step: TutorialStep, length: number): number {
   const [state, setState] = useState({ step, index: 0 });
   const index = state.step === step ? state.index : 0;
-  const length = step.sequence?.length ?? 0;
   useEffect(() => {
     if (index >= length) return;
     const timer = setTimeout(() => setState({ step, index: index + 1 }), SEQUENCE_MS);
     return () => clearTimeout(timer);
   }, [step, index, length]);
   return index;
+}
+
+export type TutorialPlacement = "center" | "top" | "bottom" | "left" | "right";
+
+// Clearance kept between the card and whatever the step explains.
+const AVOID_PAD = 8;
+
+function overlapArea(a: DOMRect, b: Rect): number {
+  const w = Math.min(a.right, b.x + b.w + AVOID_PAD) - Math.max(a.left, b.x - AVOID_PAD);
+  const h = Math.min(a.bottom, b.y + b.h + AVOID_PAD) - Math.max(a.top, b.y - AVOID_PAD);
+  return w > 0 && h > 0 ? w * h : 0;
+}
+
+interface PlacementSearch {
+  step: TutorialStep | null;
+  order: string;
+  index: number;
+  areas: number[];
+  done: boolean;
+  /* Settled on the least-overlapping position because every position overlaps. */
+  fallback: boolean;
+}
+
+/* Tries each placement in order and keeps the first that leaves the explained elements visible.
+ * Runs in a layout effect, so the search finishes before the browser paints. */
+function usePlacement(step: TutorialStep, placements: TutorialPlacement[], avoid: string | null) {
+  // Re-renders as the explained elements move, so the search below re-checks against them.
+  const [avoidRect] = useTrackedRects(avoid, true);
+  const cardRef = useRef<HTMLElement>(null);
+  const order = placements.join();
+  const [state, setState] = useState<PlacementSearch>({ step: null, order: "", index: 0, areas: [], done: false, fallback: false });
+  const index = state.step === step && state.order === order ? state.index : 0;
+  // Placement depends on the rendered card size, which is only known after layout.
+  /* eslint-disable react/set-state-in-effect */
+  useLayoutEffect(() => {
+    const el = cardRef.current;
+    if (!el) return;
+    const search = state.step === step && state.order === order ? state : { step, order, index: 0, areas: [], done: false, fallback: false };
+    const card = el.getBoundingClientRect();
+    const overlap = avoid ? measureAll(avoid).reduce((sum, r) => sum + overlapArea(card, r), 0) : 0;
+    if (search.done) {
+      // A target that appears or moves later, such as a claim popup, restarts the search.
+      if (overlap > 0 && !search.fallback) setState({ ...search, index: 0, areas: [], done: false });
+      return;
+    }
+    if (overlap === 0) {
+      setState({ ...search, done: true, fallback: false });
+      return;
+    }
+    const areas = [...search.areas];
+    areas[search.index] = overlap;
+    if (search.index < placements.length - 1) {
+      setState({ ...search, areas, index: search.index + 1 });
+    } else {
+      const best = areas.indexOf(Math.min(...areas));
+      setState({ ...search, areas, index: best, done: true, fallback: true });
+    }
+  }, [state, step, order, avoid, avoidRect, placements.length]);
+  /* eslint-enable react/set-state-in-effect */
+  return { cardRef, placement: placements[index] ?? placements[0]! };
+}
+
+/* Scrolls the explained elements into view, for the score card on short landscape screens. Waits a
+ * few frames because the elements can mount just after the step changes. */
+function useScrollIntoView(selector: string | null) {
+  useEffect(() => {
+    if (!selector) return;
+    let frame = 0;
+    let tries = 0;
+    const attempt = () => {
+      const els = [...document.querySelectorAll(selector)];
+      if (els.length === 0) {
+        if (++tries < 30) frame = requestAnimationFrame(attempt);
+        return;
+      }
+      els.at(-1)!.scrollIntoView({ block: "nearest" });
+      els[0]!.scrollIntoView({ block: "nearest" });
+    };
+    frame = requestAnimationFrame(attempt);
+    return () => cancelAnimationFrame(frame);
+  }, [selector]);
 }
 
 function spotlightMask(rect: Rect): string {
@@ -84,24 +164,31 @@ export function TutorialCoach({
   stepIndex,
   stepCount,
   waiting,
-  placement,
+  layout,
+  placements,
   onNext,
 }: {
   step: TutorialStep;
   stepIndex: number;
   stepCount: number;
   waiting: boolean;
-  placement: "center" | "top" | "bottom";
+  layout: TutorialLayout;
+  /* Preferred card positions, best first. */
+  placements: TutorialPlacement[];
   onNext: () => void;
 }) {
-  const sequenceIndex = useSequenceIndex(step);
-  const sequence = step.sequence ?? [];
+  const sequence = step.sequence ? forLayout(step.sequence, layout) : [];
+  const sequenceIndex = useSequenceIndex(step, sequence.length);
   const inSequence = sequenceIndex < sequence.length;
-  const ring = waiting ? null : (step.ring ?? null);
+  const ring = waiting || !step.ring ? null : forLayout(step.ring, layout);
   const sequenceSpot = inSequence ? sequence[sequenceIndex] : sequence.at(-1);
-  const tiles = step.highlight?.map((tile) => `.hand-row [data-tile-id="${tile}"]`).join(", ");
-  const spot = waiting ? null : (step.target ?? sequenceSpot ?? ring ?? tiles ?? null);
+  const tiles = step.highlight?.map((tile) => handTileSelector(tile, layout)).join(", ");
+  const target = step.target ? forLayout(step.target, layout) : undefined;
+  const spot = waiting ? null : (target ?? sequenceSpot ?? ring ?? tiles ?? null);
   const [spotRect] = useTrackedRects(spot, true);
+  const avoid = waiting ? null : (target ?? (sequence.length ? sequence.join(", ") : null) ?? ring ?? tiles ?? null);
+  const { cardRef, placement } = usePlacement(step, placements, avoid);
+  useScrollIntoView(waiting ? null : (target ?? ring));
   const ringRects = useTrackedRects(ring, false);
   const mask = spotRect ? spotlightMask(spotRect) : undefined;
   const shadeStyle: CSSProperties = mask
@@ -117,12 +204,12 @@ export function TutorialCoach({
           style={{ left: r.x - RING_PAD, top: r.y - RING_PAD, width: r.w + RING_PAD * 2, height: r.h + RING_PAD * 2 }}
         />
       ))}
-      <aside className={`tutorial-card tutorial-card--${placement}`} aria-live="polite">
+      <aside ref={cardRef} className={`tutorial-card tutorial-card--${layout} tutorial-card--${placement}`} aria-live="polite">
         <span className="tutorial-card-count">
           Tutorial · {stepIndex + 1}/{stepCount}
         </span>
         <p className={waiting ? "tutorial-card-waiting" : undefined}>
-          {waiting ? "The other players are taking their turns…" : step.text}
+          {waiting ? "The other players are taking their turns…" : forLayout(step.text, layout)}
         </p>
         {!waiting && step.example && (
           <div className="tutorial-example">

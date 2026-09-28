@@ -92,8 +92,8 @@ import { createPortal } from "react-dom";
 import { HUMAN_SEAT, loadStoredSolo, useGame } from "./useGame";
 import { hasStoredOnlineSession, useMultiplayerGame } from "./useMultiplayerGame";
 import { useTutorial } from "./useTutorial";
-import { TutorialCoach } from "./TutorialCoach";
-import { isGameActionStep } from "./tutorial";
+import { TutorialCoach, type TutorialPlacement } from "./TutorialCoach";
+import { isGameActionStep, type TutorialLayout } from "./tutorial";
 import { Tile } from "./Tile";
 import { TileLabelContext } from "./TileLabelContext";
 import { tileFace } from "./tileArt";
@@ -1950,6 +1950,14 @@ function toEngineRuleset(id: RulesetId): Ruleset {
   return id === "hk" ? "hongkong" : id;
 }
 
+/* Explanations prefer centre stage; during play and on the score card the card starts aside. The
+ * coach moves further down the list when a position would cover what the step explains. */
+function tutorialPlacements(layout: TutorialLayout, won: boolean, aside: boolean): TutorialPlacement[] {
+  if (layout === "portrait") return won || aside ? ["top", "bottom", "center"] : ["center", "top", "bottom"];
+  if (layout === "landscape") return won ? ["right", "left", "bottom"] : aside ? ["left", "right", "center"] : ["center", "left", "right"];
+  return won ? ["bottom", "top", "left"] : aside ? ["top", "bottom", "left", "center"] : ["center", "top", "bottom", "left"];
+}
+
 function App() {
   const [slotsOpen, setSlotsOpen] = useState(false);
   const titleClicks = useRef<number[]>([]);
@@ -2016,7 +2024,9 @@ function App() {
   }, []);
   const solo = useGame();
   const online = useMultiplayerGame();
-  const tutorial = useTutorial();
+  const isMobile = useIsMobile();
+  const isPortrait = usePortraitLayout();
+  const tutorial = useTutorial(isMobile);
   const inTutorial = mode === "tutorial";
   useEffect(() => {
     const engineRuleset = toEngineRuleset(ruleset);
@@ -2131,8 +2141,6 @@ function App() {
   // Solo bot labels must not inherit online room names.
   const onlineLobbySeats = mode === "online" ? online.lobbySeats : undefined;
 
-  const isMobile = useIsMobile();
-  const isPortrait = usePortraitLayout();
   const [onlineName, setOnlineName] = useState(() => localStorage.getItem(LAST_NAME_KEY) ?? "");
   const [onlineNameError, setOnlineNameError] = useState(false);
   const setOnlineNameChecked = (value: string) => {
@@ -2226,6 +2234,7 @@ function App() {
   const pendingFlashOriginRef = useRef<{ x: number; y: number } | null>(null);
   const isMyDiscardTurn = game.phase === "discard" && game.current === mySeat;
   const tutorialStep = inTutorial && started ? tutorial.step : null;
+  const tutorialLayout: TutorialLayout = !isMobile ? "desktop" : isPortrait ? "portrait" : "landscape";
   const legalDiscardTiles = !isMyDiscardTurn
     ? null
     : tutorialStep
@@ -2454,7 +2463,7 @@ function App() {
                 <button type="button" className="btn-pixel btn-pixel--ghost" onClick={() => setMode("online")}>
                   Play online
                 </button>
-                {ruleset === "hk" && !isMobile && (
+                {ruleset === "hk" && (
                   <button
                     type="button"
                     className="btn-pixel btn-pixel--ghost"
@@ -2802,6 +2811,7 @@ function App() {
           muted={muted}
           onToggleMuted={toggleMuted}
           deadlineAt={deadlineAt}
+          tutorial={tutorialStep ? { tiles: tutorialTiles, discardable: legalDiscardTiles } : undefined}
         />
       ) : (
         <>
@@ -3304,15 +3314,17 @@ function App() {
           onMenu: goHome,
         } : undefined}
       />
-      {inTutorial && started && (
+      {/* Stands aside while the player explores reference panels or confirms leaving. */}
+      {inTutorial && started && !infoOverlayOpen && openReferencePanel === null && !confirmLeaveOpen && (
         <TutorialCoach
           step={tutorial.step}
           stepIndex={tutorial.stepIndex}
           stepCount={tutorial.stepCount}
           waiting={tutorial.waiting}
+          layout={tutorialLayout}
           // Explanations sit centre stage. During play the card clears the hand; on the score card it
           // clears the fan list.
-          placement={game.phase === "won" ? "bottom" : (tutorial.step.placement ?? (isGameActionStep(tutorial.step) ? "top" : "center"))}
+          placements={tutorialPlacements(tutorialLayout, game.phase === "won", tutorial.step.placement === "aside" || isGameActionStep(tutorial.step))}
           onNext={tutorial.next}
         />
       )}

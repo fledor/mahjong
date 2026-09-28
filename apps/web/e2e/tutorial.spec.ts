@@ -1,7 +1,6 @@
 import { test, expect } from '@playwright/test';
 
 test('Hong Kong tutorial walks through a scripted hand and offers solo play', async ({ page }, testInfo) => {
-  test.skip(testInfo.project.use.isMobile === true || testInfo.project.name.startsWith('touch'), 'desktop only for now');
   test.setTimeout(180_000);
   await page.goto('/');
   await page.getByRole('button', { name: 'Hong Kong', exact: true }).click();
@@ -20,19 +19,21 @@ test('Hong Kong tutorial walks through a scripted hand and offers solo play', as
   await page.getByRole('button', { name: 'Show tile labels' }).click();
   await expect(page.getByRole('button', { name: 'Hide tile labels' })).toBeVisible();
   await advanceUntil('North wind');
-  const discard = (tile: number) => page.locator(`.hand-row [data-tile-id="${tile}"]`).first().click();
-  const claim = () => page.locator('.claim-option').first().click();
+  const touch = testInfo.project.use.hasTouch === true;
+  const press = (target: ReturnType<typeof page.locator>) => (touch ? target.tap() : target.click());
+  const discard = (tile: number) => press(page.locator(`:is(.hand-row, .ml-hand-row) [data-tile-id="${tile}"]`).first());
+  const claim = () => press(page.locator(':is(.claim-option, .ml-claim-option)').first());
   await expect(card).toContainText('North wind');
-  await expect(page.locator('.claim-option')).toHaveCount(0);
+  await expect(page.locator(':is(.claim-option, .ml-claim-option)')).toHaveCount(0);
   await discard(30);
   await advanceUntil('Peng it');
-  await expect(page.getByRole('button', { name: 'Pass', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^pass$/i })).toHaveCount(0);
   await claim();
   await advanceUntil('Discard the 1 of characters');
   await discard(0);
   await advanceUntil('Chi the 2 of bamboo');
   await claim();
-  await advanceUntil('discard the 5 of dots');
+  await advanceUntil('5 of dots');
   await discard(22);
   await advanceUntil('Any discard that completes your hand wins');
   await claim();
@@ -41,5 +42,5 @@ test('Hong Kong tutorial walks through a scripted hand and offers solo play', as
   await expect(page.getByRole('button', { name: 'Back to menu', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Play solo', exact: true }).click();
   await expect(card).toHaveCount(0);
-  await expect(page.locator('.hand-row')).toBeVisible();
+  await expect(page.locator(':is(.hand-row, .ml-hand-row)')).toBeVisible();
 });

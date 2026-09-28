@@ -1,6 +1,6 @@
 import { applyAction, autoActingSeats, getLegalActions, scoreWinner, type GameState, type Seat } from "@mahjong/rules-engine";
 import { describe, expect, it } from "vitest";
-import { TUTORIAL_MIN_FAN, TUTORIAL_STEPS, createTutorialGame, matchesTutorialStep, playerMustAct, tutorialBotAction } from "./tutorial";
+import { TUTORIAL_MIN_FAN, TUTORIAL_STEPS, createTutorialGame, forLayout, matchesTutorialStep, playerMustAct, tutorialBotAction } from "./tutorial";
 
 function runBots(game: GameState): GameState {
   let steps = 0;
@@ -26,7 +26,7 @@ describe("tutorial script", () => {
       if (!step.expect || step.expect.type === "labels") continue;
       game = runBots(game);
       const matching = getLegalActions(game, 0).filter((action) => matchesTutorialStep(step, action));
-      expect(matching, step.text).toHaveLength(1);
+      expect(matching, forLayout(step.text, "desktop")).toHaveLength(1);
       game = applyAction(game, 0, matching[0]!);
     }
     expect(game.phase).toBe("won");

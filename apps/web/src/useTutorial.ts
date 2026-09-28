@@ -6,11 +6,19 @@ import { HUMAN_SEAT } from "./useGame";
 
 const TUTORIAL_CONFIG: MatchConfig = { ...DEFAULT_MATCH_CONFIG, ruleset: "hongkong", minFan: TUTORIAL_MIN_FAN, timersEnabled: false };
 
-export function useTutorial() {
+/* Index into the full script, so switching layouts mid-tutorial keeps the player's place. */
+function firstShown(index: number, isMobile: boolean): number {
+  while (index < TUTORIAL_STEPS.length - 1 && isMobile && TUTORIAL_STEPS[index]!.desktopOnly) index++;
+  return index;
+}
+
+export function useTutorial(isMobile: boolean) {
   const [game, setGame] = useState<GameState>(createTutorialGame);
   const [started, setStarted] = useState(false);
-  const [stepIndex, setStepIndex] = useState(0);
-  const step = TUTORIAL_STEPS[stepIndex]!;
+  const [rawIndex, setRawIndex] = useState(0);
+  const scriptIndex = firstShown(rawIndex, isMobile);
+  const step = TUTORIAL_STEPS[scriptIndex]!;
+  const shown = TUTORIAL_STEPS.filter((s) => !(isMobile && s.desktopOnly));
   // Action steps hide their text until the bots have produced the moment it describes.
   const waiting = isGameActionStep(step) && !playerMustAct(game, HUMAN_SEAT);
 
@@ -28,14 +36,17 @@ export function useTutorial() {
   const dispatch = useCallback((action: Action) => {
     if (waiting || !matchesTutorialStep(step, action)) return;
     setGame((g) => applyAction(g, HUMAN_SEAT, action));
-    setStepIndex((i) => i + 1);
-  }, [step, waiting]);
+    setRawIndex(firstShown(scriptIndex + 1, isMobile));
+  }, [step, waiting, scriptIndex, isMobile]);
 
-  const next = useCallback(() => setStepIndex((i) => Math.min(i + 1, TUTORIAL_STEPS.length - 1)), []);
+  const next = useCallback(
+    () => setRawIndex(firstShown(Math.min(scriptIndex + 1, TUTORIAL_STEPS.length - 1), isMobile)),
+    [scriptIndex, isMobile],
+  );
 
   const startGame = useCallback(() => {
     setGame(createTutorialGame());
-    setStepIndex(0);
+    setRawIndex(0);
     setStarted(true);
   }, []);
 
@@ -53,8 +64,8 @@ export function useTutorial() {
     started,
     gameOver: false,
     step,
-    stepIndex,
-    stepCount: TUTORIAL_STEPS.length,
+    stepIndex: shown.indexOf(step),
+    stepCount: shown.length,
     waiting,
     next,
   };

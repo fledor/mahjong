@@ -149,6 +149,7 @@ export interface MobileLandscapeBoardProps {
   muted: boolean;
   onToggleMuted: () => void;
   deadlineAt: number | null;
+  tutorial?: { tiles: ReadonlySet<TileId> | null; discardable: ReadonlySet<TileId> | null };
 }
 
 export function MobileLandscapeBoard({
@@ -166,6 +167,7 @@ export function MobileLandscapeBoard({
   muted,
   onToggleMuted,
   deadlineAt,
+  tutorial,
 }: MobileLandscapeBoardProps) {
   const scale = useCardScale();
   const wenzhou = game.ruleset === "wenzhou";
@@ -198,7 +200,7 @@ export function MobileLandscapeBoard({
   const gangActions = isMyDiscardTurn ? legalActions.filter((a) => a.type === "gang") : [];
   const gangTiles = gangActions.map((a) => (a.type === "gang" ? gangActionTiles(a, human, game) : []));
   const claimActions = myClaim ? legalActions.filter((a) => a.type === "claim") : [];
-  const passAction = myClaim ? legalActions.find((a) => a.type === "pass") : undefined;
+  const passAction = myClaim && !tutorial ? legalActions.find((a) => a.type === "pass") : undefined;
   const claimType = myOfferedClaim?.type;
   const claimButtonLabel =
     claimType === "hu"
@@ -210,9 +212,11 @@ export function MobileLandscapeBoard({
         : claimType === "gang"
           ? "GANG"
           : "CHI";
-  const legalDiscardTiles = isMyDiscardTurn
-    ? new Set(legalActions.filter((a) => a.type === "discard").map((a) => a.tile))
-    : null;
+  const legalDiscardTiles = !isMyDiscardTurn
+    ? null
+    : tutorial
+      ? tutorial.discardable
+      : new Set(legalActions.filter((a) => a.type === "discard").map((a) => a.tile));
   const canCommitDiscard = (tile: TileId) =>
     isMyDiscardTurn && (legalDiscardTiles === null || legalDiscardTiles.has(tile));
 
@@ -476,6 +480,7 @@ export function MobileLandscapeBoard({
                     tileSize={YOU_MELD_TILE}
                     hoveredTile={hoveredTile}
                     setHoveredTile={setHoveredTile}
+                    emphasis={tutorial?.tiles}
                   />
                   <span className="ml-opp-spacer" />
                   <span className="ml-opp-disc">{concealedCount(human)} CONCEALED</span>
@@ -595,6 +600,7 @@ export function MobileLandscapeBoard({
                   <div
                     className="hand-tile-wrap"
                     data-hand-index={i}
+                    data-tile-id={tile}
                     style={
                       isCollapsed
                         ? { width: 0, height: handTileH, marginRight: -HAND_GAP }
@@ -609,8 +615,12 @@ export function MobileLandscapeBoard({
                         face={tileFace(tile)}
                         w={handTileW}
                         h={handTileH}
-                        highlight={isDrawn || isMyTurn || hoveredTile === tile}
-                        dimmed={!canDiscardThis || (hoveredTile !== null && !(isMyTurn || hoveredTile === tile))}
+                        highlight={tutorial?.tiles ? tutorial.tiles.has(tile) : isDrawn || isMyTurn || hoveredTile === tile}
+                        dimmed={
+                          tutorial?.tiles
+                            ? !tutorial.tiles.has(tile)
+                            : (!canDiscardThis && !tutorial) || (hoveredTile !== null && !(isMyTurn || hoveredTile === tile))
+                        }
                         style={isDrawn ? { transform: "translateY(-6px)" } : undefined}
                       />
                     )}
