@@ -641,7 +641,7 @@ function ActionOverlay({
             <div className="action-overlay-card">
               {unqualifiedPoints !== null && <span className="mcr-qualification">{unqualifiedPoints}/8 points. Discard to improve.</span>}
               {pendingFlower !== null && <Tile face={tileFace(pendingFlower)} w={32} h={44} highlight />}
-              {flowerActions.map(action => <button type="button" className="btn-pixel btn-pixel--sm" key={action.type} onClick={() => dispatch(action)}>{action.type === "replace-flower" ? "Replace flower" : "Discard flower"}</button>)}
+              {flowerActions.map(action => <button type="button" className="btn-pixel btn-pixel--sm" key={action.type} onClick={() => dispatch(action)}>{action.type === "replace-flower" ? "Replace" : "Discard"}</button>)}
               {canMaidi && (
                 <>
                   <button

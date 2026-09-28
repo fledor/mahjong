@@ -27,9 +27,9 @@ test('a pending flower can be replaced on every board layout', async ({ page }) 
   game.wallIndex = 0;
   game.replacementDraws = 0;
   await restore(page, game);
-  await page.getByRole('button', { name: /replace flower/i }).click();
+  await page.getByRole('button', { name: /^replace$/i }).click();
   await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('mahjong-solo-session')!).game.phase)).toBe('discard');
-  await expect(page.getByRole('button', { name: /replace flower/i })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^replace$/i })).toHaveCount(0);
 });
 
 for (const winnerType of ['zimo', 'hu'] as const) {

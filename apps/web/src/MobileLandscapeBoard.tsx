@@ -494,7 +494,7 @@ export function MobileLandscapeBoard({
                 {claimPanelActive ? (
                   <div className="ml-claim-options">
                     {isMyFlowerTurn && game.pendingFlower != null && <Tile face={tileFace(game.pendingFlower)} w={CLAIM_TILE.w} h={CLAIM_TILE.h} highlight />}
-                    {flowerActions.map(action => <button type="button" className="ml-claim-btn" key={action.type} onClick={() => dispatch(action)}>{action.type === "replace-flower" ? "REPLACE FLOWER" : "DISCARD FLOWER"}</button>)}
+                    {flowerActions.map(action => <button type="button" className="ml-claim-btn" key={action.type} onClick={() => dispatch(action)}>{action.type === "replace-flower" ? "REPLACE" : "DISCARD"}</button>)}
                     {canMaidi && (
                       <>
                         <button type="button" className="ml-claim-btn" onClick={() => dispatch({ type: "maidi" })}>

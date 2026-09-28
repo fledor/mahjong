@@ -22,7 +22,7 @@ for (const ruleset of ['Hong Kong', 'Wenzhou', 'MCR']) {
     await expect(page.locator(':is(.hand-row, .ml-hand-row)')).toBeVisible();
     if (ruleset === 'MCR') {
       await expect.poll(() => page.evaluate(() => ['discard', 'flower'].includes(JSON.parse(sessionStorage.getItem('mahjong-solo-session')!).game.phase))).toBe(true);
-      while (await page.getByRole('button', { name: /replace flower/i }).count()) await page.getByRole('button', { name: /replace flower/i }).click();
+      while (await page.getByRole('button', { name: /^replace$/i }).count()) await page.getByRole('button', { name: /^replace$/i }).click();
     }
     await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('mahjong-solo-session')!).game.phase)).toBe('discard');
     const hand = page.locator(':is(.hand-row, .ml-hand-row) .hand-tile-wrap').first();

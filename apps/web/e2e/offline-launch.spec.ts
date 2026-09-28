@@ -77,7 +77,7 @@ for (const { ruleset, stalled } of [
       await expect(hand).toBeVisible();
       if (ruleset === 'MCR') {
         await expect.poll(() => launched.evaluate(() => ['discard', 'flower'].includes(JSON.parse(sessionStorage.getItem('mahjong-solo-session')!).game.phase))).toBe(true);
-        while (await launched.getByRole('button', { name: /replace flower/i }).count()) await launched.getByRole('button', { name: /replace flower/i }).click();
+        while (await launched.getByRole('button', { name: /^replace$/i }).count()) await launched.getByRole('button', { name: /^replace$/i }).click();
       }
       await expect.poll(() => launched.evaluate(() => JSON.parse(sessionStorage.getItem('mahjong-solo-session')!).game.phase)).toBe('discard');
       const tile = hand.locator('.hand-tile-wrap').first();
