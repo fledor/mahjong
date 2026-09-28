@@ -3390,3 +3390,126 @@
 
 .mcr-qualification { font-size: 10px; line-height: 1.4; max-width: 180px; }
 .waits-tooltip-fan--mcr { font-size: 10px; line-height: 1.5; text-align: right; }
+
+/* Above the win overlay so spotlight and card also work on the score card. Clicks pass through. */
+.tutorial-shade {
+  position: fixed;
+  inset: 0;
+  z-index: 2050;
+  pointer-events: none;
+  -webkit-backdrop-filter: grayscale(0.9) brightness(0.5);
+  backdrop-filter: grayscale(0.9) brightness(0.5);
+  transition: opacity 0.35s ease;
+}
+
+.tutorial-ring {
+  position: fixed;
+  z-index: 2060;
+  pointer-events: none;
+  border: 2px solid #e8a33d;
+  box-shadow: 0 0 0 1px rgba(20, 12, 6, 0.8), 0 0 14px rgba(232, 163, 61, 0.55);
+  animation: tutorial-ring-pulse 1.4s ease-in-out infinite;
+}
+
+.btn-pixel.btn-pixel--tutorial {
+  border-color: #e8a33d;
+  color: #f4e0bb;
+  box-shadow: 0 3px 0 #2a1b10, 0 0 14px rgba(232, 163, 61, 0.55);
+  animation: tutorial-button-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes tutorial-button-pulse {
+  50% {
+    box-shadow: 0 3px 0 #2a1b10, 0 0 22px rgba(232, 163, 61, 0.85);
+  }
+}
+
+@keyframes tutorial-ring-pulse {
+  50% {
+    box-shadow: 0 0 0 1px rgba(20, 12, 6, 0.8), 0 0 22px rgba(232, 163, 61, 0.85);
+  }
+}
+
+.tutorial-card {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 2100;
+  width: min(580px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 18px;
+  border: 2px solid #e8a33d;
+  background: rgba(14, 9, 5, 0.97);
+  box-shadow: 0 0 0 1px rgba(233, 197, 134, 0.12), 0 8px 24px rgba(0, 0, 0, 0.6);
+  font-family: "Silkscreen", monospace;
+}
+
+.tutorial-card--top,
+.tutorial-card--bottom {
+  left: auto;
+  right: 20px;
+  transform: none;
+  width: 280px;
+}
+
+/* Below the corner icon row. */
+.tutorial-card--top {
+  top: 64px;
+}
+
+.tutorial-card--bottom {
+  top: auto;
+  bottom: 20px;
+}
+
+.tutorial-card-count {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #dcb173;
+}
+
+.tutorial-card p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.7;
+  letter-spacing: 0.02em;
+  color: #f1dfbf;
+}
+
+.tutorial-card .tutorial-card-waiting {
+  color: #a88a64;
+}
+
+.tutorial-example {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+}
+
+.tutorial-example-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.tutorial-example-tiles {
+  display: flex;
+  gap: 2px;
+}
+
+.tutorial-example-label {
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #dcb173;
+}
+
+.tutorial-card .btn-pixel {
+  align-self: flex-end;
+}

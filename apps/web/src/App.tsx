@@ -91,6 +91,9 @@ import {
 import { createPortal } from "react-dom";
 import { HUMAN_SEAT, loadStoredSolo, useGame } from "./useGame";
 import { hasStoredOnlineSession, useMultiplayerGame } from "./useMultiplayerGame";
+import { useTutorial } from "./useTutorial";
+import { TutorialCoach } from "./TutorialCoach";
+import { isGameActionStep } from "./tutorial";
 import { Tile } from "./Tile";
 import { TileLabelContext } from "./TileLabelContext";
 import { tileFace } from "./tileArt";
@@ -309,6 +312,7 @@ export function MeldGroup({
   tileSize = { w: DISCARD_TILE_W, h: DISCARD_TILE_H },
   hoveredTile,
   setHoveredTile,
+  emphasis = null,
 }: {
   melds: MeldedSet[];
   flowers?: TileId[];
@@ -316,6 +320,8 @@ export function MeldGroup({
   tileSize?: { w: number; h: number };
   hoveredTile: TileId | null;
   setHoveredTile: (t: TileId | null) => void;
+  /* Tutorial highlight that overrides hover emphasis. */
+  emphasis?: ReadonlySet<TileId> | null;
 }) {
   const rotClass =
     rotation === 180 ? " meld-row--rot180" : rotation === 90 ? " meld-row--rot90" : rotation === 270 ? " meld-row--rot270" : "";
@@ -329,8 +335,8 @@ export function MeldGroup({
               w={tileSize.w}
               h={tileSize.h}
               key={j}
-              highlight={hoveredTile === tile}
-              dimmed={hoveredTile !== null && hoveredTile !== tile}
+              highlight={emphasis ? emphasis.has(tile) : hoveredTile === tile}
+              dimmed={emphasis ? !emphasis.has(tile) : hoveredTile !== null && hoveredTile !== tile}
               onMouseEnter={() => setHoveredTile(tile)}
               onMouseLeave={() => setHoveredTile(null)}
             />
@@ -343,8 +349,8 @@ export function MeldGroup({
             face={tileFace(tile)}
             w={tileSize.w}
             h={tileSize.h}
-            highlight={hoveredTile === tile}
-            dimmed={hoveredTile !== null && hoveredTile !== tile}
+            highlight={emphasis ? emphasis.has(tile) : hoveredTile === tile}
+            dimmed={emphasis ? !emphasis.has(tile) : hoveredTile !== null && hoveredTile !== tile}
             onMouseEnter={() => setHoveredTile(tile)}
             onMouseLeave={() => setHoveredTile(null)}
           />
@@ -1087,6 +1093,7 @@ function WinBanner({
   onNext,
   onNewGame,
   gameOver,
+  tutorialFinish,
 }: {
   game: GameState;
   mySeat: Seat;
@@ -1094,6 +1101,8 @@ function WinBanner({
   onNext: () => void;
   onNewGame: () => void;
   gameOver: boolean;
+  /* Replaces the hand-end actions; they stay hidden until the tutorial reaches its last step. */
+  tutorialFinish?: { visible: boolean; onPlaySolo: () => void; onMenu: () => void };
 }) {
   const cardRef = useRef<HTMLDivElement>(null);
   useFitScale(cardRef, true, 16);
@@ -1295,16 +1304,27 @@ function WinBanner({
         </div>}
         {!gameOver && wenzhouTally}
         {finalStandings}
-        <div className="win-actions">
-          {!gameOver && (
-            <button type="button" className="btn-pixel" onClick={onNext}>
-              Next hand
+        {tutorialFinish ? tutorialFinish.visible && (
+          <div className="win-actions">
+            <button type="button" className="btn-pixel btn-pixel--tutorial" onClick={tutorialFinish.onPlaySolo}>
+              Play solo
             </button>
-          )}
-          <button type="button" className="btn-pixel btn-pixel--ghost" onClick={onNewGame}>
-            Leave game
-          </button>
-        </div>
+            <button type="button" className="btn-pixel btn-pixel--ghost btn-pixel--tutorial" onClick={tutorialFinish.onMenu}>
+              Back to menu
+            </button>
+          </div>
+        ) : (
+          <div className="win-actions">
+            {!gameOver && (
+              <button type="button" className="btn-pixel" onClick={onNext}>
+                Next hand
+              </button>
+            )}
+            <button type="button" className="btn-pixel btn-pixel--ghost" onClick={onNewGame}>
+              Leave game
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -1934,7 +1954,7 @@ function App() {
   const [slotsOpen, setSlotsOpen] = useState(false);
   const titleClicks = useRef<number[]>([]);
   // Both hooks must run unconditionally. The multiplayer hook connects only when requested.
-  const [mode, setMode] = useState<"solo" | "online" | null>(() => {
+  const [mode, setMode] = useState<"solo" | "online" | "tutorial" | null>(() => {
     if (hasStoredOnlineSession()) return "online";
     if (loadStoredSolo()?.started) return "solo";
     return null;
@@ -1996,6 +2016,8 @@ function App() {
   }, []);
   const solo = useGame();
   const online = useMultiplayerGame();
+  const tutorial = useTutorial();
+  const inTutorial = mode === "tutorial";
   useEffect(() => {
     const engineRuleset = toEngineRuleset(ruleset);
     const useFlowers = engineRuleset !== "wenzhou";
@@ -2015,7 +2037,7 @@ function App() {
     online.setConfig(applyRuleset);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ruleset]);
-  const active = mode === "online" ? online : solo;
+  const active = mode === "online" ? online : inTutorial ? tutorial : solo;
   const { game, dispatch, nextHand, startGame, config, setConfig, started, gameOver } = active;
 
   useEffect(() => {
@@ -2044,12 +2066,14 @@ function App() {
       ? online.newGame
       : () => {
           solo.newGame();
+          tutorial.newGame();
           setMode(null);
         };
   // The brand returns to the mode picker; leaving an online game returns to its lobby.
   const goHome = () => {
     if (mode === "online") online.newGame();
     else if (mode === "solo") solo.newGame();
+    else if (inTutorial) tutorial.newGame();
     setMode(null);
     setAboutOpen(false);
   };
@@ -2201,9 +2225,13 @@ function App() {
   }, [game.players[mySeat]?.concealed.join(",")]);
   const pendingFlashOriginRef = useRef<{ x: number; y: number } | null>(null);
   const isMyDiscardTurn = game.phase === "discard" && game.current === mySeat;
-  const legalDiscardTiles = isMyDiscardTurn
-    ? new Set(getLegalActions(game, mySeat).filter((a) => a.type === "discard").map((a) => a.tile))
-    : null;
+  const tutorialStep = inTutorial && started ? tutorial.step : null;
+  const legalDiscardTiles = !isMyDiscardTurn
+    ? null
+    : tutorialStep
+      ? new Set(tutorialStep.expect?.type === "discard" ? [tutorialStep.expect.tile] : [])
+      : new Set(getLegalActions(game, mySeat).filter((a) => a.type === "discard").map((a) => a.tile));
+  const tutorialTiles = tutorialStep?.highlight && !tutorial.waiting ? new Set(tutorialStep.highlight) : null;
   const canCommitDiscard = (tile: TileId) =>
     isMyDiscardTurn && (legalDiscardTiles === null || legalDiscardTiles.has(tile));
   const discardTile = (tile: TileId, origin?: { x: number; y: number }) => {
@@ -2285,6 +2313,10 @@ function App() {
   );
   // Tile labels are a display preference and remain editable during play.
   const [showTileLabels, setShowTileLabels] = useState(false);
+  const toggleTileLabels = () => {
+    setShowTileLabels((v) => !v);
+    if (inTutorial && tutorial.step.expect?.type === "labels") tutorial.next();
+  };
 
   const [flash, setFlash] = useState<{
     seat: Seat;
@@ -2422,6 +2454,18 @@ function App() {
                 <button type="button" className="btn-pixel btn-pixel--ghost" onClick={() => setMode("online")}>
                   Play online
                 </button>
+                {ruleset === "hk" && !isMobile && (
+                  <button
+                    type="button"
+                    className="btn-pixel btn-pixel--ghost"
+                    onClick={() => {
+                      setMode("tutorial");
+                      beginStartTransition(tutorial.startGame, !isMobile);
+                    }}
+                  >
+                    Tutorial
+                  </button>
+                )}
               </div>
             </div>
           ) : (
@@ -2749,7 +2793,7 @@ function App() {
           dispatch={dispatch}
           onlineLobbySeats={onlineLobbySeats}
           showTileLabels={showTileLabels}
-          onToggleTileLabels={() => setShowTileLabels((v) => !v)}
+          onToggleTileLabels={toggleTileLabels}
           onOpenInfo={() => setInfoOverlayOpen(true)}
           onOpenLeaveConfirm={() => setConfirmLeaveOpen(true)}
           fullscreenSupported={fullscreenSupported}
@@ -2796,7 +2840,7 @@ function App() {
             <TileLabelToggleButton
               className="portrait-header-tile-labels-toggle"
               showTileLabels={showTileLabels}
-              onToggle={() => setShowTileLabels((v) => !v)}
+              onToggle={toggleTileLabels}
             />
             {mode === "online" && (
               <span className="portrait-top-bar-online">
@@ -2826,8 +2870,8 @@ function App() {
               </>
             ) : (
               <div className="brand-sub status-lines">
-                <span>SOLO</span>
-                <span className="brand-sub-copy-hint">vs 3 bots</span>
+                <span>{inTutorial ? "TUTORIAL" : "SOLO"}</span>
+                <span className="brand-sub-copy-hint">{inTutorial ? `step ${tutorial.stepIndex + 1} of ${tutorial.stepCount}` : "vs 3 bots"}</span>
               </div>
             )}
           </div>
@@ -2911,6 +2955,7 @@ function App() {
               <MeldGroup
                 melds={human.melds}
                 flowers={human.flowers}
+                emphasis={tutorialTiles}
                 rotation={0}
                 tileSize={{ w: PLAYER_MELD_TILE_W, h: PLAYER_MELD_TILE_H }}
                 hoveredTile={hoveredTile}
@@ -3007,7 +3052,7 @@ function App() {
                     claimButtonLabel={claimButtonLabel}
                     claimType={claimType}
                     claimTile={game.lastDiscard?.tile}
-                    passAction={passAction}
+                    passAction={inTutorial ? undefined : passAction}
                     canMaidi={canMaidi}
                     canDingdi={canDingdi}
                     dispatch={dispatch}
@@ -3035,6 +3080,7 @@ function App() {
               <MeldGroup
                 melds={human.melds}
                 flowers={human.flowers}
+                emphasis={tutorialTiles}
                 rotation={0}
                 tileSize={{ w: 30, h: 42 }}
                 hoveredTile={hoveredTile}
@@ -3154,8 +3200,8 @@ function App() {
                         face={tileFace(tile)}
                         w={handTileW}
                         h={handTileH}
-                        highlight={isMyTurn || hoveredTile === tile}
-                        dimmed={!canDiscardThis || (hoveredTile !== null && !(isMyTurn || hoveredTile === tile))}
+                        highlight={tutorialTiles ? tutorialTiles.has(tile) : isMyTurn || hoveredTile === tile}
+                        dimmed={tutorialTiles ? !tutorialTiles.has(tile) : (!canDiscardThis && !tutorialStep) || (hoveredTile !== null && !(isMyTurn || hoveredTile === tile))}
                       />
                     )}
                     {!carried && hoverIndex === i && waitsPreview.length > 0 && <WaitsTooltip waits={waitsPreview} showFan={game.ruleset === "hongkong"} />}
@@ -3192,7 +3238,7 @@ function App() {
             <TileLabelToggleButton
               className={`ml-icon-btn${showTileLabels ? " ml-icon-btn--active" : ""}`}
               showTileLabels={showTileLabels}
-              onToggle={() => setShowTileLabels((v) => !v)}
+              onToggle={toggleTileLabels}
             />
             <button
               type="button"
@@ -3248,7 +3294,28 @@ function App() {
         onNext={nextHand}
         onNewGame={leaveGame}
         gameOver={gameOver}
+        tutorialFinish={inTutorial ? {
+          visible: tutorial.step.finish === true,
+          onPlaySolo: () => {
+            tutorial.newGame();
+            setMode("solo");
+            solo.startGame();
+          },
+          onMenu: goHome,
+        } : undefined}
       />
+      {inTutorial && started && (
+        <TutorialCoach
+          step={tutorial.step}
+          stepIndex={tutorial.stepIndex}
+          stepCount={tutorial.stepCount}
+          waiting={tutorial.waiting}
+          // Explanations sit centre stage. During play the card clears the hand; on the score card it
+          // clears the fan list.
+          placement={game.phase === "won" ? "bottom" : (tutorial.step.placement ?? (isGameActionStep(tutorial.step) ? "top" : "center"))}
+          onNext={tutorial.next}
+        />
+      )}
       {confirmLeaveOpen && (
         <ConfirmLeaveOverlay
           onConfirm={() => {

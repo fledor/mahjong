@@ -1,0 +1,45 @@
+import { test, expect } from '@playwright/test';
+
+test('Hong Kong tutorial walks through a scripted hand and offers solo play', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.use.isMobile === true || testInfo.project.name.startsWith('touch'), 'desktop only for now');
+  test.setTimeout(180_000);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Hong Kong', exact: true }).click();
+  await page.getByRole('button', { name: 'Tutorial', exact: true }).click();
+  const card = page.locator('.tutorial-card');
+  const next = card.getByRole('button', { name: 'Next', exact: true });
+  // Clicks Next through explanation steps; action steps have no Next, so wait for the bots instead.
+  const advanceUntil = async (text: string) => {
+    await expect(async () => {
+      if (!(await card.textContent())?.includes(text) && (await next.count())) await next.click();
+      await expect(card).toContainText(text, { timeout: 100 });
+    }).toPass({ timeout: 60_000 });
+  };
+  await advanceUntil('label every tile');
+  await expect(next).toHaveCount(0);
+  await page.getByRole('button', { name: 'Show tile labels' }).click();
+  await expect(page.getByRole('button', { name: 'Hide tile labels' })).toBeVisible();
+  await advanceUntil('North wind');
+  const discard = (tile: number) => page.locator(`.hand-row [data-tile-id="${tile}"]`).first().click();
+  const claim = () => page.locator('.claim-option').first().click();
+  await expect(card).toContainText('North wind');
+  await expect(page.locator('.claim-option')).toHaveCount(0);
+  await discard(30);
+  await advanceUntil('Peng it');
+  await expect(page.getByRole('button', { name: 'Pass', exact: true })).toHaveCount(0);
+  await claim();
+  await advanceUntil('Discard the 1 of characters');
+  await discard(0);
+  await advanceUntil('Chi the 2 of bamboo');
+  await claim();
+  await advanceUntil('discard the 5 of dots');
+  await discard(22);
+  await advanceUntil('Any discard that completes your hand wins');
+  await claim();
+  await advanceUntil('at least 3');
+  await advanceUntil("That's the basics");
+  await expect(page.getByRole('button', { name: 'Back to menu', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Play solo', exact: true }).click();
+  await expect(card).toHaveCount(0);
+  await expect(page.locator('.hand-row')).toBeVisible();
+});

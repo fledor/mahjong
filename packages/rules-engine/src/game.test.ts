@@ -124,6 +124,15 @@ describe("createGame", () => {
     const b = createGame({ seed: 7 });
     expect(a.wall).toEqual(b.wall);
   });
+
+  it("deals a preset wall in order without shuffling", () => {
+    const wall = buildFullWall();
+    const game = createGame({ wall });
+    expect(game.wall).toEqual(wall);
+    expect(game.wall).not.toBe(wall);
+    expect(game.players[0]!.concealed[0]).toBe(4);
+    expect(game.players[0]!.concealed[3]).toBe(1);
+  });
 });
 
 describe("draw / discard cycle", () => {

@@ -463,6 +463,7 @@ function emptyPlayers(): PlayerState[] {
 
 export interface GameConfig {
   seed?: number;
+  wall?: TileId[];
   dealer?: Seat;
   prevalentWind?: WindName;
   roundNumber?: number;
@@ -487,8 +488,8 @@ function dealSize(ruleset: Ruleset): number {
 export function createGame(config: GameConfig = {}): GameState {
   const ruleset = config.ruleset ?? "hongkong";
   if (!["hongkong", "wenzhou", "mcr"].includes(ruleset)) throw new Error("Unsupported ruleset");
-  const wall = buildFullWall(config.useFlowers ?? true);
-  shuffle(wall, config.seed);
+  const wall = config.wall ? [...config.wall] : buildFullWall(config.useFlowers ?? true);
+  if (!config.wall) shuffle(wall, config.seed);
   const jokerTile = ruleset === "wenzhou" ? wall[wall.length - 1]! : null;
   const players = emptyPlayers();
   let idx = 0;
