@@ -1441,8 +1441,12 @@
   text-align: center;
 }
 
+/* Reserve two status lines so turn announcements cannot shift the wind glyph. The offset lowers
+ * only the text, spacing a two-line status evenly between the glyph and the border. */
 @media (max-width: 840px), (max-device-height: 500px) and (pointer: coarse) {
   .prompt-text {
+    position: relative;
+    top: 16px;
     height: 3em;
     line-height: 1.5;
     flex: none;
@@ -3045,7 +3049,10 @@
   text-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
 }
 
+/* Lowers only the text, spacing a two-line status evenly between the glyph and the border. */
 .ml-felt-status {
+  position: relative;
+  top: 2px;
   width: 200px;
   height: 3em;
   line-height: 1.5;
