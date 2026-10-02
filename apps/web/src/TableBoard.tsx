@@ -1,6 +1,6 @@
 import { type Dispatch, Fragment, type SetStateAction, useEffect, useMemo, useRef, useState } from "react";
 import type { MatchConfig } from "@mahjong/protocol";
-import { bestReachableFan, currentWaits, getLegalActions, lockedInFan, type Seat, seatWindOf, type TileId, tilesRemaining, type WaitInfo, waitsAfterDiscard } from "@mahjong/rules-engine";
+import { bestReachableWait, currentWaits, getLegalActions, lockedInFan, type Seat, seatWindOf, type TileId, tilesRemaining, type WaitInfo, waitsAfterDiscard } from "@mahjong/rules-engine";
 import { ActionOverlay } from "./ActionOverlay";
 import { DragClone, MeldGroup, TileLabelToggleButton, TurnTimer, WindBadge } from "./BoardPieces";
 import { DiscardFlash, DiscardZone } from "./DiscardZone";
@@ -91,7 +91,7 @@ export function TableBoard({
   const [settingsSummaryHovered, setSettingsSummaryHovered] = useState(false);
   // Memoized: it decomposes the hand once per candidate discard.
   const bestReachable = useMemo(
-    () => (game.ruleset === "hongkong" ? bestReachableFan(game, mySeat) : null),
+    () => bestReachableWait(game, mySeat),
     [game, mySeat],
   );
   const wenzhouWaits = useMemo(() => {
@@ -457,7 +457,7 @@ export function TableBoard({
                 onMouseEnter={() => setMaxFanHovered(true)}
                 onMouseLeave={() => setMaxFanHovered(false)}
               >
-                {bestReachable.wait.fan === "limit" ? "LIMIT" : bestReachable.wait.fan}
+                {bestReachable.wait.mcr ? bestReachable.wait.mcr.selfDrawPoints : bestReachable.wait.fan === "limit" ? "LIMIT" : bestReachable.wait.fan}
                 {maxFanHovered && (
                   <MaxFanTooltip discard={bestReachable.discard} wait={bestReachable.wait} handTiles={handTiles} />
                 )}

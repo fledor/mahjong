@@ -14,7 +14,7 @@ chosen action. Network callers validate actions before applying them.
 | `win.ts` | Win shapes, qualification and the win record |
 | `claims.ts`, `gang.ts` | Claim priority and resolution, gangs |
 | `actions.ts` | Acting seats, legal actions and dispatch |
-| `hints.ts` | Waits and reachable fan |
+| `hints.ts` | Waits and the best reachable fan or MCR points |
 | `settlement.ts` | Payments and next-hand configuration |
 | `hongkong-scoring.ts`, `wenzhou.ts`, `mcr-*.ts` | Ruleset scoring and rules |
 | `bot.ts`, `mcr-bot.ts`, `shanten.ts` | Bot policies and hand distance |

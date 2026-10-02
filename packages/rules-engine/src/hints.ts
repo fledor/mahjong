@@ -1,5 +1,6 @@
 import type { FanEntry, FanValue } from "./hongkong-scoring.js";
 import { prospectiveMcrScore } from "./mcr-game.js";
+import type { McrEntry } from "./mcr-types.js";
 import { knownConcealedGangTiles, type GameState, type PlayerState, type Seat } from "./state.js";
 import { COPIES_PER_TILE, TILE_TYPE_COUNT, type TileId } from "./tiles.js";
 import { hasWinShape, prospectiveHongKongScore } from "./win.js";
@@ -12,7 +13,13 @@ export interface WaitInfo {
   /* Hong Kong fan for a discard win on `tile`; null in other rulesets. */
   fan: FanValue | null;
   entries: FanEntry[];
-  mcr?: { discardPoints: number; selfDrawPoints: number; discardEligible: boolean; selfDrawEligible: boolean };
+  mcr?: {
+    discardPoints: number;
+    selfDrawPoints: number;
+    discardEligible: boolean;
+    selfDrawEligible: boolean;
+    selfDrawEntries: McrEntry[];
+  };
 }
 
 function unseenCopies(state: GameState, seat: Seat, tile: TileId): number {
@@ -49,6 +56,7 @@ function waitsFor(state: GameState, seat: Seat, player: PlayerState, concealed: 
           selfDrawPoints: selfDraw.qualifyingPoints,
           discardEligible: discardWin.canWin,
           selfDrawEligible: selfDraw.canWin,
+          selfDrawEntries: selfDraw.entries,
         };
       }
     }
@@ -70,7 +78,7 @@ export function currentWaits(state: GameState, seat: Seat): WaitInfo[] {
   return waitsFor(state, seat, player, player.concealed);
 }
 
-export interface ReachableFan {
+export interface ReachableWait {
   /* The discard that reaches `wait`, or null when the hand as held already waits. */
   discard: TileId | null;
   wait: WaitInfo;
@@ -82,13 +90,16 @@ function fanBeats(a: FanValue, b: FanValue): boolean {
   return a > b;
 }
 
-export function bestReachableFan(state: GameState, seat: Seat): ReachableFan | null {
-  if (state.ruleset !== "hongkong") return null;
+export function bestReachableWait(state: GameState, seat: Seat): ReachableWait | null {
+  if (state.ruleset === "wenzhou") return null;
   const player = state.players[seat]!;
-  let best: ReachableFan | null = null;
+  let best: ReachableWait | null = null;
+  const beats = (wait: WaitInfo, current: WaitInfo) =>
+    wait.mcr ? wait.mcr.selfDrawPoints > current.mcr!.selfDrawPoints : fanBeats(wait.fan!, current.fan!);
   const consider = (discard: TileId | null, waits: WaitInfo[]) => {
     for (const wait of waits) {
-      if (wait.fan !== null && (best === null || fanBeats(wait.fan, best.wait.fan!))) best = { discard, wait };
+      const scored = state.ruleset === "mcr" ? wait.mcr !== undefined : wait.fan !== null;
+      if (scored && (best === null || beats(wait, best.wait))) best = { discard, wait };
     }
   };
   consider(null, currentWaits(state, seat));

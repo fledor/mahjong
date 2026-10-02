@@ -225,6 +225,8 @@ export function LockedFanTooltip({ entries }: { entries: FanEntry[] }) {
   );
 }
 
+/* The best-scoring wait: the completed hand and its fan, or its MCR self-draw points. `discard`
+ * is the tile to shed first, or null when the hand already waits. */
 export function MaxFanTooltip({
   discard,
   wait,
@@ -236,10 +238,18 @@ export function MaxFanTooltip({
 }) {
   // Dim one physical copy, not every copy of the tile.
   const discardIndex = discard === null ? -1 : handTiles.indexOf(discard);
+  const { mcr } = wait;
+  const value = mcr
+    ? `${mcr.selfDrawPoints} points by self-draw${mcr.selfDrawEligible ? "" : " (needs 8)"}, ${mcr.discardPoints} on a discard`
+    : wait.fan === "limit" ? "Limit hand" : `${wait.fan} fan`;
+  // MCR flower points sit outside the qualifying total shown in the title.
+  const rows = mcr
+    ? mcr.selfDrawEntries.filter((entry) => entry.id !== "flower-tiles").map((entry) => ({ name: entry.name, value: entry.points }))
+    : wait.entries.map((entry) => ({ name: entry.name, value: entry.fan }));
   return (
     <div className="pattern-tooltip pattern-tooltip--above-center">
       <p className="pattern-tooltip-desc waits-tooltip-title">
-        {wait.fan === "limit" ? "Limit hand" : `${wait.fan} fan`}
+        {value}
         {discard === null ? " if you complete this" : " if you discard this and complete it"}
       </p>
       <div className="pattern-tooltip-tiles">
@@ -255,10 +265,10 @@ export function MaxFanTooltip({
         <Tile face={tileFace(wait.tile)} w={20} h={28} />
       </div>
       <div className="waits-tooltip-rows">
-        {wait.entries.map((entry, i) => (
+        {rows.map((row, i) => (
           <div className="waits-tooltip-row" key={i}>
-            <span>{entry.name}</span>
-            <span className="waits-tooltip-fan">{String(entry.fan)}</span>
+            <span>{row.name}</span>
+            <span className="waits-tooltip-fan">{String(row.value)}</span>
           </div>
         ))}
       </div>

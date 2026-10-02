@@ -31,7 +31,7 @@ export {
 export { createGame } from "./setup.js";
 export { tilesRemaining } from "./wall.js";
 export { currentHandFan, hasHongKongWinShape, scoreWinner } from "./win.js";
-export { bestReachableFan, currentWaits, waitsAfterDiscard, type ReachableFan, type WaitInfo } from "./hints.js";
+export { bestReachableWait, currentWaits, waitsAfterDiscard, type ReachableWait, type WaitInfo } from "./hints.js";
 export { currentlyOfferedClaims, possibleChis } from "./claims.js";
 export { gangTiles } from "./gang.js";
 export { actingSeats, applyAction, getLegalActions } from "./actions.js";

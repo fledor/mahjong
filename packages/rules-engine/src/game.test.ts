@@ -17,7 +17,7 @@ import {
   applyAction,
   hasHongKongWinShape,
   createGame,
-  bestReachableFan,
+  bestReachableWait,
   currentHandFan,
   currentWaits,
   fanToPoints,
@@ -2396,11 +2396,11 @@ describe("currentWaits", () => {
   });
 });
 
-describe("bestReachableFan", () => {
+describe("bestReachableWait", () => {
   it("has a null discard when the hand is already tenpai as held", () => {
     const hand = parseHand("1w 1w 1w 2w 2w 2w 3w 3w 3w 4w 4w 6w 7w");
     const state = makeState([hand, empty(), empty(), empty()], { discards: 4 });
-    const best = bestReachableFan(state, 0);
+    const best = bestReachableWait(state, 0);
     expect(best?.discard).toBeNull();
     expect(best?.wait.fan).toBe(9); // All One Suit(7) + Fully Concealed(1) + All Chi(1), claimed
   });
@@ -2409,7 +2409,7 @@ describe("bestReachableFan", () => {
     // Several discards tie at 9 fan, so only the fan and that the chosen discard reaches it are fixed.
     const hand = parseHand("1w 1w 1w 2w 2w 2w 3w 3w 3w 4w 4w 6w 7w 9w");
     const state = makeState([hand, empty(), empty(), empty()], { discards: 4 });
-    const best = bestReachableFan(state, 0);
+    const best = bestReachableWait(state, 0);
     expect(best?.discard).not.toBeNull();
     expect(best?.wait.fan).toBe(9);
     const waits = waitsAfterDiscard(state, 0, best!.discard!);
@@ -2419,13 +2419,23 @@ describe("bestReachableFan", () => {
   it("is null when no single discard reaches tenpai", () => {
     const hand = parseHand("1w 2w 4w 5w 7w 8w 9w dong nan xi bei zhong fa bai");
     const state = makeState([hand, empty(), empty(), empty()], { discards: 4 });
-    expect(bestReachableFan(state, 0)).toBeNull();
+    expect(bestReachableWait(state, 0)).toBeNull();
   });
 
-  it("is null outside Hong Kong", () => {
+  it("is null in Wenzhou", () => {
     const hand = parseHand("1w 1w 1w 2w 2w 2w 3w 3w 3w 4w 4w 6w 7w 9w");
     const state = makeState([hand, empty(), empty(), empty()], { discards: 4, ruleset: "wenzhou" });
-    expect(bestReachableFan(state, 0)).toBeNull();
+    expect(bestReachableWait(state, 0)).toBeNull();
+  });
+
+  it("ranks MCR waits by self-draw points and keeps their patterns", () => {
+    const hand = parseHand("1w 2w 3w 4w 5w 6w 7w 8w 9w 2t 3t 4t 5o");
+    const state = makeState([hand, empty(), empty(), empty()], { discards: 4, ruleset: "mcr" });
+    const best = bestReachableWait(state, 0)!;
+    expect(best.discard).toBeNull();
+    expect(best.wait.tile).toBe(parseTile("5o"));
+    expect(best.wait.mcr!.selfDrawPoints).toBeGreaterThan(best.wait.mcr!.discardPoints);
+    expect(best.wait.mcr!.selfDrawEntries.map((e) => e.name)).toContain("Pure Straight");
   });
 });
 
