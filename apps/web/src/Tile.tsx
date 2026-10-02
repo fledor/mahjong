@@ -5,7 +5,7 @@ import { cornerLabel } from "./tileLabel";
 /* Vendored art and licenses are listed in public/tiles/NOTICE.md. Flower art retains its original
  * colors; other faces use the tile's sepia tint. */
 
-export type TileSuit = "p" | "b" | "c" | "h";
+export type TileSuit = "w" | "t" | "o" | "h";
 
 export interface TileFace {
   suit: TileSuit;
@@ -13,26 +13,26 @@ export interface TileFace {
   ch?: string;
 }
 
-const SUIT_SVG: Record<string, string> = { p: "Pin", b: "Sou", c: "Man" };
+const SUIT_SVG: Record<string, string> = { w: "wan", t: "tiao", o: "tong" };
 const HONOR_SVG: Record<string, string> = {
-  東: "Ton",
-  南: "Nan",
-  西: "Shaa",
-  北: "Pei",
-  中: "Chun",
-  發: "Hatsu",
-  白: "Haku",
+  東: "dong",
+  南: "nan",
+  西: "xi",
+  北: "bei",
+  中: "zhong",
+  發: "fa",
+  白: "bai",
 };
 
 const FLOWER_SVG: Record<string, string> = {
-  春: "Season1",
-  夏: "Season2",
-  秋: "Season3",
-  冬: "Season4",
-  梅: "Flower1",
-  蘭: "Flower2",
-  菊: "Flower3",
-  竹: "Flower4",
+  春: "season1",
+  夏: "season2",
+  秋: "season3",
+  冬: "season4",
+  梅: "flower1",
+  蘭: "flower2",
+  菊: "flower3",
+  竹: "flower4",
 };
 
 // Non-component exports live in separate modules to keep Fast Refresh working.

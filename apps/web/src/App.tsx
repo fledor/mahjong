@@ -136,6 +136,10 @@ function App() {
     else if (inTutorial) tutorial.newGame();
     setMode(null);
   };
+  // Keep reference groups mutually exclusive to limit the column's height.
+  const [openReferencePanel, setOpenReferencePanel] = useState<string | null>(null);
+  // Track overlay visibility separately from the selected topic; null means the topic list.
+  const [infoOverlayOpen, setInfoOverlayOpen] = useState(false);
   // Wait for the game to start, despawn the menu tiles, then reveal the board and its controls.
   const [startPhase, setStartPhase] = useState<StartPhase>("idle");
   const startedRef = useRef(started);
@@ -146,6 +150,9 @@ function App() {
   const beginStartTransition = useCallback((doStart: () => void, animate: boolean) => {
     const id = ++startTransitionIdRef.current;
     const stillCurrent = () => startTransitionIdRef.current === id;
+    // Every game starts with its reference panels closed.
+    setOpenReferencePanel(null);
+    setInfoOverlayOpen(false);
     doStart();
     if (!animate) {
       // Skip the decorative start sequence on mobile.
@@ -204,10 +211,6 @@ function App() {
     tiles: tutorialStep.highlight && !tutorial.waiting ? new Set(tutorialStep.highlight) : null,
     discardable: new Set(tutorialStep.expect?.type === "discard" ? [tutorialStep.expect.tile] : []),
   } : null;
-  // Keep reference groups mutually exclusive to limit the column's height.
-  const [openReferencePanel, setOpenReferencePanel] = useState<string | null>(null);
-  // Track overlay visibility separately from the selected topic; null means the topic list.
-  const [infoOverlayOpen, setInfoOverlayOpen] = useState(false);
   const { isFullscreen, isInstalled, isSupported: fullscreenSupported, toggleFullscreen } = useFullscreen();
   const { isSupported: orientationLockSupported, toggleOrientation } = useOrientationLock();
   // Offer fullscreen when entering landscape during a game, where browser chrome limits height.

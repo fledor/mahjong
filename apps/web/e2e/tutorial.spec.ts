@@ -44,3 +44,19 @@ test('Hong Kong tutorial walks through a scripted hand and offers solo play', as
   await expect(card).toHaveCount(0);
   await expect(page.locator(':is(.hand-row, .ml-hand-row)')).toBeVisible();
 });
+
+test('the tutorial starts with the fan overview closed after a game left it open', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.use.hasTouch === true, 'The corner fan overview is desktop only.');
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Hong Kong', exact: true }).click();
+  await page.getByRole('button', { name: 'Play solo', exact: true }).click();
+  await page.getByRole('button', { name: 'Start game', exact: true }).click();
+  await page.getByRole('button', { name: 'Expand fan values' }).click();
+  await expect(page.locator('.rules-box')).toBeVisible();
+  await page.getByRole('button', { name: 'Leave game', exact: true }).click();
+  const confirm = page.getByRole('button', { name: /^leave$/i });
+  if (await confirm.count()) await confirm.click();
+  await page.getByRole('button', { name: 'Tutorial', exact: true }).click();
+  await expect(page.locator('.tutorial-card')).toBeVisible();
+  await expect(page.locator('.rules-box')).toHaveCount(0);
+});

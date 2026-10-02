@@ -22,7 +22,7 @@ export function tileFace(tile: TileId): TileFace {
   if (isDragon(tile)) return { suit: "h", ch: DRAGON_CHAR[dragonOf(tile)] };
   if (isSuited(tile)) {
     const suit = suitOf(tile);
-    return { suit: suit === "wan" ? "c" : suit === "tiao" ? "b" : "p", num: rankOf(tile) };
+    return { suit: suit === "wan" ? "w" : suit === "tiao" ? "t" : "o", num: rankOf(tile) };
   }
   throw new Error(`tile ${tile} has no face mapping`);
 }

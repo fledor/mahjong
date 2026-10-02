@@ -9,8 +9,8 @@
 - Scoring labels are English with pinyin meld terms ("All Pengs", "Win by Gang",
   "Red Dragon").
   `DRAGON_LABEL` separates pinyin tile identity from its English label.
-- Preserve vendored tile filenames (`Man/Sou/Pin`, `Ton/Nan/Shaa/Pei`,
-  `Chun/Hatsu/Haku`).
+- Tile art files use the same pinyin names (`wan1.svg`, `dong.svg`,
+  `zhong.svg`).
 
 ## Style
 

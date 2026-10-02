@@ -186,7 +186,7 @@ Implementation target: WMO Mahjong Competition Rules, second edition (2014), wit
 
 ### Sources
 
-The publisher serves these documents over HTTP; its HTTPS endpoint failed during retrieval. Both were retrieved on 2026-09-25.
+The publisher serves these documents over HTTP. The hashes identify the copies the implementation follows.
 
 | Document | SHA-256 |
 | --- | --- |

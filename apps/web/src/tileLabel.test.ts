@@ -3,9 +3,9 @@ import { cornerLabel } from "./tileLabel";
 
 describe("cornerLabel", () => {
   it("returns the rank as a string for suited tiles", () => {
-    expect(cornerLabel("c", 5, "")).toBe("5");
-    expect(cornerLabel("b", 9, "")).toBe("9");
-    expect(cornerLabel("p", 1, "")).toBe("1");
+    expect(cornerLabel("w", 5, "")).toBe("5");
+    expect(cornerLabel("t", 9, "")).toBe("9");
+    expect(cornerLabel("o", 1, "")).toBe("1");
   });
 
   it("maps winds to their Latin initial", () => {

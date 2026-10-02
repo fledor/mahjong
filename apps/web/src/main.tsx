@@ -23,11 +23,11 @@ if ('serviceWorker' in navigator) {
 // Preload every tile face when idle so faces not yet seen don't show blank on first use. Keep the
 // list in sync with public/tiles/ and TILE_FACES in sw.js.
 const TILE_FACES = [
-  'Back', 'Chun', 'Flower1', 'Flower2', 'Flower3', 'Flower4', 'Haku', 'Hatsu',
-  'Man1', 'Man2', 'Man3', 'Man4', 'Man5', 'Man6', 'Man7', 'Man8', 'Man9',
-  'Nan', 'Pei', 'Pin1', 'Pin2', 'Pin3', 'Pin4', 'Pin5', 'Pin6', 'Pin7', 'Pin8', 'Pin9',
-  'Season1', 'Season2', 'Season3', 'Season4', 'Shaa',
-  'Sou1', 'Sou2', 'Sou3', 'Sou4', 'Sou5', 'Sou6', 'Sou7', 'Sou8', 'Sou9', 'Ton',
+  'wan1', 'wan2', 'wan3', 'wan4', 'wan5', 'wan6', 'wan7', 'wan8', 'wan9',
+  'tiao1', 'tiao2', 'tiao3', 'tiao4', 'tiao5', 'tiao6', 'tiao7', 'tiao8', 'tiao9',
+  'tong1', 'tong2', 'tong3', 'tong4', 'tong5', 'tong6', 'tong7', 'tong8', 'tong9',
+  'dong', 'nan', 'xi', 'bei', 'zhong', 'fa', 'bai', 'flower1', 'flower2',
+  'flower3', 'flower4', 'season1', 'season2', 'season3', 'season4',
 ]
 const warmTileCache = () => {
   for (const face of TILE_FACES) {

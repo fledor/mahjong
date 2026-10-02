@@ -17,8 +17,7 @@ browser chrome, safe areas, fullscreen, and orientation behavior.
 
 Record the exact device, OS, browser version, app commit, orientation, and
 result. Recheck failures on another browser or device to distinguish shared
-layout problems from platform behavior. No physical-device results are
-recorded yet for this checklist.
+layout problems from platform behavior.
 
 ## Scenarios
 
@@ -30,8 +29,7 @@ recorded yet for this checklist.
   duplicate tiles.
 - Rotate during play and with an overlay open. Expand/collapse browser
   chrome, pinch zoom, and enter/exit fullscreen where supported.
-- Check opponent rack alignment and edge spacing, including the previously
-  reported Galaxy A33 portrait issue.
+- Check opponent rack alignment and edge spacing in portrait.
 - Open settings, references, claim choices, and win results. Scroll long
   content and verify dismiss controls remain reachable.
 - Join by invite, background the app, switch networks, and return. Confirm
@@ -51,12 +49,9 @@ All projects retain the same three-row, viewport-fit, and board-separation asser
 Mobile WebKit repeats the live-resize cases three times without retries.
 Linux mobile WebKit additionally checks initial layout at 844, 664, and 600 pixels high.
 
-In [run 36310482350](https://github.com/fledor/mahjong/actions/runs/36310482350),
-Linux mobile WebKit changed `innerHeight` without dispatching `resize` or
-`visualViewport.resize` before the assertion expired. When an event arrived,
-the board updated to fit within about 22 ms. Live mobile resizing therefore
-runs on macOS WebKit; Linux's fixed-size checks still verify the layout at
-every tested height. Resize failures attach event timing, visibility,
+Linux mobile WebKit can change `innerHeight` without dispatching `resize` or
+`visualViewport.resize`, so live mobile resizing runs on macOS WebKit.
+Linux's fixed-size checks still verify the layout at every tested height. Resize failures attach event timing, visibility,
 viewport dimensions, and board scale for diagnosis.
 
 CI fails on tests that pass only after retrying. Browser reports and traces
