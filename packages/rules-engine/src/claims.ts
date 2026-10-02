@@ -15,7 +15,8 @@ import {
   wenzhouDiscardKind,
   wenzhouUniformMelds,
 } from "./wenzhou.js";
-import { finishWin, meetsWinRequirement } from "./win.js";
+import { isThirteenOrphans } from "./hand-structure.js";
+import { finishWin, meetsWinRequirement, withTile } from "./win.js";
 
 /* Hu outranks gang and peng, which share a tier and outrank chi. Lower is higher priority. */
 function claimTier(type: ClaimType): 0 | 1 | 2 {
@@ -111,13 +112,22 @@ function computeOpenClaims(state: GameState, discarder: Seat, tile: TileId, play
   return claims;
 }
 
-export function computeRobbers(state: GameState, tile: TileId): Claim[] {
+export function computeRobbers(state: GameState, tile: TileId, concealed: boolean): Claim[] {
   const claims: Claim[] = [];
   for (let step = 1; step <= 3; step++) {
     const seat = ((state.current + step) % 4) as Seat;
-    if (meetsWinRequirement(state, seat, state.players[seat]!, false, tile, true)) claims.push({ seat, type: "hu" });
+    const player = state.players[seat]!;
+    if (concealed && (state.ruleset !== "hongkong" || player.melds.length > 0 || !isThirteenOrphans(withTile(player.concealed, tile)))) continue;
+    if (meetsWinRequirement(state, seat, player, false, tile, true)) claims.push({ seat, type: "hu" });
   }
   return claims;
+}
+
+/* Declare the concealed gang of `tile` from the four physical `tiles`, then draw the replacement. */
+export function completeConcealedGang(state: GameState, players: PlayerState[], seat: Seat, tiles: TileId[]): GameState {
+  for (const t of tiles) players[seat]!.concealed[t]!--;
+  players[seat]!.melds.push({ kind: "gang", tiles, exposed: false });
+  return drawReplacement(state, players);
 }
 
 /* San Bei points accrue to the seat whose discard the dealer claims: one for a chi or peng, two
@@ -221,8 +231,12 @@ export function pass(state: GameState, seat: Seat): GameState {
   if (openClaims.length > 0) return { ...state, openClaims };
   const cleared = { ...state, openClaims: [], provisionalClaim: null, provisionalMeld: null };
   if (state.pendingGang) {
-    const { seat: gangSeat, tile, addedTile } = state.pendingGang;
-    return completeAddedGang({ ...cleared, lastDiscard: null, pendingGang: null }, clonePlayers(state.players), gangSeat, tile, addedTile);
+    const { seat: gangSeat, tile, addedTile, concealed } = state.pendingGang;
+    const players = clonePlayers(state.players);
+    const resumed = { ...cleared, lastDiscard: null, pendingGang: null };
+    if (!concealed) return completeAddedGang(resumed, players, gangSeat, tile, addedTile);
+    players[gangSeat]!.concealed[addedTile]!++;
+    return completeConcealedGang(resumed, players, gangSeat, [tile, tile, tile, tile]);
   }
   return { ...cleared, current: nextSeat(state.lastDiscard!.seat), gangStreak: 0, phase: "draw", drewThisTurn: false };
 }

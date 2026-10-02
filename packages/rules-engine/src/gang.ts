@@ -1,7 +1,6 @@
-import { completeAddedGang, computeRobbers } from "./claims.js";
+import { completeAddedGang, completeConcealedGang, computeRobbers } from "./claims.js";
 import { clonePlayers, type Action, type GameState, type PlayerState, type Seat } from "./state.js";
 import { TILE_TYPE_COUNT, type TileId } from "./tiles.js";
-import { drawReplacement } from "./wall.js";
 import { spendForIdentity } from "./wenzhou.js";
 
 /* The four physical tiles of a concealed gang of `tile`, or null if the hand cannot form it. A
@@ -44,16 +43,11 @@ export function gangTiles(state: GameState, seat: Seat, action: Extract<Action, 
 export function applyGang(state: GameState, action: Extract<Action, { type: "gang" }>): GameState {
   const players = clonePlayers(state.players);
   const player = players[state.current]!;
-  if (!action.added) {
-    const tiles = concealedGangTiles(state, player, action.tile)!;
-    for (const t of tiles) player.concealed[t]!--;
-    player.melds.push({ kind: "gang", tiles, exposed: false });
-    return drawReplacement(state, players);
-  }
-  const { tile } = action;
-  const addedTile = addedGangTile(state, player, tile)!;
+  const { tile, added } = action;
+  const robbers = computeRobbers(state, tile, !added);
+  if (!added && robbers.length === 0) return completeConcealedGang(state, players, state.current, concealedGangTiles(state, player, tile)!);
+  const addedTile = added ? addedGangTile(state, player, tile)! : tile;
   player.concealed[addedTile]!--;
-  const robbers = computeRobbers(state, tile);
   if (robbers.length === 0) return completeAddedGang(state, players, state.current, tile, addedTile);
   return {
     ...state,
@@ -62,7 +56,7 @@ export function applyGang(state: GameState, action: Extract<Action, { type: "gan
     openClaims: robbers,
     provisionalClaim: null,
     provisionalMeld: null,
-    pendingGang: { seat: state.current, tile, addedTile },
+    pendingGang: { seat: state.current, tile, addedTile, concealed: !added },
     phase: "claim",
     drewThisTurn: false,
   };

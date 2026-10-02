@@ -14,7 +14,10 @@ flow in `claims.ts`, `gang.ts`, `wall.ts`, `win.ts`, and `settlement.ts`.
   the tail. Hong Kong and MCR use the whole wall.
 - A gang requires a replacement tile to remain. A concealed or added gang is
   declared only on a turn that began with a draw, not directly after a chi or
-  peng claim. Robbing an added gang is a win on the promoted tile.
+  peng claim. Robbing an added gang is a win on the promoted tile. In Hong
+  Kong, a player completing Thirteen Orphans may also rob a concealed gang.
+- A concealed gang lies with its two outer tiles face down and two face up,
+  so the table knows its tile. MCR keeps all four face down.
 - A seat holding three copies of a discard is offered both peng and gang.
 - Declared melds are never repartitioned when scoring.
 - Seat wind is relative to the dealer. A round is four distinct dealers;
@@ -23,48 +26,59 @@ flow in `claims.ts`, `gang.ts`, `wall.ts`, `win.ts`, and `settlement.ts`.
 
 ## Hong Kong
 
-Old-style Hong Kong fan scoring. Flowers are on by default and can be turned
-off.
+Hong Kong old style: fan-only scoring, and only the winner scores.
 
 - A win needs the table's minimum fan (0 to 5; default 3). Limit hands
   always qualify. Seven Pairs is not a winning shape; Thirteen Orphans is.
-- The dealer keeps the deal on a dealer win or an exhaustive draw.
-- Flowers are set aside and replaced. Holding all eight wins immediately
-  (Eight Immortals). Holding seven offers a Flower Hand win worth three fan
-  when that meets the minimum.
+- The dealer keeps the deal on a dealer win or an exhaustive draw. The dealer
+  pays and receives at the same rate as everyone else.
+- Flowers are on by default and can be turned off. They are set aside and
+  replaced. Holding all eight, including when dealt, wins immediately
+  (Eight Immortals, 8 fan).
+  Holding seven offers a Flower Hand win worth 3 fan when that meets the
+  minimum.
 
 ### Fan
 
 | Pattern | Fan |
 | --- | ---: |
+| Great Three Dragons, Win by Double Gang, Four Concealed Pengs | 8 |
 | All One Suit | 7 |
-| Small Three Dragons (replaces its dragon-peng fan) | 5 |
+| Small Four Winds | 6 |
+| Small Three Dragons | 5 |
 | Mixed One Suit, All Pengs | 3 |
-| Win by Gang (replaces Zimo), Complete Flowers, Complete Seasons | 2 |
+| Win by Gang, Complete Flowers, Complete Seasons | 2 |
 | Zimo, Robbing the Gang, Win by Last Catch, Fully Concealed Hand | 1 |
-| All Chi, Mixed Orphans, Flower (own seat), Dragon Peng, Seat Wind, Prevalent Wind | 1 |
+| All Chi, Flower (own seat), Dragon Peng, Seat Wind, Prevalent Wind | 1 |
+| Mixed Orphans (no chi, so it comes with All Pengs or Four Concealed Pengs) | 1 |
 | No Flowers (optional) | 1 |
 | Consecutive Dealer (optional) | 1 per prior retention |
 
-Limit hands: Heavenly Hand, Earthly Hand, Win by Double Gang, Thirteen
-Orphans, All Gangs, All Terminals, Nine Gates, All Honors, Four Concealed
-Pengs, Great Three Dragons, Great Four Winds, Small Four Winds. Dragon and
-wind limits take precedence over Four Concealed Pengs. Where a hand has
-several decompositions, the highest total is scored.
+Fan adds up to the table cap. The dragon and wind hands replace the fan of
+their own honor pengs, Win by Gang and Win by Double Gang replace Zimo, and a
+complete flower set replaces its own-seat flower. Four Concealed Pengs needs
+a self-draw with every set a concealed peng or gang, and replaces the All
+Pengs, Zimo, and Fully Concealed Hand fan it implies; won on a discard, the
+hand scores as All Pengs. Where a hand has several decompositions, the
+highest total is scored.
+
+Limit hands pay the cap and nothing else stacks on them: Heavenly Hand (the
+dealer's dealt hand is complete), Earthly Hand (a non-dealer wins on the
+dealer's first discard, before any gang), Thirteen Orphans, Great Four Winds,
+All Honors, All Terminals, Nine Gates, and All Gangs.
 
 ### Payments
 
 Base points are 2^fan, capped at 2^cap with a cap of 5, 8, 10 (default) or 13
 fan; a limit pays the cap. With half spicy (半辣), fan above four double every
-second fan: odd fan pays 1.5 times the fan below. A self-draw is paid by all
-three opponents and a discard win by the discarder alone. A payment doubles
-when the dealer pays or receives it.
+second fan: odd fan pays 1.5 times the fan below. The discarder pays the full
+base for a discard win. On a self-draw each opponent pays half the base, so
+the winner collects 1.5 times the base.
 
 ## Wenzhou
 
-The simplified baseline and optional
-canonical rules are separate presets; do not substitute a different regional
-ruleset based on external references.
+A simplified baseline with ten optional canonical rules. These are the
+game's own rules and differ in places from other published Wenzhou variants.
 
 ### Simplified baseline
 
@@ -91,12 +105,10 @@ ruleset based on external references.
 - A gang requires a replacement tile to remain. A concealed or added gang is
   declared only on a turn that began with a draw, not directly after a chi
   or peng claim. A seat holding three copies of a discard may peng or gang.
-
-Wildcard-discard claims are supported: a discarded joker may
-complete a meld whose identity is anchored by a real tile in the claimant's
-hand. A discarded Caishen may be claimed as bai or as the revealed
-identity. Entirely wildcard-funded claims without a real anchor are not
-supported.
+- A discarded joker may complete a meld whose identity is anchored by a real
+  tile in the claimant's hand. A discarded Caishen may be claimed as bai or
+  as the revealed identity. A claim funded entirely by wildcards is not
+  allowed.
 
 ### Canonical options
 
@@ -113,7 +125,7 @@ an exposed peng to a gang. It is off in both presets and has no effect while
 | --- | --- |
 | `niuPairRestriction` | A discard win requires a decomposition with two real matching tiles as its pair. A pair completed by a joker can still win by self-draw. |
 | `deadWall` | Reserve the final 16 tiles, or eight stacks. Neither normal nor replacement draws consume the reserve. |
-| `noDiscardingWildcards` | A held joker cannot be discarded unless it is the only concealed tile left. |
+| `noDiscardingWildcards` | A held joker cannot be discarded unless every concealed tile is a joker. |
 | `noWildcardClaims` | A held joker cannot fund a claimed chi/peng/gang or an exposed peng upgrade. Concealed melds and the winning declaration remain eligible. Claiming a discarded joker is unaffected. |
 | `discardPriority` | Discard an honor before a suited tile while any honor remains in hand. |
 | `threeWildcardAutowin` | Holding three physical jokers gives an immediate win regardless of hand shape. |
@@ -141,9 +153,9 @@ Hand also recognizes any non-dealer's self-draw on their first turn, before
 any claim or gang.
 
 The dealer's base stake starts at 2 and increases by 2 per consecutive
-retention, capped at 8. A win retains the dealer. With scoring tiers, an
-exhaustive draw with an exposed gang advances the deal instead of retaining
-it. Dealer streak and prevalent wind are carried between hands.
+retention, capped at 8. A dealer win or an exhaustive draw retains the
+dealer. With scoring tiers, an exhaustive draw with an exposed gang advances
+the deal instead. Dealer streak and prevalent wind are carried between hands.
 
 Self-draw payment comes from all three opponents; a discard win is paid
 by the discarder, subject to San Bei.
@@ -167,8 +179,6 @@ three or more points is responsible: if the dealer wins, it pays everything
 the non-dealers would otherwise owe (three stakes on a self-draw, one on a
 discard win), and the other non-dealers pay nothing for the hand. Two
 responsible seats split that amount equally. Side payments are unaffected.
-The rule follows regional descriptions of 三背; no
-authoritative published source was found.
 
 ## MCR
 

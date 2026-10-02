@@ -36,6 +36,21 @@ describe("redactGameStateFor", () => {
     }
   });
 
+  it("shows another player's concealed gang as the table sees it", () => {
+    const fa = parseTile("fa");
+    const joker = parseTile("5t");
+    const gang = (tiles: number[]) => ({ kind: "gang" as const, tiles, exposed: false });
+    const hongKong = discardState([empty(), empty(), empty(), empty()]);
+    hongKong.players[1]!.melds = [gang([fa, fa, fa, fa])];
+    expect(redactGameStateFor(hongKong, 0).players[1]!.melds[0]).toEqual(gang([fa, fa, fa, fa]));
+
+    // Wenzhou shows only the two face-up tiles, so jokers among the face-down pair stay hidden.
+    const wenzhou = discardState([empty(), empty(), empty(), empty()], { ruleset: "wenzhou", wenzhou: { jokerTile: joker } });
+    wenzhou.players[1]!.melds = [gang([fa, fa, joker, joker])];
+    expect(redactGameStateFor(wenzhou, 0).players[1]!.melds[0]).toEqual(gang([fa, fa]));
+    expect(redactGameStateFor(wenzhou, 1).players[1]!.melds[0]).toEqual(gang([fa, fa, joker, joker]));
+  });
+
   it("replaces every wall tile value but preserves length and wallIndex", () => {
     const state = discardState([empty(), empty(), empty(), empty()], { wallIndex: 47 });
     const redacted = redactGameStateFor(state, 0);

@@ -56,7 +56,7 @@ export function settleMcrScore(state: GameState): McrSettlement | null {
     const points = 8 + (win.type === "zimo" || seat === win.discarder ? score.totalPoints : 0);
     deltas[seat] = -points;
     deltas[win.seat]! += points;
-    payments.push({ seat, points, dealerDoubled: false });
+    payments.push({ seat, points });
   }
   return { ruleset: "mcr", winner: win.seat, winnerType: win.type, base: score.totalPoints, points: deltas[win.seat]!, deltas, payments };
 }

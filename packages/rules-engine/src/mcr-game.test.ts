@@ -31,12 +31,11 @@ describe("MCR gameplay", () => {
     expect(scoreMcrWinner(won)).toEqual(prospective);
     expect(won).toMatchObject({ ruleset: "mcr", mcrRulesVersion: "wmo-2014" });
   });
-  it("pays eight plus the hand value from each opponent on self-draw, without dealer doubling", () => {
+  it("pays eight plus the hand value from each opponent on self-draw", () => {
     const won = applyAction(ready(high), 0, { type: "zimo" });
     const result = settleScore(won)!;
     const value = scoreMcrWinner(won)!.totalPoints;
     expect(result.deltas).toEqual([3 * (8 + value), -8 - value, -8 - value, -8 - value]);
-    expect(result.payments.every(payment => !payment.dealerDoubled)).toBe(true);
     expect(result.deltas.reduce((sum, value) => sum + value, 0)).toBe(0);
     expect(nextHandConfig(won).scores).toEqual(result.deltas);
   });

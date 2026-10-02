@@ -91,7 +91,7 @@ describe("scoreHongKongHand", () => {
     expect(names(score!.entries)).toEqual(["All Pengs", "Small Three Dragons"].sort());
   });
 
-  it("treats Great Three Dragons as a limit hand, discarding other bonuses", () => {
+  it("scores Great Three Dragons at 8 fan in place of its dragon pengs, adding other bonuses", () => {
     const hand = parseHand(
       "zhong zhong zhong fa fa fa bai bai bai 1w 2w 3w 9t 9t",
     );
@@ -100,22 +100,18 @@ describe("scoreHongKongHand", () => {
       selfDrawn: true,
       fullyConcealed: true,
     });
-    expect(score).toMatchObject({
-      fan: "limit",
-      entries: [{ name: "Great Three Dragons", fan: "limit" }],
-    });
+    expect(score?.fan).toBe(10);
+    expect(names(score!.entries)).toEqual(["Fully Concealed Hand", "Great Three Dragons", "Zimo (self-draw)"]);
   });
 
-  it("treats Small Four Winds as a limit hand", () => {
+  it("scores Small Four Winds at 6 fan in place of its seat and prevalent wind pengs", () => {
     // A suited 4th set, so it isn't also an All Honors (字一色) hand.
     const hand = parseHand(
       "dong dong dong nan nan nan xi xi xi 1w 1w 1w bei bei",
     );
-    const score = scoreHongKongHand(hand, { ...silent, seatWind: "bei" });
-    expect(score).toMatchObject({
-      fan: "limit",
-      entries: [{ name: "Small Four Winds", fan: "limit" }],
-    });
+    const score = scoreHongKongHand(hand, { ...silent, seatWind: "dong", prevalentWind: "nan" });
+    expect(score?.fan).toBe(13);
+    expect(names(score!.entries)).toEqual(["All Pengs", "Mixed One Suit", "Mixed Orphans", "Small Four Winds"]);
   });
 
   it("treats Great Four Winds as a limit hand", () => {
@@ -215,11 +211,11 @@ describe("scoreHongKongHand", () => {
       expect(score!.entries.find((e) => e.name === "Robbing the Gang")!.fan).toBe(1);
     });
 
-    it("scores win-by-double-gang as a limit hand", () => {
+    it("scores Win by Double Gang at 8 fan in place of the self-draw fan", () => {
       const hand = parseHand("1w 1w 1w 2w 3w 4w 5w 6w 7w 8w 8w 8w 9w 9w");
-      const score = scoreHongKongHand(hand, { ...silent, winByDoubleGang: true });
-      expect(score?.fan).toBe("limit");
-      expect(names(score!.entries)).toEqual(["Win by Double Gang"]);
+      const score = scoreHongKongHand(hand, { ...silent, selfDrawn: true, winByGang: true, winByDoubleGang: true });
+      expect(score?.fan).toBe(15);
+      expect(names(score!.entries)).toEqual(["All One Suit", "Win by Double Gang"]);
     });
   });
 
@@ -245,15 +241,30 @@ describe("scoreHongKongHand", () => {
       expect(names(score!.entries)).toEqual(["All Terminals"]);
     });
 
-    it("scores Four Concealed Pengs (坎坎胡) as a limit hand when concealed + self-picked", () => {
+    it("counts concealed gangs toward Four Concealed Pengs", () => {
+      const hand = parseHand("2w 2w 2w 3w 3w 3w 4w 4w 4w 5w 5w");
+      const gang = { kind: "gang" as const, tiles: [parseTile("1t"), parseTile("1t"), parseTile("1t"), parseTile("1t")], exposed: false };
+      const score = scoreHongKongHand(hand, { ...silent, selfDrawn: true }, [gang]);
+      expect(score?.fan).toBe(8);
+      expect(names(score!.entries)).toEqual(["Four Concealed Pengs"]);
+    });
+
+    it("scores four pengs won on a discard as All Pengs, not Four Concealed Pengs", () => {
+      const hand = parseHand("1t 1t 1t 2w 2w 2w 3w 3w 3w 4w 4w 4w 5w 5w");
+      const score = scoreHongKongHand(hand, { ...silent, fullyConcealed: true });
+      expect(names(score!.entries)).toContain("All Pengs");
+      expect(names(score!.entries)).not.toContain("Four Concealed Pengs");
+    });
+
+    it("scores Four Concealed Pengs (坎坎胡) at 8 fan in place of All Pengs, Zimo and Fully Concealed", () => {
       const hand = parseHand("1w 1w 1w 2w 2w 2w 3w 3w 3w 4w 4w 4w 5w 5w");
       const score = scoreHongKongHand(hand, {
         ...silent,
         selfDrawn: true,
         fullyConcealed: true,
       });
-      expect(score?.fan).toBe("limit");
-      expect(names(score!.entries)).toEqual(["Four Concealed Pengs"]);
+      expect(score?.fan).toBe(15);
+      expect(names(score!.entries)).toEqual(["All One Suit", "Four Concealed Pengs"]);
     });
 
     it("scores mixed orphans (花幺) at 1 fan alongside all pengs", () => {
@@ -303,6 +314,11 @@ describe("scoreHongKongHand", () => {
   });
 
   describe("oracle cases (hk-mahjong-hand-calculation)", () => {
+    // Fan values from the oracle's FaanCalculation.test.ts. Tile notation maps
+    // its Unicode tiles: 1m..9m → 1w..9w, 1p..9p → 1o..9o, 1s..9s → 1t..9t,
+    // E/S/W/N/White/Green/Red → dong/nan/xi/bei/bai/fa/zhong. The oracle scores Great Three
+    // Dragons, Small Four Winds, Win by Double Gang and Four Concealed Pengs as limits; this game
+    // gives them fixed fan.
     const cases: [string, number | "limit", ScoringContext][] = [
       ["1o 1o 1o 4o 4o 4o 2w 3w 4w 1t 1t 1t 6o 6o", 0, silent], // 雞糊
       ["1o 2o 3o 1t 2t 3t 1w 2w 3w 4w 5w 6w 7w 7w", 1, silent], // 平糊
@@ -317,13 +333,9 @@ describe("scoreHongKongHand", () => {
       ["1w 1w 1w 3w 3w 3w 5w 5w 5w 7w 8w 9w 9w 9w", 7, silent], // 清一色
       ["1w 1w 1w 3w 3w 3w 5w 5w 5w 7w 7w 9w 9w 9w", 10, silent], // 清一色 對對糊
       ["1o 2o 3o 2o 3o 4o 4o 5o 6o 7o 8o 9o 9o 9o", 8, silent], // 清一色 平糊
-      ["dong dong dong nan nan nan xi xi xi bei bei 2t 3t 4t", "limit", silent],
-      ["zhong zhong zhong fa fa fa bai bai bai 2w 2w 8t 8t 8t", "limit", silent],
       ["dong dong dong nan nan nan xi xi xi bei bei bei 2t 2t", "limit", silent], // 大四喜
       ["dong dong dong nan nan nan xi xi xi bei bei bei fa fa", "limit", silent], // 字一色
       ["1o 1o 1o 9o 9o 9o 1t 1t 1t 9t 9t 9t 1w 1w", "limit", silent], // 全么九
-      ["2o 2o 2o 2w 2w 2w 5o 5o 5o 5t 5t 5t nan nan", "limit", { ...silent, selfDrawn: true, fullyConcealed: true }],
-      ["1o 1o 1o 4o 4o 4o 2w 3w 4w 1t 1t 1t 6o 6o", "limit", { ...silent, winByDoubleGang: true }],
       ["2o 2o 2o 2w 2w 2w 5o 5o 5o 5t 5t 5t nan nan", "limit", { ...silent, gangCount: 4 }], // 十八羅漢
       ["1w 1w 1w 2w 2w 3w 4w 5w 6w 7w 8w 9w 9w 9w", "limit", silent], // 九子連環
       ["1o 1o 1o 4o 4o 4o 2w 3w 4w 1t 1t 1t 6o 6o", "limit", { ...silent, heavenlyHand: true }], // 天糊

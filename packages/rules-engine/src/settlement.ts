@@ -14,7 +14,6 @@ import { scoreWinner } from "./win.js";
 export interface SettlementPayment {
   seat: Seat;
   points: number;
-  dealerDoubled: boolean;
 }
 
 export interface Settlement {
@@ -48,12 +47,11 @@ export function settleScore(state: GameState): Settlement | McrSettlement | null
   const payers = type === "zimo" ? SEATS.filter((s) => s !== winner) : discarder === null ? [] : [discarder];
   if (payers.length === 0) return null;
   const deltas = [0, 0, 0, 0];
+  const points = type === "zimo" ? base / 2 : base;
   const payments = payers.map((seat): SettlementPayment => {
-    const dealerDoubled = winner === state.dealer || seat === state.dealer;
-    const points = dealerDoubled ? 2 * base : base;
     deltas[winner]! += points;
     deltas[seat]! -= points;
-    return { seat, points, dealerDoubled };
+    return { seat, points };
   });
   return { ruleset: "hongkong", winner, winnerType: type, fan: score.fan, points: deltas[winner]!, deltas, base, payments };
 }

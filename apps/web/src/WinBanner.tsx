@@ -196,22 +196,10 @@ export function WinBanner({
                       <div className="win-payment-line">
                         <span>
                           {seatDisplayName(p.seat, mySeat, lobbySeats)}
-                          {win.type === "hu" && <small> · discard</small>}
+                          <small>{win.type === "hu" ? " · discard" : " · self-draw, half"}</small>
                         </span>
-                        <span className="win-val">-{settlement.base} points</span>
+                        <span className="win-val">-{p.points} points</span>
                       </div>
-                      {p.dealerDoubled && (
-                        <>
-                          <div className="win-payment-line">
-                            <small>{win.seat === game.dealer ? "Winner is dealer" : "Dealer"}</small>
-                            <span className="win-val">×2</span>
-                          </div>
-                          <div className="win-payment-line">
-                            <span>Pays</span>
-                            <span className="win-val">-{p.points} points</span>
-                          </div>
-                        </>
-                      )}
                     </li>
                   ))}
                   <li className="win-payment-total">

@@ -99,3 +99,22 @@ test('mobile center turn announcement keeps the wind glyph fixed', async ({ page
     expect(after.y).toBeCloseTo(before.y, 2);
   }
 });
+
+for (const ruleset of ['hongkong', 'mcr'] as const) {
+  test(`${ruleset} concealed gangs show their face-up tiles`, async ({ page }) => {
+    const game = createGame({ seed: 1, ruleset });
+    const fa = parseTile('fa');
+    const bai = parseTile('bai');
+    for (const [seat, tile] of [[0, fa], [1, bai]] as const) {
+      game.players[seat]!.concealed[tile] = 0;
+      game.players[seat]!.melds = [{ kind: 'gang', tiles: [tile, tile, tile, tile], exposed: false }];
+    }
+    const saved = JSON.stringify({ config: { ...DEFAULT_MATCH_CONFIG, ruleset }, game, started: true }, jsonReplacer);
+    await page.addInitScript(value => sessionStorage.setItem('mahjong-solo-session', value), saved);
+    await page.goto('/');
+    const faceUp = (label: string) => page.locator('.meld').filter({ has: page.locator(`[aria-label="${label}"]`) });
+    await expect(faceUp('發')).toHaveCount(1);
+    await expect(faceUp('發').locator('[aria-label="發"]')).toHaveCount(2);
+    await expect(faceUp('白')).toHaveCount(ruleset === 'mcr' ? 0 : 1);
+  });
+}

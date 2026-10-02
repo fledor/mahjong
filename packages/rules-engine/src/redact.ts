@@ -1,5 +1,5 @@
 import { TILE_TYPE_COUNT, TileId } from "./tiles.js";
-import type { GameState, PlayerState, Seat } from "./state.js";
+import { knownConcealedGangTiles, type GameState, type PlayerState, type Ruleset, type Seat } from "./state.js";
 
 export function redactGameStateFor(state: GameState, viewer: Seat): GameState {
   const revealAll = state.phase === "draw-game";
@@ -8,7 +8,7 @@ export function redactGameStateFor(state: GameState, viewer: Seat): GameState {
     ...state,
     wall: state.wall.map(() => 0 as TileId),
     players: state.players.map((player, seat) =>
-      seat === viewer || revealAll || seat === revealWinner ? player : redactedPlayer(player),
+      seat === viewer || revealAll || seat === revealWinner ? player : redactedPlayer(state.ruleset, player),
     ),
     lastDraw: state.current === viewer ? state.lastDraw : null,
     openClaims: state.openClaims.filter((c) => c.seat === viewer),
@@ -17,9 +17,13 @@ export function redactGameStateFor(state: GameState, viewer: Seat): GameState {
   };
 }
 
-function redactedPlayer(player: PlayerState): PlayerState {
+function redactedPlayer(ruleset: Ruleset, player: PlayerState): PlayerState {
   return { ...player, concealed: redactedConcealed(player.concealed),
-    melds: player.melds.map(meld => meld.exposed ? meld : { ...meld, hidden: true, tiles: meld.tiles.map(() => 0) }),
+    melds: player.melds.map(meld => {
+      if (meld.exposed) return meld;
+      if (ruleset === "mcr") return { ...meld, hidden: true, tiles: meld.tiles.map(() => 0) };
+      return { ...meld, tiles: knownConcealedGangTiles(ruleset, meld) };
+    }),
   };
 }
 

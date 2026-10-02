@@ -1,6 +1,6 @@
 import type { FanEntry, FanValue } from "./hongkong-scoring.js";
 import { prospectiveMcrScore } from "./mcr-game.js";
-import type { GameState, PlayerState, Seat } from "./state.js";
+import { knownConcealedGangTiles, type GameState, type PlayerState, type Seat } from "./state.js";
 import { COPIES_PER_TILE, TILE_TYPE_COUNT, type TileId } from "./tiles.js";
 import { hasWinShape, prospectiveHongKongScore } from "./win.js";
 
@@ -20,7 +20,10 @@ function unseenCopies(state: GameState, seat: Seat, tile: TileId): number {
   // Wenzhou joker indicator is out of play.
   let seen = state.players[seat]!.concealed[tile]! + (state.ruleset === "wenzhou" && tile === state.wenzhou.jokerTile ? 1 : 0);
   for (const [owner, p] of state.players.entries()) {
-    for (const meld of p.melds) if (meld.exposed || owner === seat) for (const t of meld.tiles) if (t === tile) seen++;
+    for (const meld of p.melds) {
+      const known = meld.exposed || owner === seat ? meld.tiles : knownConcealedGangTiles(state.ruleset, meld);
+      for (const t of known) if (t === tile) seen++;
+    }
     for (const d of p.discards) if (d === tile) seen++;
   }
   return Math.max(0, COPIES_PER_TILE - seen);

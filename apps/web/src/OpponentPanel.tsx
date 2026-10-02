@@ -4,6 +4,7 @@ import { ROTATION, type Side } from "./boardMath";
 import { concealedCount } from "./handUtils";
 import { seatForSide, seatDisplayName } from "./seats";
 import { WindBadge, BackTile, MeldGroup } from "./BoardPieces";
+import { opponentMelds } from "./boardView";
 
 export function OpponentPanel({
   side,
@@ -56,7 +57,7 @@ export function OpponentPanel({
         {/* Reserve meld height even when empty so the first meld cannot move the felt. */}
         <div className="opp-meld-reserve">
           <MeldGroup
-            melds={player.melds.map(meld => !meld.exposed ? { ...meld, hidden: true } : meld)}
+            melds={opponentMelds(game, player)}
             flowers={player.flowers}
             rotation={ROTATION[side]}
             hoveredTile={hoveredTile}
@@ -75,7 +76,7 @@ export function OpponentPanel({
           <>
             <div className="opp-meld-box">
               <MeldGroup
-                melds={player.melds.map(meld => !meld.exposed ? { ...meld, hidden: true } : meld)}
+                melds={opponentMelds(game, player)}
                 flowers={player.flowers}
                 rotation={ROTATION[side]}
                 hoveredTile={hoveredTile}
@@ -89,7 +90,7 @@ export function OpponentPanel({
             {backs}
             <div className="opp-meld-box">
               <MeldGroup
-                melds={player.melds.map(meld => !meld.exposed ? { ...meld, hidden: true } : meld)}
+                melds={opponentMelds(game, player)}
                 flowers={player.flowers}
                 rotation={ROTATION[side]}
                 hoveredTile={hoveredTile}

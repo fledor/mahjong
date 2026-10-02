@@ -5,7 +5,7 @@ import { DragClone, MeldGroup, Rotated, TileLabelToggleButton, TurnTimer, WindBa
 import { DiscardFlash } from "./DiscardZone";
 import { Tile } from "./Tile";
 import { type DiscardGeometry, discardLocalSize, discardTilePosition, ROTATION } from "./boardMath";
-import { boardStatus, boardView, claimLabel } from "./boardView";
+import { boardStatus, boardView, claimLabel, opponentMelds } from "./boardView";
 import { type BoardProps, useGameChrome } from "./gameChrome";
 import { concealedCount } from "./handUtils";
 import { RULESET_LABEL } from "./rulesets";
@@ -102,7 +102,7 @@ function OppCard({
         <span className="ml-opp-backs-count">{count}</span>
       </div>
       <MeldGroup
-        melds={player.melds.map(meld => !meld.exposed ? { ...meld, hidden: true } : meld)}
+        melds={opponentMelds(game, player)}
         flowers={player.flowers}
         rotation={0}
         tileSize={MELD_TILE}

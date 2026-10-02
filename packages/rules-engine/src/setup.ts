@@ -7,7 +7,8 @@ import {
   type GameState,
   type Ruleset,
 } from "./state.js";
-import { buildFullWall, isFlower, type TileId } from "./tiles.js";
+import { buildFullWall, FLOWER_COUNT, isFlower, type TileId } from "./tiles.js";
+import { finishWin } from "./win.js";
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -85,8 +86,8 @@ export function createGame(config: GameConfig = {}): GameState {
     scores: config.scores ?? [0, 0, 0, 0],
   };
   switch (ruleset) {
-    case "hongkong":
-      return {
+    case "hongkong": {
+      const game: GameState = {
         ...table,
         ruleset,
         hongKong: {
@@ -98,6 +99,9 @@ export function createGame(config: GameConfig = {}): GameState {
           fanCap: config.fanCap ?? 10,
         },
       };
+      const immortal = SEATS.find((seat) => players[seat]!.flowers.length === FLOWER_COUNT);
+      return immortal === undefined ? game : finishWin(game, immortal, "zimo", null, { eightImmortals: true });
+    }
     case "wenzhou": {
       const rules = { ...SIMPLIFIED_WENZHOU_RULES, ...config.wenzhouRules };
       return {

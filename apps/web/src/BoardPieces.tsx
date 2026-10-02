@@ -127,6 +127,13 @@ export function BackTile({ side, size }: { side: Side; size?: { w: number; h: nu
 }
 
 /* Flowers follow melds as exposed tiles but remain separate groups. */
+/* A concealed gang lies with its two outer tiles face down; null marks a face-down tile. */
+function meldFaces(meld: MeldedSet): (TileId | null)[] {
+  if (meld.exposed) return meld.tiles;
+  if (meld.hidden) return meld.tiles.map(() => null);
+  return [null, meld.tiles[0]!, meld.tiles[1]!, null];
+}
+
 export function MeldGroup({
   melds,
   flowers = [],
@@ -151,7 +158,7 @@ export function MeldGroup({
     <div className={`meld-row${rotClass}`}>
       {melds.map((meld, i) => (
         <span className="meld" key={i}>
-          {meld.tiles.map((tile, j) => meld.hidden ? <BackTile side="bottom" size={tileSize} key={j} /> : (
+          {meldFaces(meld).map((tile, j) => tile === null ? <BackTile side="bottom" size={tileSize} key={j} /> : (
             <Tile
               face={tileFace(tile)}
               w={tileSize.w}

@@ -72,7 +72,8 @@ remain temporary and require no accounts.
 
 Before broadcasting, the server redacts each recipient's view separately:
 other players' concealed tiles and private claim options are unavailable.
-Each recipient receives only their own decision deadline. Concealed counts
+Another player's concealed gang carries only its face-up tiles (none in
+MCR), and completion hints count only those. Each recipient receives only their own decision deadline. Concealed counts
 travel as JSON arrays and are revived as `Uint8Array` values.
 
 Decision clocks reset each hand and are capped at twice the starting bank.
@@ -111,8 +112,8 @@ these counts are upper bounds rather than exact live-wall counts.
 
 Winning results separate fan from points, show the full/half spicy base
 calculation, and list negative payer amounts and the winner's positive
-total. Dealer doubling appears only on affected payments. Hovering a fan
-row highlights its contributing tiles and dims the others. The tooltip
+total. Hovering a fan row highlights its contributing tiles and dims the
+others. The tooltip
 portals above the interface without resizing the window and avoids the
 winning hand and hovered row. `winningPattern.ts` selects physical tile
 copies, including when a pair and a chi share a tile identity.

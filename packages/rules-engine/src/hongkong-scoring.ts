@@ -16,6 +16,10 @@ import {
   type WindName,
 } from "./tiles.js";
 
+/* Hong Kong old-style fan scoring. Declared melds are never repartitioned, and a gang scores as a
+ * peng. Great and Small Three Dragons and Small Four Winds replace the fan of their own honor
+ * pengs; Win by Double Gang replaces the self-draw fan; Four Concealed Pengs replaces the All Pengs,
+ * Zimo and Fully Concealed fan it implies. Seven Pairs is not a winning shape. */
 
 export interface ScoringContext {
   seatWind: WindName;
@@ -75,6 +79,10 @@ const FAN = {
   allPengs: { name: "All Pengs", fan: 3 },
   mixedOrphans: { name: "Mixed Orphans", fan: 1 },
   smallThreeDragons: { name: "Small Three Dragons", fan: 5 },
+  greatThreeDragons: { name: "Great Three Dragons", fan: 8 },
+  smallFourWinds: { name: "Small Four Winds", fan: 6 },
+  winByDoubleGang: { name: "Win by Double Gang", fan: 8 },
+  fourConcealedPengs: { name: "Four Concealed Pengs", fan: 8 },
   seatWind: { name: "Seat Wind", fan: 1 },
   prevalentWind: { name: "Prevalent Wind", fan: 1 },
 } as const satisfies Record<string, { name: string; fan: number }>;
@@ -85,6 +93,9 @@ export const FAN_VALUES: readonly { name: string; fan: number }[] = Object.value
 /* A seven-flower win, offered when its fan meets the table minimum. */
 export const FLOWER_HAND = { name: "Flower Hand", fan: 3 } as const;
 
+/* The automatic win on holding all eight flowers. */
+export const EIGHT_IMMORTALS = { name: "Eight Immortals", fan: 8 } as const;
+
 const LIMIT = {
   heavenlyHand: "Heavenly Hand",
   earthlyHand: "Earthly Hand",
@@ -92,12 +103,8 @@ const LIMIT = {
   allTerminals: "All Terminals",
   allHonors: "All Honors",
   nineGates: "Nine Gates",
-  fourConcealedPengs: "Four Concealed Pengs",
-  greatThreeDragons: "Great Three Dragons",
   greatFourWinds: "Great Four Winds",
-  smallFourWinds: "Small Four Winds",
   thirteenOrphans: "Thirteen Orphans",
-  winByDoubleGang: "Win by Double Gang",
 } as const satisfies Record<string, string>;
 
 export const LIMIT_HAND_NAMES: readonly string[] = Object.values(LIMIT);
@@ -168,7 +175,6 @@ export function scoreHongKongHand(
 
   if (context.heavenlyHand) return limit(LIMIT.heavenlyHand, allTiles);
   if (context.earthlyHand) return limit(LIMIT.earthlyHand, allTiles);
-  if (context.winByDoubleGang) return limit(LIMIT.winByDoubleGang, winningTiles);
   if (thirteenOrphans) return limit(LIMIT.thirteenOrphans, allTiles);
   if (context.gangCount === 4) return limit(LIMIT.allGangs, setTiles(decompositions[0]!));
   if (allTiles.every(isTerminal)) return limit(LIMIT.allTerminals, allTiles);
@@ -176,18 +182,16 @@ export function scoreHongKongHand(
   if (allTiles.every((tile) => tile >= 27)) return limit(LIMIT.allHonors, allTiles);
 
   for (const groups of decompositions) {
-    const dragonWind = dragonWindLimit(groups);
-    if (dragonWind) return dragonWind;
+    if (groups.filter((g) => isTriplet(g) && isWind(g.tile)).length === 4) return limit(LIMIT.greatFourWinds, setTiles(groups));
   }
-  if (context.selfDrawn && context.fullyConcealed && (context.gangCount ?? 0) === 0) {
-    const allPengs = decompositions.find((groups) => groups.every((g) => g.type === "pair" || g.type === "peng"));
-    if (allPengs) return limit(LIMIT.fourConcealedPengs, setTiles(allPengs));
-  }
-
   const handLevel = handLevelEntries(allTiles, winningTiles, context);
   let best: { fan: number; entries: FanEntry[] } | null = null;
   for (const groups of decompositions) {
-    const entries = [...handLevel, ...decompositionEntries(groups, context)];
+    // A discard win leaves one peng exposed, so it scores as All Pengs instead.
+    const concealedPengs = context.selfDrawn && context.fullyConcealed && groups.every((g) => g.type === "pair" || isTriplet(g));
+    const implied: string[] = [FAN.selfDraw.name, FAN.fullyConcealed.name];
+    const level = concealedPengs ? handLevel.filter((e) => !implied.includes(e.name)) : handLevel;
+    const entries = [...level, ...decompositionEntries(groups, context, concealedPengs)];
     const fan = entries.reduce((sum, e) => sum + (e.fan as number), 0);
     if (!best || fan > best.fan) best = { fan, entries };
   }
@@ -199,7 +203,8 @@ function handLevelEntries(allTiles: TileId[], winningTiles: TileId[], context: S
   const suits = new Set(allTiles.filter((tile) => tile < 27).map((tile) => Math.floor(tile / 9)));
   const hasHonors = allTiles.some((tile) => tile >= 27);
   if (suits.size === 1) entries.push(entry(hasHonors ? FAN.mixedOneSuit : FAN.allOneSuit, allTiles));
-  if (context.selfDrawn) entries.push(entry(context.winByGang ? FAN.winByGang : FAN.selfDraw, winningTiles));
+  if (context.winByDoubleGang) entries.push(entry(FAN.winByDoubleGang, winningTiles));
+  else if (context.selfDrawn) entries.push(entry(context.winByGang ? FAN.winByGang : FAN.selfDraw, winningTiles));
   if (context.robbingGang) entries.push(entry(FAN.robbingGang, winningTiles));
   else if (context.winByLastCatch) entries.push(entry(FAN.winByLastCatch, winningTiles));
   if (context.fullyConcealed) entries.push(entry(FAN.fullyConcealed, allTiles));
@@ -211,29 +216,22 @@ function handLevelEntries(allTiles: TileId[], winningTiles: TileId[], context: S
   return entries;
 }
 
-function dragonWindLimit(groups: HandGroup[]): HongKongScore | null {
-  const dragonPengs = groups.filter((g) => isTriplet(g) && isDragon(g.tile));
-  const windPengs = groups.filter((g) => isTriplet(g) && isWind(g.tile));
-  const pair = groups.find((g) => g.type === "pair")!;
-  if (dragonPengs.length === 3) return limit(LIMIT.greatThreeDragons, dragonPengs.flatMap(groupTiles));
-  if (windPengs.length === 4) return limit(LIMIT.greatFourWinds, windPengs.flatMap(groupTiles));
-  if (windPengs.length === 3 && isWind(pair.tile)) return limit(LIMIT.smallFourWinds, [...windPengs, pair].flatMap(groupTiles));
-  return null;
-}
-
-function decompositionEntries(groups: HandGroup[], context: ScoringContext): FanEntry[] {
+function decompositionEntries(groups: HandGroup[], context: ScoringContext, concealedPengs: boolean): FanEntry[] {
   const sets = groups.filter((g) => g.type !== "pair");
   const pair = groups.find((g) => g.type === "pair")!;
   const dragonPengs = sets.filter((g) => isTriplet(g) && isDragon(g.tile));
   const entries: FanEntry[] = [];
   if (sets.every((g) => g.type === "chi")) entries.push(entry(FAN.allChi, setTiles(groups)));
-  if (sets.every(isTriplet)) entries.push(entry(FAN.allPengs, setTiles(groups)));
+  if (sets.every(isTriplet)) entries.push(entry(concealedPengs ? FAN.fourConcealedPengs : FAN.allPengs, setTiles(groups)));
   // A chi's `tile` is its lowest rank, so chis are excluded rather than tested for terminals.
   if (groups.every((g) => g.type !== "chi" && isTerminalOrHonor(g.tile))) entries.push(entry(FAN.mixedOrphans, groups.flatMap(groupTiles)));
-  const smallThreeDragons = dragonPengs.length === 2 && isDragon(pair.tile);
-  if (smallThreeDragons) entries.push(entry(FAN.smallThreeDragons, [...dragonPengs, pair].flatMap(groupTiles)));
+  const windPengs = sets.filter((g) => isTriplet(g) && isWind(g.tile));
+  const dragonHand = dragonPengs.length === 3 ? FAN.greatThreeDragons : dragonPengs.length === 2 && isDragon(pair.tile) ? FAN.smallThreeDragons : null;
+  const smallFourWinds = windPengs.length === 3 && isWind(pair.tile);
+  if (dragonHand) entries.push(entry(dragonHand, [...dragonPengs, ...(dragonHand === FAN.smallThreeDragons ? [pair] : [])].flatMap(groupTiles)));
+  if (smallFourWinds) entries.push(entry(FAN.smallFourWinds, [...windPengs, pair].flatMap(groupTiles)));
   for (const group of sets.filter(isTriplet)) {
-    if (smallThreeDragons && isDragon(group.tile)) continue;
+    if ((dragonHand && isDragon(group.tile)) || (smallFourWinds && isWind(group.tile))) continue;
     entries.push(...honorPengEntries(group.tile, groupTiles(group), context));
   }
   return entries;
@@ -258,6 +256,8 @@ function isNineGates(counts: ArrayLike<number>): boolean {
   return false;
 }
 
+/* Fan already guaranteed by exposed melds and revealed flowers. The dragon and wind hands that
+ * replace honor-peng fan always score more, so the sum never overstates the final score. */
 export function lockedInFan(
   melds: readonly Pick<FixedMeld, "kind" | "tiles">[],
   flowers: readonly TileId[],

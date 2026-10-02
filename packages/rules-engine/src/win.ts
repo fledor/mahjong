@@ -1,12 +1,12 @@
 import { decomposeHand, isThirteenOrphans } from "./hand-structure.js";
-import { FLOWER_HAND, scoreHongKongHand, type FanValue, type HongKongScore } from "./hongkong-scoring.js";
+import { EIGHT_IMMORTALS, FLOWER_HAND, scoreHongKongHand, type FanValue, type HongKongScore } from "./hongkong-scoring.js";
 import { decomposeMcrHand } from "./mcr-decomposition.js";
 import { prospectiveMcrScore } from "./mcr-game.js";
 import { seatWindOf, type GameState, type PlayerState, type Seat, type WenzhouGameState, type WinRecord } from "./state.js";
 import { totalTileCount, type TileId } from "./tiles.js";
 import { canCompleteWenzhouEightPairs, canCompleteWenzhouHand } from "./wenzhou.js";
 
-function withTile(concealed: Uint8Array, tile: TileId | undefined): Uint8Array {
+export function withTile(concealed: Uint8Array, tile: TileId | undefined): Uint8Array {
   const counts = Uint8Array.from(concealed);
   if (tile !== undefined) counts[tile]!++;
   return counts;
@@ -158,7 +158,7 @@ export function scoreWinner(state: GameState): HongKongScore | null {
   const { win } = state;
   if (state.ruleset !== "hongkong" || state.phase !== "won" || !win) return null;
   const player = state.players[win.seat]!;
-  if (win.eightImmortals) return { fan: "limit", entries: [{ name: "Eight Immortals", fan: "limit", tiles: player.flowers }] };
+  if (win.eightImmortals) return { fan: EIGHT_IMMORTALS.fan, entries: [{ ...EIGHT_IMMORTALS, tiles: player.flowers }] };
   if (win.flowerHand) return { fan: FLOWER_HAND.fan, entries: [{ ...FLOWER_HAND, tiles: player.flowers }] };
   const counts = withTile(player.concealed, win.type === "hu" && win.tile !== null ? win.tile : undefined);
   return scoreHongKongHand(counts, {

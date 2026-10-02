@@ -388,7 +388,7 @@ describe("gang", () => {
     const after = applyAction(state, 0, gang);
 
     expect(after.phase).toBe("claim");
-    expect(after.pendingGang).toEqual({ seat: 0, tile: w9, addedTile: w9 });
+    expect(after.pendingGang).toEqual({ seat: 0, tile: w9, addedTile: w9, concealed: false });
     expect(after.openClaims).toEqual([{ seat: 1, type: "hu" }]);
 
     const won = applyAction(after, 1, { type: "claim", meld: [w9, w9, w9] });
@@ -398,6 +398,42 @@ describe("gang", () => {
 
     const score = scoreWinner(won);
     expect(score!.entries.map((e) => e.name)).toContain("Robbing the Gang");
+  });
+
+  describe("robbing a concealed gang", () => {
+    const w1 = parseTile("1w");
+    const orphans = (): PlayerState => ({
+      concealed: parseHand("9w 1t 9t 1o 9o dong nan xi bei zhong fa bai bai"), melds: [], discards: [], flowers: [],
+    });
+    const konger = (): PlayerState => ({
+      concealed: parseHand("1w 1w 1w 1w 2w 3w 4w 5w 6w 7w 2t 3t 4t 5t"), melds: [], discards: [], flowers: [],
+    });
+    const declare = (state: GameState) => applyAction(state, 0, { type: "gang", tile: w1, added: false });
+
+    it("lets a Hong Kong Thirteen Orphans rob it", () => {
+      const after = declare(withPlayers([konger(), orphans(), emptyPlayer(), emptyPlayer()], { phase: "discard", drewThisTurn: true, current: 0 }));
+      expect(after.phase).toBe("claim");
+      expect(after.pendingGang).toEqual({ seat: 0, tile: w1, addedTile: w1, concealed: true });
+      const rob = getLegalActions(after, 1).find((a) => a.type === "claim")!;
+      const won = applyAction(after, 1, rob);
+      expect(won.win).toMatchObject({ seat: 1, robbingGang: true });
+      expect(scoreWinner(won)?.entries).toMatchObject([{ name: "Thirteen Orphans", fan: "limit" }]);
+    });
+
+    it("completes the gang when the Thirteen Orphans passes", () => {
+      const after = declare(withPlayers([konger(), orphans(), emptyPlayer(), emptyPlayer()], { phase: "discard", drewThisTurn: true, current: 0 }));
+      const resumed = applyAction(after, 1, { type: "pass" });
+      expect(resumed.players[0]!.melds).toEqual([{ kind: "gang", tiles: [w1, w1, w1, w1], exposed: false }]);
+      expect(resumed.players[0]!.concealed[w1]).toBe(0);
+      expect(resumed).toMatchObject({ phase: "discard", current: 0, pendingGang: null, gangStreak: 1 });
+    });
+
+    it("cannot be robbed by an ordinary wait", () => {
+      const waiting: PlayerState = { concealed: parseHand("1w 1w 2t 3t 4t 5o 6o 7o 2o 3o 4o 9t 9t"), melds: [], discards: [], flowers: [] };
+      const after = declare(withPlayers([konger(), waiting, emptyPlayer(), emptyPlayer()], { phase: "discard", drewThisTurn: true, current: 0 }));
+      expect(after.phase).toBe("discard");
+      expect(after.players[0]!.melds).toHaveLength(1);
+    });
   });
 
   it("respects the minimum fan when offering a gang to rob", () => {
@@ -657,7 +693,7 @@ describe("settlement & next hand", () => {
     expect(fanToPoints(13, { halfSpicy: true, capFan: 8 })).toBe(256); // would be 384 uncapped
   });
 
-  it("settles a self-draw win: all three pay, dealer pays double", () => {
+  it("settles a self-draw win: each opponent pays half, the dealer included", () => {
     const winner = makePlayer(parseHand("1w 2w 3w 4t 5t 6t 7o 8o 9o 2w 3w 4w dong dong"));
     const state = makeState([empty(), empty(), empty(), empty()], {
       players: [makePlayer(empty()), winner, makePlayer(empty()), makePlayer(empty())],
@@ -668,16 +704,16 @@ describe("settlement & next hand", () => {
     const s = hongKongSettlement(state)!;
     // All Chi (1) + Zimo (1) + Fully Concealed (1) = 3 fan → 8 points.
     expect(s.fan).toBe(3);
-    expect(s.deltas).toEqual([-16, 32, -8, -8]);
+    expect(s.deltas).toEqual([-4, 12, -4, -4]);
     expect(s.base).toBe(8);
     expect(s.payments).toEqual([
-      { seat: 0, points: 16, dealerDoubled: true },
-      { seat: 2, points: 8, dealerDoubled: false },
-      { seat: 3, points: 8, dealerDoubled: false },
+      { seat: 0, points: 4 },
+      { seat: 2, points: 4 },
+      { seat: 3, points: 4 },
     ]);
   });
 
-  it("doubles every payment on a self-draw when the winner themself is dealer", () => {
+  it("pays a dealer's self-draw at the same rate", () => {
     const winner = makePlayer(parseHand("1w 2w 3w 4t 5t 6t 7o 8o 9o 2w 3w 4w dong dong"));
     const state = makeState([empty(), empty(), empty(), empty()], {
       players: [winner, makePlayer(empty()), makePlayer(empty()), makePlayer(empty())],
@@ -688,11 +724,11 @@ describe("settlement & next hand", () => {
     const s = hongKongSettlement(state)!;
     expect(s.base).toBe(8);
     expect(s.payments).toEqual([
-      { seat: 1, points: 16, dealerDoubled: true },
-      { seat: 2, points: 16, dealerDoubled: true },
-      { seat: 3, points: 16, dealerDoubled: true },
+      { seat: 1, points: 4 },
+      { seat: 2, points: 4 },
+      { seat: 3, points: 4 },
     ]);
-    expect(s.points).toBe(48);
+    expect(s.points).toBe(12);
   });
 
   it("uses the game's own halfSpicy setting by default, without needing an explicit config", () => {
@@ -707,7 +743,7 @@ describe("settlement & next hand", () => {
     });
     const s = hongKongSettlement(state)!;
     expect(s.fan).toBe(3);
-    expect(s.deltas).toEqual([-16, 32, -8, -8]);
+    expect(s.deltas).toEqual([-4, 12, -4, -4]);
   });
 
   it("uses the game's own fanCap setting by default, without needing an explicit config", () => {
@@ -739,7 +775,7 @@ describe("settlement & next hand", () => {
     expect(half.points).toBeLessThan(full.points);
   });
 
-  it("settles a discard win: only the discarder pays, doubled if dealer", () => {
+  it("settles a discard win: only the discarder pays the full base, the dealer included", () => {
     const winner = makePlayer(parseHand("1w 2w 3w 4t 5t 6t 7o 8o 9o 2w 3w 4w dong"));
     const state = makeState([empty(), empty(), empty(), empty()], {
       players: [makePlayer(empty()), winner, makePlayer(empty()), makePlayer(empty())],
@@ -748,13 +784,14 @@ describe("settlement & next hand", () => {
       win: { seat: 1, type: "hu", discarder: 0, tile: parseTile("dong") },
     });
     const s = hongKongSettlement(state)!;
+    // All Chi (1) + Fully Concealed (1) = 2 fan → 4.
     expect(s.fan).toBe(2);
-    expect(s.deltas).toEqual([-8, 8, 0, 0]);
+    expect(s.deltas).toEqual([-4, 4, 0, 0]);
     expect(s.base).toBe(4);
-    expect(s.payments).toEqual([{ seat: 0, points: 8, dealerDoubled: true }]);
+    expect(s.payments).toEqual([{ seat: 0, points: 4 }]);
   });
 
-  it("leaves a discard payment undoubled when neither winner nor discarder is dealer", () => {
+  it("settles a discard win between non-dealers", () => {
     const winner = makePlayer(parseHand("1w 2w 3w 4t 5t 6t 7o 8o 9o 2w 3w 4w nan"));
     const state = makeState([empty(), empty(), empty(), empty()], {
       players: [makePlayer(empty()), winner, makePlayer(empty()), makePlayer(empty())],
@@ -764,7 +801,7 @@ describe("settlement & next hand", () => {
     });
     const s = hongKongSettlement(state)!;
     expect(s.base).toBe(4);
-    expect(s.payments).toEqual([{ seat: 2, points: 4, dealerDoubled: false }]);
+    expect(s.payments).toEqual([{ seat: 2, points: 4 }]);
   });
 
   it("passes the deal to the fixed next seat when a non-dealer wins, and carries scores", () => {
@@ -778,7 +815,7 @@ describe("settlement & next hand", () => {
     });
     const next = nextHandConfig(state, 5);
     expect(next.dealer).toBe(1);
-    expect(next.scores).toEqual([10 - 16, 20 + 32, 30 - 8, 40 - 8]);
+    expect(next.scores).toEqual([10 - 4, 20 + 12, 30 - 4, 40 - 4]);
     expect(next.handNumber).toBe(2);
   });
 
@@ -1224,7 +1261,7 @@ describe("wenzhou", () => {
     const addedGang = getLegalActions(state, 0).find((a) => a.type === "gang" && a.added)!;
     const after = applyAction(state, 0, addedGang);
     expect(after.phase).toBe("claim");
-    expect(after.pendingGang).toEqual({ seat: 0, tile: one, addedTile: joker });
+    expect(after.pendingGang).toEqual({ seat: 0, tile: one, addedTile: joker, concealed: false });
     expect(after.openClaims).toEqual([{ seat: 1, type: "hu" }]);
 
     // Seat 1 declines — the window elapses and the gang completes for real.
@@ -2424,6 +2461,14 @@ describe("Wenzhou completion hints", () => {
     expect(currentWaits(state, 0).find(wait => wait.tile === parseTile("dong"))?.remaining).toBe(2);
   });
 
+  it("counts only the face-up tiles of an opponent's concealed gang", () => {
+    const state = readyState();
+    const dong = parseTile("dong");
+    const fa = parseTile("fa");
+    state.players[1]!.melds = [{ kind: "gang", tiles: [dong, fa, dong, fa], exposed: false }];
+    expect(currentWaits(state, 0).find(wait => wait.tile === dong)?.remaining).toBe(2);
+  });
+
   it("uses White Dragon as the revealed identity, not an extra joker", () => {
     const state = readyState();
     state.players[0]!.concealed[parseTile("dong")] = 0;
@@ -2668,5 +2713,25 @@ describe("Hong Kong flower win", () => {
     state.players[0]!.flowers = [34, 35, 36, 37, 38, 39, 40];
     expect(getLegalActions(state, 0)).not.toContainEqual({ type: "flower-win" });
     expect(getLegalActions(withMinFan(state, 3), 0)).toContainEqual({ type: "flower-win" });
+  });
+
+  it("wins at once for a seat dealt all eight flowers", () => {
+    const wall = buildFullWall(true);
+    const flowers = wall.filter((tile) => tile >= 34);
+    const rest = wall.filter((tile) => tile < 34);
+    const game = createGame({ ruleset: "hongkong", wall: [...flowers, ...rest] });
+    expect(game.phase).toBe("won");
+    expect(game.win).toMatchObject({ seat: 0, eightImmortals: true });
+  });
+
+  it("scores Eight Immortals at 8 fan, paid as a self-draw", () => {
+    const state = makeState([empty(), empty(), empty(), empty()], {
+      phase: "won",
+      dealer: 1,
+      win: { seat: 0, type: "zimo", tile: null, eightImmortals: true },
+    });
+    state.players[0]!.flowers = [34, 35, 36, 37, 38, 39, 40, 41];
+    expect(scoreWinner(state)).toMatchObject({ fan: 8, entries: [{ name: "Eight Immortals", fan: 8 }] });
+    expect(hongKongSettlement(state)!.deltas).toEqual([384, -128, -128, -128]);
   });
 });

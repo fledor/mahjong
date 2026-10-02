@@ -1,4 +1,5 @@
 import {
+  EIGHT_IMMORTALS,
   FAN_VALUES as ENGINE_FAN_VALUES,
   FLOWER_HAND,
   LIMIT_HAND_NAMES,
@@ -11,12 +12,13 @@ import {
 const FAN_VALUES: { name: string; fan: number }[] = [
   ...ENGINE_FAN_VALUES,
   FLOWER_HAND,
+  EIGHT_IMMORTALS,
   { name: "Dragon Peng", fan: 1 },
 ];
 
 export const FAN_VALUES_SORTED = [...FAN_VALUES].sort((a, b) => a.fan - b.fan);
 
-export const LIMIT_HANDS = [...LIMIT_HAND_NAMES, "Eight Immortals"];
+export const LIMIT_HANDS = LIMIT_HAND_NAMES;
 
 /* Flower and season IDs follow the engine's order and are outside parseTile's shorthand. */
 const SEASON_TILE_IDS: TileId[] = [34, 35, 36, 37];
@@ -51,7 +53,7 @@ export const PATTERN_INFO: Record<string, PatternInfo> = {
   "Small Three Dragons": {
     tiles: t("zhong", "zhong", "zhong", "fa", "fa", "fa", "bai", "bai"),
     fillerTiles: t("1w", "2w", "3w", "4t", "5t", "6t"),
-    description: "Two dragon pengs plus a pair of the third dragon.",
+    description: "Two dragon pengs plus a pair of the third dragon. Replaces the dragon pengs' own fan.",
   },
   "All Pengs": {
     tiles: t("2w", "2w", "2w", "7o", "7o", "7o", "4w", "4w", "4w", "dong", "dong", "dong"),
@@ -78,7 +80,7 @@ export const PATTERN_INFO: Record<string, PatternInfo> = {
   "Win by Gang": {
     tiles: t("6w", "6w", "6w", "6w"),
     fillerTiles: GENERIC_REST_OF_HAND,
-    description: "Self-drawing your winning tile as the replacement after declaring a gang.",
+    description: "Self-drawing your winning tile as the replacement after declaring a gang. Replaces Zimo.",
   },
   "Zimo (self-draw)": {
     tiles: [],
@@ -87,7 +89,7 @@ export const PATTERN_INFO: Record<string, PatternInfo> = {
   "Robbing the Gang": {
     tiles: t("9t", "9t", "9t"),
     fillerTiles: GENERIC_REST_OF_HAND,
-    description: "Winning on the tile another player just used to upgrade a peng into a gang.",
+    description: "Winning on the tile another player just used to upgrade a peng into a gang. A Thirteen Orphans may also rob a concealed gang.",
   },
   "Win by Last Catch": {
     tiles: [],
@@ -105,7 +107,7 @@ export const PATTERN_INFO: Record<string, PatternInfo> = {
   Flower: {
     tiles: [SEASON_TILE_IDS[0]!],
     description:
-      "Each season/flower tile is printed with a fixed number 1-4 (春/梅=1, 夏/蘭=2, 秋/菊=3, 冬/竹=4), matching seat order (East/South/West/North). Holding the one numbered for your own seat: 1 fan each. Any other number scores nothing on its own. All 4 seasons or all 4 flowers is a separate +2 fan bonus.",
+      "Each season/flower tile is printed with a fixed number 1-4 (春/梅=1, 夏/蘭=2, 秋/菊=3, 冬/竹=4), matching seat order (East/South/West/North). Holding the one numbered for your own seat: 1 fan each. Any other number scores nothing on its own. All 4 seasons or all 4 flowers scores 2 fan in place of that 1.",
   },
   "All Chi": {
     tiles: t("1w", "2w", "3w", "4t", "5t", "6t", "1o", "2o", "3o", "7o", "8o", "9o"),
@@ -163,12 +165,12 @@ export const PATTERN_INFO: Record<string, PatternInfo> = {
   "Four Concealed Pengs": {
     tiles: t("4w", "4w", "4w", "7t", "7t", "7t", "2o", "2o", "2o", "dong", "dong", "dong"),
     fillerTiles: t("9w", "9w"),
-    description: "Self-drawn, fully concealed, and every set is a peng — no gangs.",
+    description: "Self-drawn, fully concealed, and every set is a peng or concealed gang. Replaces All Pengs, Zimo and Fully Concealed Hand; won on a discard, it scores as All Pengs.",
   },
   "Great Three Dragons": {
     tiles: t("zhong", "zhong", "zhong", "fa", "fa", "fa", "bai", "bai", "bai"),
     fillerTiles: t("1w", "2w", "3w", "5t", "5t"),
-    description: "Pengs of all three dragons.",
+    description: "Pengs of all three dragons. Replaces the dragon pengs' own fan.",
   },
   "Great Four Winds": {
     tiles: t("dong", "dong", "dong", "nan", "nan", "nan", "xi", "xi", "xi", "bei", "bei", "bei"),
@@ -178,7 +180,7 @@ export const PATTERN_INFO: Record<string, PatternInfo> = {
   "Small Four Winds": {
     tiles: t("dong", "dong", "dong", "nan", "nan", "nan", "xi", "xi", "xi", "bei", "bei"),
     fillerTiles: t("1w", "2w", "3w"),
-    description: "Pengs of three winds plus a pair of the fourth.",
+    description: "Pengs of three winds plus a pair of the fourth. Replaces the wind pengs' own fan.",
   },
   "Thirteen Orphans": {
     tiles: t("1w", "9w", "1t", "9t", "1o", "9o", "dong", "nan", "xi", "bei", "zhong", "fa", "bai"),
@@ -188,7 +190,7 @@ export const PATTERN_INFO: Record<string, PatternInfo> = {
   "Win by Double Gang": {
     tiles: t("8t", "8t", "8t", "8t", "3o", "3o", "3o", "3o"),
     fillerTiles: t("1w", "2w", "3w", "dong", "dong", "dong", "9w", "9w"),
-    description: "Self-drawing your winning tile as the replacement after a second consecutive gang.",
+    description: "Self-drawing your winning tile as the replacement after a second consecutive gang. Replaces Win by Gang.",
   },
   "Eight Immortals": {
     tiles: [...SEASON_TILE_IDS, ...FLOWER_TILE_IDS],
@@ -204,7 +206,7 @@ const GENERAL_SETTING_INFO: Record<string, PatternInfo> = {
   flowers: {
     tiles: [SEASON_TILE_IDS[0]!, FLOWER_TILE_IDS[0]!],
     description:
-      "Adds the 8 flower/season tiles (春夏秋冬 梅蘭菊竹), each numbered 1-4 in that fixed printed order. The one numbered for your own seat (East/South/West/North = 1-4) scores 1 fan; any other number scores nothing. All 4 seasons or all 4 flowers is a separate +2 fan bonus.",
+      "Adds the 8 flower/season tiles (春夏秋冬 梅蘭菊竹), each numbered 1-4 in that fixed printed order. The one numbered for your own seat (East/South/West/North = 1-4) scores 1 fan; any other number scores nothing. All 4 seasons or all 4 flowers scores 2 fan in place of that 1.",
   },
   noFlowersBonus: {
     tiles: [],
@@ -269,7 +271,7 @@ export const WENZHOU_OPTIONS: Record<WenzhouOption, WenzhouOptionInfo> = {
   },
   noDiscardingWildcards: {
     label: "No discarding wildcards",
-    description: "A wildcard can't be discarded — unless it's the only tile left in your hand to discard.",
+    description: "A wildcard can't be discarded unless every tile in your hand is a wildcard.",
   },
   allowWildcardGangUpgrade: {
     label: "Joker gang promotion (house rule)",
@@ -302,7 +304,7 @@ export const WENZHOU_OPTIONS: Record<WenzhouOption, WenzhouOptionInfo> = {
   maidiDingdi: {
     label: "Maidi / Dingdi (买底/顶底)",
     description:
-      "Before each hand, the dealer may raise the base stake by one step. Any non-dealer may counter, collecting that same step from the dealer if the dealer doesn't win.",
+      "Before each hand, the dealer may raise the base stake by one step. Any non-dealer may counter, collecting that same step from the dealer if another seat wins.",
     needsScoringTiers: true,
   },
   sanBei: {

@@ -8,6 +8,7 @@ import {
   type ClaimType,
   type FanValue,
   type GameState,
+  type MeldedSet,
   type PlayerState,
   type Seat,
   type TileId,
@@ -15,6 +16,11 @@ import {
 import type { LobbySeat } from "@mahjong/protocol";
 import { orderHand } from "./handUtils";
 import { seatLabel, turnAnnouncement } from "./seats";
+
+/* Another player's melds. MCR keeps concealed gangs entirely face down. */
+export function opponentMelds(game: GameState, player: PlayerState): MeldedSet[] {
+  return game.ruleset === "mcr" ? player.melds.map((meld) => (meld.exposed ? meld : { ...meld, hidden: true })) : player.melds;
+}
 
 /* What the viewer can see and do on the board, shared by every layout. */
 export interface BoardView {

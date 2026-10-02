@@ -49,7 +49,7 @@ for (const { ruleset, stalled } of [
     test.skip(browserName !== 'chromium', 'Offline service-worker automation runs in Chromium.');
     test.setTimeout(60_000);
     const profile = await mkdtemp(join(tmpdir(), 'mahjong-offline-'));
-    const options = { viewport: test.info().project.use.viewport, hasTouch: test.info().project.use.hasTouch, isMobile: test.info().project.use.isMobile };
+    const options = { viewport: test.info().project.use.viewport, hasTouch: test.info().project.use.hasTouch, isMobile: test.info().project.use.isMobile, args: ['--mute-audio'] };
     let context = await chromium.launchPersistentContext(profile, options);
     try {
       const page = context.pages()[0]!;

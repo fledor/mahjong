@@ -18,12 +18,21 @@ export type MeldKind = "chi" | "peng" | "gang";
 
 export interface MeldedSet {
   kind: MeldKind;
+  /* A concealed gang shows its first two tiles face up between two face-down ones. Redaction
+   * leaves only those two in another player's Wenzhou gang. */
   tiles: TileId[];
   /* False only for a concealed gang. */
   exposed: boolean;
   claimedFrom?: Seat;
   claimedTile?: TileId;
+  /* A concealed gang shown entirely face down, as MCR does; its tiles are placeholders when
+   * redacted. */
   hidden?: boolean;
+}
+
+export function knownConcealedGangTiles(ruleset: Ruleset, meld: MeldedSet): TileId[] {
+  if (ruleset === "mcr") return [];
+  return ruleset === "hongkong" ? meld.tiles : meld.tiles.slice(0, 2);
 }
 
 export interface PlayerState {
@@ -175,7 +184,9 @@ interface TableState {
   /* Best submitted claim, held until higher-priority decisions finish. */
   provisionalClaim: Claim | null;
   provisionalMeld: TileId[] | null;
-  pendingGang: { seat: Seat; tile: TileId; addedTile: TileId } | null;
+  /* The robbing window of a gang. `addedTile` has already left the hand; a concealed gang's other
+   * three copies stay in the hand until the window closes. */
+  pendingGang: { seat: Seat; tile: TileId; addedTile: TileId; concealed: boolean } | null;
   win: WinRecord | null;
   /* Hands played in the match, starting at 1. */
   handNumber: number;

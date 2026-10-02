@@ -6,7 +6,7 @@ import { CAISHEN_TILE, FAN_VALUES_SORTED, LIMIT_HANDS, PATTERN_INFO, WENZHOU_OPT
 import { Tile } from "./Tile";
 import { tileFace } from "./tileArt";
 
-function PatternRows({ names, fan, isMobile, limit }: { names: string[]; fan?: Record<string, number>; isMobile: boolean; limit?: boolean }) {
+function PatternRows({ names, fan, isMobile, limit }: { names: readonly string[]; fan?: Record<string, number>; isMobile: boolean; limit?: boolean }) {
   const [hovered, setHovered] = useState<string | null>(null);
   const [pinned, setPinned] = useState<string | null>(null);
   const toggle = (name: string) => setPinned((p) => (p === name ? null : name));
@@ -96,11 +96,11 @@ function TurnOrderAndScoring({ game }: { game: GameState }) {
     <ul className="rules-list rules-list--text">
       <li className="rules-row rules-row--text">Dealer is East (dong); the other three seats follow in order.</li>
       <li className="rules-row rules-row--text">
-        Dealer keeps the deal on a win or a draw. Otherwise it passes to the next seat, not the winner.
+        Dealer keeps the deal after their own win or a draw. Otherwise it passes to the next seat, not the winner.
       </li>
       <li className="rules-row rules-row--text">
         A round is four dealer terms, each seat dealing once. Holding the deal still counts as one term, so a round
-        can run past four hands. Wind moves on after each round; a full game is four rounds.
+        can run past four hands. Wind moves on after each round; a match is four rounds unless set otherwise.
       </li>
       {game.ruleset === "wenzhou" ? (
         <li className="rules-row rules-row--text">
@@ -119,8 +119,8 @@ function TurnOrderAndScoring({ game }: { game: GameState }) {
             {game.hongKong.halfSpicy
               ? `Fan converts to points as 2^fan through 4 fan, then doubles every two fan (half spicy), capped at ${2 ** game.hongKong.fanCap} points. Limit hands pay that maximum.`
               : `Fan converts to points as 2^fan, capped at ${2 ** game.hongKong.fanCap} (${game.hongKong.fanCap}+ fan or a limit hand).`}{" "}
-            A self-draw is paid by all three opponents; a discard win is paid by the discarder alone. Either way, the
-            dealer pays or collects double.
+            A discard win is paid in full by the discarder; on a self-draw each opponent pays half. The dealer pays
+            and collects the same as everyone else.
           </li>
         </>
       )}
