@@ -10,6 +10,7 @@ import {
   getLegalActions,
   nextHandConfig,
   redactGameStateFor,
+  timeoutAction,
 } from "@mahjong/rules-engine";
 import {
   BOT_DELAY_MS,
@@ -25,14 +26,26 @@ function roomMatchIsOver(room: Room): boolean {
   return matchIsOver(room.game, room.config.gameLengthRounds);
 }
 
+function connectedSeats(room: Room): Seat[] {
+  return SEATS.filter((seat) => !isBotSeat(room, seat));
+}
+
+function handAwaitingNext(room: Room): boolean {
+  return room.game !== null && (room.game.phase === "won" || room.game.phase === "draw-game") && !roomMatchIsOver(room);
+}
+
 export function broadcastState(room: Room): void {
   if (!room.game) return;
   const gameOver = roomMatchIsOver(room);
   const game = room.game;
+  const connected = connectedSeats(room);
+  const nextHand = handAwaitingNext(room)
+    ? { ready: connected.filter((s) => room.nextHandReady.includes(s)), waiting: connected.filter((s) => !room.nextHandReady.includes(s)) }
+    : null;
   broadcast(room, (seat): ServerMessage => {
     const deadline = room.pendingDeadlines[seat];
     const deadlineAt = deadline && deadline.kind !== "auto" ? deadline.firesAt : null;
-    return { type: "state", game: redactGameStateFor(game, seat), gameOver, deadlineAt };
+    return { type: "state", game: redactGameStateFor(game, seat), gameOver, deadlineAt, nextHand };
   });
 }
 
@@ -98,7 +111,8 @@ export function scheduleNext(room: Room, completedSeat?: Seat): void {
 function runAutoTurn(room: Room, seat: Seat): void {
   if (!room.game) return;
   if (!actingSeats(room.game).includes(seat)) return;
-  applyValidatedAction(room, seat, autoAction(room.game, seat));
+  const action = isBotSeat(room, seat) || room.game.phase === "draw" ? autoAction(room.game, seat) : timeoutAction(room.game, seat);
+  applyValidatedAction(room, seat, action);
 }
 
 export function applyValidatedAction(room: Room, seat: Seat, action: Action): void {
@@ -143,9 +157,25 @@ function actionsEqual(a: Action, b: Action): boolean {
   }
 }
 
-export function advanceToNextHand(room: Room): void {
-  if (!room.game || (room.game.phase !== "won" && room.game.phase !== "draw-game") || roomMatchIsOver(room)) return;
-  room.game = createGame(nextHandConfig(room.game));
+/* Record a seat's request for the next hand and start it once every connected player agrees. */
+export function requestNextHand(room: Room, seat: Seat): void {
+  if (!handAwaitingNext(room)) return;
+  if (!room.nextHandReady.includes(seat)) room.nextHandReady.push(seat);
+  advanceWhenReady(room);
+}
+
+/* Bots and disconnected seats never hold up the next hand, but a table without a connected player
+ * does not advance on its own. */
+export function advanceWhenReady(room: Room): void {
+  if (!handAwaitingNext(room)) return;
+  const connected = connectedSeats(room);
+  if (connected.length > 0 && connected.every((s) => room.nextHandReady.includes(s))) advanceToNextHand(room);
+  else broadcastState(room);
+}
+
+function advanceToNextHand(room: Room): void {
+  room.game = createGame(nextHandConfig(room.game!));
+  room.nextHandReady = [];
   // Reset clocks each hand, including when the dealer retains the deal.
   if (room.config) room.timeBankMs = SEATS.map(() => room.config!.timeBankSeconds * 1000);
   room.hasDiscardedThisHand = SEATS.map(() => false);

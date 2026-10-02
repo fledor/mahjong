@@ -12,6 +12,7 @@ import {
   type ClientMessage,
   type LobbySeat,
   type MatchConfig,
+  type NextHandReadiness,
   type ServerMessage,
 } from "@mahjong/protocol";
 
@@ -57,6 +58,7 @@ export function useMultiplayerGame() {
   const [error, setError] = useState<string | null>(null);
   // Epoch milliseconds for this viewer's decision deadline; null hides the countdown.
   const [deadlineAt, setDeadlineAt] = useState<number | null>(null);
+  const [nextHandReadiness, setNextHandReadiness] = useState<NextHandReadiness | null>(null);
 
   const [connectionStatus, setConnectionStatus] = useState<"idle" | "connecting" | "connected" | "disconnected">("idle");
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -86,6 +88,7 @@ export function useMultiplayerGame() {
     setError(null);
     setGame(createGame({}));
     setDeadlineAt(null);
+    setNextHandReadiness(null);
     setConfig((c) => normalizeMatchConfig({ ...DEFAULT_MATCH_CONFIG, ruleset: c.ruleset }));
   }, []);
 
@@ -128,6 +131,7 @@ export function useMultiplayerGame() {
         setGameOver(message.gameOver);
         setStarted(true);
         setDeadlineAt(message.deadlineAt);
+        setNextHandReadiness(message.nextHand);
         return;
       case "error":
         if (reconnectingRef.current) {
@@ -249,6 +253,7 @@ export function useMultiplayerGame() {
     started,
     gameOver,
     deadlineAt,
+    nextHandReadiness,
     roomCode,
     mySeat,
     lobbySeats,

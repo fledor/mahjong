@@ -73,7 +73,7 @@ import {
   type WenzhouRules,
   type WindName,
 } from "@mahjong/rules-engine";
-import { normalizeMatchConfig, DEFAULT_MATCH_CONFIG, type LobbySeat, type MatchConfig } from "@mahjong/protocol";
+import { normalizeMatchConfig, DEFAULT_MATCH_CONFIG, type LobbySeat, type MatchConfig, type NextHandReadiness } from "@mahjong/protocol";
 import {
   Fragment,
   useCallback,
@@ -1067,10 +1067,21 @@ function OnlineLobby({
   );
 }
 
+/* Online, the next hand starts once every connected player has asked for it. */
+function NextHandButton({ readiness, mySeat, onNext }: { readiness?: NextHandReadiness | null; mySeat: Seat; onNext: () => void }) {
+  const total = readiness ? readiness.ready.length + readiness.waiting.length : 0;
+  const count = total > 1 ? ` (${readiness!.ready.length}/${total})` : "";
+  if (readiness?.ready.includes(mySeat)) {
+    return <button type="button" className="btn-pixel" disabled>Waiting for players{count}</button>;
+  }
+  return <button type="button" className="btn-pixel" onClick={onNext}>Next hand{count}</button>;
+}
+
 function WinBanner({
   game,
   mySeat,
   lobbySeats,
+  nextHandReadiness,
   onNext,
   onNewGame,
   gameOver,
@@ -1079,6 +1090,7 @@ function WinBanner({
   game: GameState;
   mySeat: Seat;
   lobbySeats?: (LobbySeat | null)[];
+  nextHandReadiness?: NextHandReadiness | null;
   onNext: () => void;
   onNewGame: () => void;
   gameOver: boolean;
@@ -1125,11 +1137,7 @@ function WinBanner({
           </div>
           {finalStandings}
           <div className="win-actions">
-            {!gameOver && (
-              <button type="button" className="btn-pixel" onClick={onNext}>
-                Next hand
-              </button>
-            )}
+            {!gameOver && <NextHandButton readiness={nextHandReadiness} mySeat={mySeat} onNext={onNext} />}
             <button type="button" className="btn-pixel btn-pixel--ghost" onClick={onNewGame}>
               Leave game
             </button>
@@ -1298,11 +1306,7 @@ function WinBanner({
           </div>
         ) : (
           <div className="win-actions">
-            {!gameOver && (
-              <button type="button" className="btn-pixel" onClick={onNext}>
-                Next hand
-              </button>
-            )}
+            {!gameOver && <NextHandButton readiness={nextHandReadiness} mySeat={mySeat} onNext={onNext} />}
             <button type="button" className="btn-pixel btn-pixel--ghost" onClick={onNewGame}>
               Leave game
             </button>
@@ -3281,6 +3285,7 @@ function App() {
         game={game}
         mySeat={mySeat}
         lobbySeats={onlineLobbySeats}
+        nextHandReadiness={mode === "online" ? online.nextHandReadiness : null}
         onNext={nextHand}
         onNewGame={leaveGame}
         gameOver={gameOver}

@@ -88,12 +88,26 @@ export function autoAction(state: GameState, seat: Seat): Action {
 
   const draw = legal.find((a) => a.type === "draw");
   if (draw) return draw;
+  return chooseDiscard(state, seat, legal);
+}
 
+/* Legal discards already reflect Wenzhou's joker and honor restrictions. */
+function chooseDiscard(state: GameState, seat: Seat, legal: Action[]): Action {
   const discardTiles = legal.filter((a) => a.type === "discard").map((a) => a.tile);
   const best = state.ruleset === "mcr"
     ? bestMcrDiscard(state, seat, discardTiles)
     : bestDiscard(state.players[state.current]!, state.ruleset, state.ruleset === "wenzhou" ? state.wenzhou.jokerTile : null, discardTiles);
-  if (best !== null) return { type: "discard", tile: best };
+  return { type: "discard", tile: best ?? discardTiles[0]! };
+}
 
-  return { type: "discard", tile: discardTiles[Math.floor(Math.random() * discardTiles.length)]! };
+/* A timed-out player still takes an available win, but otherwise makes no optional choice: claims
+ * pass, stakes stay unraised, a flower is replaced and the bot's discard is played. */
+export function timeoutAction(state: GameState, seat: Seat): Action {
+  const legal = getLegalActions(state, seat);
+  const own = state.phase === "claim" ? state.openClaims.find((c) => c.seat === seat) : undefined;
+  const win = legal.find((a) => a.type === "zimo" || a.type === "flower-win" || (a.type === "claim" && own?.type === "hu"));
+  if (win) return win;
+  const passive = legal.find((a) =>
+    a.type === "pass" || a.type === "skip-maidi" || a.type === "skip-dingdi" || a.type === "replace-flower" || a.type === "draw");
+  return passive ?? legal.find((a) => a.type === "discard-flower") ?? chooseDiscard(state, seat, legal);
 }

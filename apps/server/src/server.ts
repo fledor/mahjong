@@ -7,6 +7,8 @@ import {
   createRoom,
   getRoom,
   joinRoom,
+  leaveRoom,
+  reassignHost,
   startRoomGame,
   verifySeatToken,
   updateRoomPresence,
@@ -14,10 +16,11 @@ import {
   disposeRooms,
 } from "./rooms.js";
 import {
-  advanceToNextHand,
+  advanceWhenReady,
   applyValidatedAction,
   broadcastState,
   isLegalFor,
+  requestNextHand,
   scheduleNext,
 } from "./game-loop.js";
 
@@ -122,22 +125,20 @@ function handleMessage(conn: Connection, message: ClientMessage): void {
     }
 
     case "nextHand": {
-      if (!conn.room) return;
-      advanceToNextHand(conn.room);
+      if (!conn.room || conn.seat === null) return;
+      requestNextHand(conn.room, conn.seat);
       return;
     }
 
     case "leaveRoom": {
       if (!conn.room || conn.seat === null) return;
       const room = conn.room;
-      const seat = conn.seat;
-      room.seats[seat] = null;
-      room.joinOrder = room.joinOrder.filter((s) => s !== seat);
-      updateRoomPresence(room);
+      leaveRoom(room, conn.seat);
       conn.room = null;
       conn.seat = null;
       broadcastLobby(room);
       scheduleNext(room);
+      advanceWhenReady(room);
       return;
     }
   }
@@ -191,8 +192,10 @@ export function createServer(port = 8080) {
       if (seatState?.ws !== ws) return;
       seatState.ws = null;
       updateRoomPresence(conn.room);
+      if (!conn.room.game && conn.seat === conn.room.hostSeat) reassignHost(conn.room);
       broadcastLobby(conn.room);
       scheduleNext(conn.room);
+      advanceWhenReady(conn.room);
     });
   });
 

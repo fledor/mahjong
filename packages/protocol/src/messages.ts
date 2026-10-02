@@ -6,6 +6,12 @@ export interface LobbySeat {
   connected: boolean;
 }
 
+/* Connected players who have and have not asked for the next hand, once a hand has ended. */
+export interface NextHandReadiness {
+  ready: Seat[];
+  waiting: Seat[];
+}
+
 export type ClientMessage =
   | { type: "createRoom"; name: string }
   | { type: "joinRoom"; code: string; name: string }
@@ -20,5 +26,5 @@ export type ServerMessage =
   | { type: "joined"; code: string; seat: Seat; token: string }
   | { type: "reconnected"; seat: Seat }
   | { type: "lobby"; code: string; seats: (LobbySeat | null)[]; hostSeat: Seat; joinOrder: Seat[] }
-  | { type: "state"; game: GameState; gameOver: boolean; deadlineAt: number | null }
+  | { type: "state"; game: GameState; gameOver: boolean; deadlineAt: number | null; nextHand: NextHandReadiness | null }
   | { type: "error"; message: string };

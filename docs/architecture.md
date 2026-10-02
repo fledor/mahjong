@@ -63,14 +63,21 @@ rooms at 1,000. Heartbeats detect lost connections.
 Room seats are assigned randomly, both at creation and on each join — seat
 number (and so turn/dealer order once the game starts) must not trace back
 to who happened to create or join first. Host identity is tracked
-separately as `hostSeat`, fixed at room creation and otherwise only moving
-if that seat is later vacated and refilled; server authorization
-(`startGame`) and the client's `isHost` check both key off `hostSeat`, not
-seat 0. `joinOrder` is a second, independent list of occupied seats in the
+separately as `hostSeat`. When the host leaves, or disconnects before the
+game starts, hosting passes to the earliest connected joiner and stays
+there after a reconnect. Server
+authorization (`startGame`) and the client's `isHost` check both key off
+`hostSeat`, not seat 0. `joinOrder` is a second, independent list of occupied seats in the
 order their current occupant joined (creator first) — it exists purely so
 the lobby can still display players in join order; a deliberate leave
 removes a seat from it, but a disconnect or reconnect does not, since the
 seat's occupant hasn't changed.
+
+After a hand ends, the next hand starts once every connected player has
+asked for it; bots and disconnected seats do not hold it up, and each
+state broadcast reports who is ready. The redacted claim phase still shows
+that a claim window is open; hiding it would need a window on every discard
+and slow every hand, so it is accepted.
 
 A minute sweep expires rooms after 30 minutes without a connected player
 and cancels their timers. Reconnecting resets that grace period. Rooms
@@ -86,7 +93,9 @@ Elapsed decision time drains the bank; completing a timed bank decision
 credits the increment, including on timeout.
 Rescheduling for membership changes or another seat does not award an
 increment, and existing human provisional-claim deadlines are preserved.
-Each player's first discard of the hand is untimed. Provisional claims use a fixed
+Each player's first discard of the hand is untimed. A timed-out human still
+takes an available win but otherwise passes claims, skips stake raises,
+replaces a flower and plays the bot's discard. Provisional claims use a fixed
 response window, while bot and draw delays do not consume a human bank.
 Scheduling precedes broadcasting so clients receive the new deadlines.
 

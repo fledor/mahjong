@@ -4,8 +4,8 @@ import { once } from 'node:events';
 import WebSocket from 'ws';
 import { createServer } from '../dist/server.js';
 import { cleanupRooms, getRoom, ROOM_TTL_MS, startRoomGame } from '../dist/rooms.js';
-import { advanceToNextHand, applyValidatedAction, scheduleNext } from '../dist/game-loop.js';
-import { applyAction } from '@mahjong/rules-engine';
+import { applyValidatedAction, requestNextHand, scheduleNext } from '../dist/game-loop.js';
+import { applyAction, parseHand, parseTile } from '@mahjong/rules-engine';
 import { DEFAULT_MATCH_CONFIG } from '@mahjong/protocol';
 
 let server, url, sockets;
@@ -108,8 +108,8 @@ test('nextHand cannot skip live hands or advance twice', async () => {
   c.send({type:'createRoom',name:'barrier'}); await c.take('error');
   assert.equal(c.room.game, first);
   c.room.game = {...first,phase:'draw-game'};
-  advanceToNextHand(c.room); const next = c.room.game;
-  assert.notEqual(next, first); advanceToNextHand(c.room); assert.equal(c.room.game, next);
+  requestNextHand(c.room, c.session.seat); const next = c.room.game;
+  assert.notEqual(next, first); requestNextHand(c.room, c.session.seat); assert.equal(c.room.game, next);
 });
 
 test('joining gets redacted state and cannot start the host game', async () => {
@@ -220,7 +220,7 @@ test('each human seat gets an untimed first discard, then a capped bank', async 
     scheduleNext(c.room, seat);
     assert.equal(c.room.timeBankMs[seat], 40000);
     c.room.game = {...c.room.game, phase:'draw-game'};
-    advanceToNextHand(c.room);
+    for (const ready of [0, 1, 2, 3]) requestNextHand(c.room, ready);
     assert.deepEqual(c.room.hasDiscardedThisHand, [false, false, false, false]);
   }
 });
@@ -243,4 +243,82 @@ test('MCR starts with its own rules and validates flower decisions', async () =>
   assert.equal(after.phase, 'draw');
   assert.equal(after.players[seat].discards.at(-1), 34);
   assert.equal(after.pendingFlower, null);
+});
+
+test('a host leaving the lobby passes hosting to the earliest remaining player', async () => {
+  const a = await host(); const b = await client(); const c = await client();
+  b.send({ type: 'joinRoom', code: a.session.code, name: 'B' }); const bSeat = (await b.take('joined')).seat;
+  c.send({ type: 'joinRoom', code: a.session.code, name: 'C' }); await c.take('joined');
+  a.send({ type: 'leaveRoom' });
+  let lobby;
+  do lobby = await b.take('lobby'); while (lobby.seats[a.session.seat] !== null);
+  assert.equal(lobby.hostSeat, bSeat);
+  b.send({ type: 'startGame', config: DEFAULT_MATCH_CONFIG });
+  assert.equal((await b.take('state')).game.phase, 'draw');
+});
+
+test('a timed-out claim passes instead of claiming for the player', async () => {
+  const c = await host(); startRoomGame(c.room, DEFAULT_MATCH_CONFIG);
+  const seat = c.session.seat;
+  const discarder = (seat + 3) % 4;
+  const g = c.room.game;
+  g.players.forEach(p => p.concealed.fill(0));
+  g.players[seat].concealed = parseHand('5w 5w 2t 3t 4t 6t 7t 8t 9t 1o 2o 3o dong');
+  g.players[discarder].concealed = parseHand('1w 2w 3w 4w 6w 7w 8w 9w 1o 1o 1o 5t 5t 5w');
+  c.room.game = { ...g, phase: 'discard', current: discarder, drewThisTurn: true };
+  applyValidatedAction(c.room, discarder, { type: 'discard', tile: parseTile('5w') });
+  assert.deepEqual(c.room.game.openClaims, [{ seat, type: 'peng' }]);
+  c.room.timeBankMs[seat] = 5;
+  scheduleNext(c.room);
+  await new Promise(r => setTimeout(r, 60));
+  assert.equal(c.room.game.players[seat].melds.length, 0);
+  assert.equal(c.room.game.phase, 'draw');
+});
+
+test('the next hand waits for every connected player and reports readiness', async () => {
+  const a = await host(); const b = await client();
+  b.send({ type: 'joinRoom', code: a.session.code, name: 'B' }); const bSeat = (await b.take('joined')).seat;
+  a.send({ type: 'startGame', config: DEFAULT_MATCH_CONFIG }); await a.take('state');
+  const first = { ...a.room.game, phase: 'draw-game' };
+  a.room.game = first;
+  a.inbox.length = 0; b.inbox.length = 0;
+  a.send({ type: 'nextHand' });
+  const waiting = await b.take('state');
+  assert.deepEqual(waiting.nextHand, { ready: [a.session.seat], waiting: [bSeat] });
+  assert.equal(a.room.game, first);
+  b.send({ type: 'nextHand' });
+  let started;
+  do started = await a.take('state'); while (started.game.phase === 'draw-game');
+  assert.equal(started.nextHand, null);
+  assert.notEqual(a.room.game, first);
+});
+
+test('a waiting player disconnecting lets the ready players continue', async () => {
+  const a = await host(); const b = await client();
+  b.send({ type: 'joinRoom', code: a.session.code, name: 'B' }); await b.take('joined');
+  a.send({ type: 'startGame', config: DEFAULT_MATCH_CONFIG }); await a.take('state');
+  const first = { ...a.room.game, phase: 'draw-game' };
+  a.room.game = first;
+  a.send({ type: 'nextHand' });
+  a.send({ type: 'createRoom', name: 'barrier' }); await a.take('error');
+  assert.equal(a.room.game, first);
+  b.ws.close();
+  await once(b.ws, 'close');
+  const end = Date.now() + 2000;
+  while (a.room.game === first && Date.now() < end) await new Promise(r => setTimeout(r, 5));
+  assert.notEqual(a.room.game, first);
+});
+
+test('a host disconnecting in the lobby passes hosting to a connected player for good', async () => {
+  const a = await host(); const b = await client();
+  b.send({ type: 'joinRoom', code: a.session.code, name: 'B' }); const bSeat = (await b.take('joined')).seat;
+  const room = a.room;
+  a.ws.close();
+  let lobby;
+  do lobby = await b.take('lobby'); while (lobby.seats[a.session.seat]?.connected !== false);
+  assert.equal(lobby.hostSeat, bSeat);
+  const back = await client();
+  back.send({ type: 'reconnect', code: a.session.code, seat: a.session.seat, token: a.session.token });
+  await back.take('reconnected');
+  assert.equal(room.hostSeat, bSeat);
 });

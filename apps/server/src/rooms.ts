@@ -35,6 +35,8 @@ export interface Room {
   timeBankMs: number[];
   /* Each seat's opening discard is untimed, including after a claim or gang. */
   hasDiscardedThisHand: boolean[];
+  /* Seats that asked for the next hand; it starts once every connected player has. */
+  nextHandReady: Seat[];
 }
 
 export const ROOM_TTL_MS = 30 * 60 * 1000;
@@ -78,13 +80,14 @@ export function createRoom(hostName: string, hostWs: WebSocket): { room: Room; s
     pendingDeadlines: [null, null, null, null],
     timeBankMs: [0, 0, 0, 0],
     hasDiscardedThisHand: [false, false, false, false],
+    nextHandReady: [],
   };
   rooms.set(code, room);
   return { room, seat };
 }
 
 export function getRoom(code: string): Room | undefined {
-  return rooms.get(code.toUpperCase());
+  return rooms.get(code);
 }
 
 /* A mid-game join gets a full time bank rather than inheriting the previous occupant's balance. */
@@ -97,6 +100,23 @@ export function joinRoom(room: Room, name: string, ws: WebSocket): { seat: Seat;
   room.joinOrder.push(seat);
   if (room.config) room.timeBankMs[seat] = room.config.timeBankSeconds * 1000;
   return { seat, token };
+}
+
+/* Hosting moves to the earliest connected joiner. A vacated host seat falls back to the earliest
+ * remaining joiner; a disconnected host keeps hosting while nobody else is connected. */
+export function reassignHost(room: Room): void {
+  const others = room.joinOrder.filter((s) => s !== room.hostSeat);
+  const next = others.find((s) => room.seats[s]?.ws) ?? (room.seats[room.hostSeat] === null ? others[0] : undefined);
+  if (next !== undefined) room.hostSeat = next;
+}
+
+/* A leave frees the seat for a new player. */
+export function leaveRoom(room: Room, seat: Seat): void {
+  room.seats[seat] = null;
+  room.joinOrder = room.joinOrder.filter((s) => s !== seat);
+  room.nextHandReady = room.nextHandReady.filter((s) => s !== seat);
+  if (seat === room.hostSeat) reassignHost(room);
+  updateRoomPresence(room);
 }
 
 export function verifySeatToken(room: Room, seat: Seat, token: string): boolean {
@@ -118,6 +138,7 @@ export function startRoomGame(room: Room, config: MatchConfig): void {
   });
   room.timeBankMs = SEATS.map(() => config.timeBankSeconds * 1000);
   room.hasDiscardedThisHand = SEATS.map(() => false);
+  room.nextHandReady = [];
 }
 
 /* Disconnected and unclaimed seats are bot-controlled. */
