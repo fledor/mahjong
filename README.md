@@ -1,21 +1,27 @@
 # Mahjong
 
-Hong Kong, Wenzhou, and MCR (Mahjong Competition Rules) mahjong, playable
-solo against three bots or online with friends. The web app includes desktop
-and mobile layouts and offline solo play as an installable PWA.
+Mahjong in the browser, solo against bots or online with friends, in Hong
+Kong, Wenzhou, and MCR (Mahjong Competition Rules) variants. Play it at
+[mahjong.fledor.com](https://mahjong.fledor.com).
 
-The deployed app is at [mahjong.fledor.com](https://mahjong.fledor.com).
+## Features
 
-## Hand hints
+- Three rulesets: Hong Kong old-style fan scoring, Wenzhou with a joker and
+  17-tile hands, and MCR with its 81 patterns and eight-point minimum. See
+  [the rules](docs/rules.md).
+- Solo play against three bots, and online rooms with invite links,
+  reconnects, bot-filled seats, and optional decision clocks. Rooms need no
+  accounts and expire after 30 minutes without a connected player.
+- Match settings per ruleset, such as minimum fan, flowers, fan cap, match
+  length, and the Wenzhou canonical options.
+- Hand hints: hover a discard to see the tiles that would complete the hand
+  and their unseen copies, with fan (Hong Kong) or points (MCR).
+- Score breakdowns that highlight the tiles behind each pattern, an in-game
+  rule reference, and a Hong Kong tutorial.
+- Desktop, mobile portrait, and mobile landscape layouts. Installed as a PWA,
+  solo play works offline.
 
-Hover a discard to see the tiles that would complete your hand and their
-remaining unseen copies. Hong Kong hints show fan and MCR hints show points
-for a discard win and a self-draw. Wenzhou hints handle jokers and White
-Dragon; its desktop `READY` hover lists discard options and waits. Counts
-exclude visible tiles but cannot account for opponents’ concealed
-hands.
-
-## Layout
+## Repository
 
 | Directory | Purpose |
 | --- | --- |
@@ -73,8 +79,6 @@ offline service-worker coverage runs in Chromium. CI installs browser OS
 dependencies with Playwright's `--with-deps` option.
 
 Physical-device checks use the [manual matrix](docs/device-checks.md).
-Rooms require no accounts and expire after 30 minutes with no connected
-players, checked once per minute. A server restart also clears all rooms.
 
 ## Documentation
 
