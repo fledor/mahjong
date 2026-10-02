@@ -1491,9 +1491,9 @@ function MatchConfigFields({
     ? TIME_BANK_INCREMENT_DEFAULT_WENZHOU
     : TIME_BANK_INCREMENT_DEFAULT;
   const resetToDefaults = () => {
-    setConfig({
+    setConfig(normalizeMatchConfig({
       ...config,
-      minFan: config.ruleset === "mcr" ? 8 : MIN_FAN_DEFAULT,
+      minFan: MIN_FAN_DEFAULT,
       gameLengthRounds: GAME_LENGTH_OPTIONS[GAME_LENGTH_DEFAULT_INDEX]!.value,
       useFlowers: true,
       noFlowersBonus: false,
@@ -1504,7 +1504,7 @@ function MatchConfigFields({
       timersEnabled: true,
       timeBankSeconds: defaultTimeBankSeconds,
       timeBankIncrementSeconds: defaultTimeBankIncrementSeconds,
-    });
+    }));
   };
   // Use the summary's defaults so inert settings do not enable Reset.
   const isAtDefaults = summarizeConfig(config, isOnline) === "default settings";
@@ -2030,12 +2030,11 @@ function App() {
   const inTutorial = mode === "tutorial";
   useEffect(() => {
     const engineRuleset = toEngineRuleset(ruleset);
-    const useFlowers = engineRuleset !== "wenzhou";
     const applyRuleset = (c: MatchConfig): MatchConfig => normalizeMatchConfig({
       ...c,
       ruleset: engineRuleset,
       minFan: engineRuleset === "hongkong" && c.ruleset === "mcr" ? MIN_FAN_DEFAULT : c.minFan,
-      useFlowers,
+      useFlowers: true,
       ...(engineRuleset === "wenzhou"
         ? {
             timeBankSeconds: TIME_BANK_DEFAULT_WENZHOU,

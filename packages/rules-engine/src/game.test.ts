@@ -75,7 +75,6 @@ function makeState(
     dealerTermsThisRound: 1,
     roundsCompleted: 0,
     dealerStreak: 1,
-    dealerKongedBeforeFirstDiscard: false,
     scores: [0, 0, 0, 0],
     minFan: 0,
     noFlowersBonus: false,
@@ -88,8 +87,7 @@ function makeState(
     maidiActive: null,
     dingdiPending: [],
     dingdiSeats: [],
-    sanBeiStreak: [0, 0, 0, 0],
-    sanBeiTriggered: [false, false, false, false],
+    sanBeiPoints: [0, 0, 0, 0],
     ...opts,
   };
 }
@@ -115,8 +113,9 @@ describe("createGame", () => {
     const game = createGame({ seed: 1234 });
     expect(game.current).toBe(0);
     expect(game.phase).toBe("draw");
-    expect(game.wallIndex).toBeGreaterThanOrEqual(52);
-    expect(tilesRemaining(game)).toBe(144 - game.wallIndex);
+    // Flowers dealt are replaced from the tail, so the head has dealt exactly 52 tiles.
+    expect(game.wallIndex).toBe(52);
+    expect(tilesRemaining(game)).toBe(144 - 52 - game.replacementDraws);
   });
 
   it("is deterministic given a seed", () => {
@@ -147,11 +146,9 @@ describe("draw / discard cycle", () => {
   });
 
   it("discard advances to the next seat in draw phase", () => {
-    const game = createGame({ seed: 1 });
+    const game = makeState([parseHand("1w 2w 3w 4w 5w 6w 7w 8w 9w 1t 2t 3t dong"), empty(), empty(), empty()]);
     const drawn = applyAction(game, 0, { type: "draw" });
-    const tile = getLegalActions(drawn, 0).find(
-      (a): a is Extract<Action, { type: "discard" }> => a.type === "discard",
-    )!.tile;
+    const tile = parseTile("dong");
     const after = applyAction(drawn, 0, { type: "discard", tile });
     expect(after.phase).toBe("draw");
     expect(after.current).toBe(1);
@@ -415,6 +412,7 @@ describe("gang", () => {
     };
     const state = withPlayers([p0, emptyPlayer(), emptyPlayer(), emptyPlayer()], {
       phase: "discard",
+      allowSelfDrawWin: true,
       current: 0,
     });
     const gang = getLegalActions(state, 0).find((a) => a.type === "gang" && a.added)!;
@@ -445,6 +443,7 @@ describe("gang", () => {
     };
     const state = withPlayers([konger, robber, emptyPlayer(), emptyPlayer()], {
       phase: "discard",
+      allowSelfDrawWin: true,
       current: 0,
     });
     const gang = getLegalActions(state, 0).find((a) => a.type === "gang" && a.added)!;
@@ -479,6 +478,7 @@ describe("gang", () => {
     };
     const state = withPlayers([konger, robber, emptyPlayer(), emptyPlayer()], {
       phase: "discard",
+      allowSelfDrawWin: true,
       current: 0,
       minFan: 99,
     });
@@ -590,7 +590,6 @@ describe("earthly hand", () => {
     });
 
     const afterGang = applyAction(state, 0, { type: "gang", tile: parseTile("1w"), added: false });
-    expect(afterGang.dealerKongedBeforeFirstDiscard).toBe(true);
 
     const afterDiscard = applyAction(afterGang, 0, { type: "discard", tile: parseTile("9w") });
     expect(afterDiscard.discards).toBe(1);
@@ -1205,6 +1204,7 @@ describe("wenzhou", () => {
     const hand = parseHand("1w 1w 9o 9o 2t 3t 4t 5t 6t 7t 8t 9t dong nan xi bei zhong");
     const state = makeState([hand, empty(), empty(), empty()], {
       phase: "discard",
+      allowSelfDrawWin: true,
       current: 0,
       ruleset: "wenzhou",
       jokerTile: joker,
@@ -1230,6 +1230,7 @@ describe("wenzhou", () => {
     const hand = parseHand("9o 9o 9o 9o 2t 3t 4t 5t 6t 7t 8t 9t dong nan xi bei zhong");
     const state = makeState([hand, empty(), empty(), empty()], {
       phase: "discard",
+      allowSelfDrawWin: true,
       current: 0,
       ruleset: "wenzhou",
       jokerTile: joker,
@@ -1253,6 +1254,7 @@ describe("wenzhou", () => {
     const state = makeState([empty(), empty(), empty(), empty()], {
       players: [p0, makePlayer(empty()), makePlayer(empty()), makePlayer(empty())],
       phase: "discard",
+      allowSelfDrawWin: true,
       current: 0,
       ruleset: "wenzhou",
       jokerTile: joker,
@@ -1291,6 +1293,7 @@ describe("wenzhou", () => {
     const state = makeState([empty(), empty(), empty(), empty()], {
       players: [p0, makePlayer(robber), makePlayer(empty()), makePlayer(empty())],
       phase: "discard",
+      allowSelfDrawWin: true,
       current: 0,
       ruleset: "wenzhou",
       jokerTile: joker,
@@ -1438,7 +1441,7 @@ describe("wenzhou", () => {
     expect(pengClaimed.current).toBe(1);
   });
 
-  it("offers only a gang (no peng) for 3 real copies, since a peng spends nothing less", () => {
+  it("offers both a gang and a peng for 3 real copies", () => {
     const joker = parseTile("9o");
     const one = parseTile("1w");
     const discarder = parseHand("1w 2w 3w 4w 5w 6w 7w 8w 9w 1o 2o 3o 4o");
@@ -1452,7 +1455,10 @@ describe("wenzhou", () => {
     const after = applyAction(state, 0, { type: "discard", tile: one });
     expect(after.openClaims).toEqual([{ seat: 1, type: "gang" }]);
     const claims = getLegalActions(after, 1).filter((a) => a.type === "claim");
-    expect(claims).toEqual([{ type: "claim", meld: [one, one, one, one] }]);
+    expect(claims).toEqual([
+      { type: "claim", meld: [one, one, one, one] },
+      { type: "claim", meld: [one, one, one] },
+    ]);
   });
 
   it("offers both a peng and a gang when a discarded wildcard completes a 2-real-copy identity", () => {
@@ -1681,6 +1687,7 @@ describe("wenzhou canonical rules", () => {
       };
       const state = makeState([empty(), empty(), empty(), empty()], {
         phase: "discard",
+        allowSelfDrawWin: true,
         current: 0,
         ruleset: "wenzhou",
         jokerTile: joker,
@@ -2262,7 +2269,8 @@ describe("wenzhou sanBei", () => {
   const joker = parseTile("9o");
   const sanBeiRules = { ...SIMPLIFIED_WENZHOU_RULES, scoringTiers: true, sanBei: true };
 
-  it("triggers after 3 consecutive pengs the dealer takes off the same seat's discards, via real play", () => {
+  it("gives the feeder a point for each peng the dealer claims", () => {
+    // Fillers are discarded back after each claim without feeding the next peng.
     const dealerHand = parseHand("1w 1w 2w 2w 3w 3w 4o 5o 6o");
     const feederHand = parseHand("1w 2w 3w");
     let state = makeState([dealerHand, feederHand, empty(), empty()], {
@@ -2284,11 +2292,10 @@ describe("wenzhou sanBei", () => {
       expect(state.openClaims).toEqual([]); // nobody else can claim a bare honor-suit filler
     }
     expect(state.current).toBe(1);
-    expect(state.sanBeiStreak[1]).toBe(3);
-    expect(state.sanBeiTriggered[1]).toBe(true);
+    expect(state.sanBeiPoints).toEqual([0, 3, 0, 0]);
   });
 
-  it("resets the streak once a discard isn't claimed by the dealer as a peng/gang", () => {
+  it("keeps points through unclaimed discards", () => {
     const dealerHand = parseHand("1w 1w 4o");
     const feederHand = parseHand("1w 2w");
     let state = makeState([dealerHand, feederHand, empty(), empty()], {
@@ -2302,18 +2309,52 @@ describe("wenzhou sanBei", () => {
     state = applyAction(state, 1, { type: "discard", tile: parseTile("1w") });
     state = applyAction(state, 0, { type: "claim", meld: [parseTile("1w"), parseTile("1w"), parseTile("1w")] });
     state = applyAction(state, 0, { type: "discard", tile: parseTile("4o") });
-    expect(state.sanBeiStreak[1]).toBe(1);
-
     state = applyAction(state, 1, { type: "discard", tile: parseTile("2w") });
     expect(state.openClaims).toEqual([]);
-    expect(state.sanBeiStreak[1]).toBe(0);
-    expect(state.sanBeiTriggered[1]).toBe(false);
+    expect(state.sanBeiPoints).toEqual([0, 1, 0, 0]);
+  });
+
+  it("gives one point for a dealer chi and two for a dealer gang", () => {
+    const base = {
+      phase: "discard" as const,
+      current: 3 as const,
+      dealer: 0 as const,
+      ruleset: "wenzhou" as const,
+      jokerTile: joker,
+      wenzhouRules: sanBeiRules,
+    };
+    const chiState = applyAction(
+      makeState([parseHand("2w 3w 5o 6o"), empty(), empty(), parseHand("1w 7o")], base), 3, { type: "discard", tile: parseTile("1w") });
+    const chi = applyAction(chiState, 0, { type: "claim", meld: [parseTile("1w"), parseTile("2w"), parseTile("3w")] });
+    expect(chi.sanBeiPoints).toEqual([0, 0, 0, 1]);
+
+    const gangState = applyAction(
+      makeState([parseHand("1w 1w 1w 5o 6o"), empty(), empty(), parseHand("1w 7o")], base), 3, { type: "discard", tile: parseTile("1w") });
+    const gang = applyAction(gangState, 0, { type: "claim", meld: [parseTile("1w"), parseTile("1w"), parseTile("1w"), parseTile("1w")] });
+    expect(gang.sanBeiPoints).toEqual([0, 0, 0, 2]);
+  });
+
+  it("gives the original feeder a point when the dealer promotes the peng", () => {
+    const fed: MeldedSet = { kind: "peng", tiles: [parseTile("1w"), parseTile("1w"), parseTile("1w")], exposed: true, claimedFrom: 2, claimedTile: parseTile("1w") };
+    const state = makeState([parseHand("1w 5o 6o 7o 8o"), empty(), empty(), empty()], {
+      phase: "discard",
+      current: 0,
+      dealer: 0,
+      allowSelfDrawWin: true,
+      ruleset: "wenzhou",
+      jokerTile: joker,
+      wenzhouRules: sanBeiRules,
+      sanBeiPoints: [0, 0, 2, 0],
+    });
+    state.players[0]!.melds.push(fed);
+    const promoted = applyAction(state, 0, { type: "gang", tile: parseTile("1w"), added: true });
+    expect(promoted.sanBeiPoints).toEqual([0, 0, 3, 0]);
   });
 
   describe("settlement", () => {
     const hardHand = () => parseHand("1w 2w 3w 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan nan");
 
-    it("makes the triggered seat alone cover the full loss when the dealer wins", () => {
+    it("makes the San Bei seat cover a dealer self-draw", () => {
       const state = makeState([hardHand(), empty(), empty(), empty()], {
         phase: "won",
         winner: 0,
@@ -2324,10 +2365,46 @@ describe("wenzhou sanBei", () => {
         ruleset: "wenzhou",
         jokerTile: joker,
         wenzhouRules: sanBeiRules,
-        sanBeiTriggered: [false, true, false, false],
+        sanBeiPoints: [0, 3, 0, 0],
       });
-      const next = nextHandConfig(state, 1);
-      expect(next.scores).toEqual([12, -12, 0, 0]);
+      // Base stake 2 x Hard 2 = 4 from each of three seats, all paid by seat 1.
+      expect(nextHandConfig(state, 1).scores).toEqual([12, -12, 0, 0]);
+    });
+
+    it("makes the San Bei seat cover a dealer discard win instead of the discarder", () => {
+      const before = hardHand();
+      before[parseTile("nan")]!--;
+      const state = makeState([before, empty(), empty(), empty()], {
+        phase: "won",
+        winner: 0,
+        winnerType: "hu",
+        winningTile: parseTile("nan"),
+        discarderSeat: 2,
+        dealer: 0,
+        dealerStreak: 1,
+        discards: 5,
+        ruleset: "wenzhou",
+        jokerTile: joker,
+        wenzhouRules: sanBeiRules,
+        sanBeiPoints: [0, 3, 0, 0],
+      });
+      expect(nextHandConfig(state, 1).scores).toEqual([4, -4, 0, 0]);
+    });
+
+    it("splits the payment equally between two San Bei seats", () => {
+      const state = makeState([hardHand(), empty(), empty(), empty()], {
+        phase: "won",
+        winner: 0,
+        winnerType: "zimo",
+        dealer: 0,
+        dealerStreak: 1,
+        discards: 5,
+        ruleset: "wenzhou",
+        jokerTile: joker,
+        wenzhouRules: sanBeiRules,
+        sanBeiPoints: [0, 3, 4, 0],
+      });
+      expect(nextHandConfig(state, 1).scores).toEqual([12, -6, -6, 0]);
     });
 
     it("does not override settlement when the dealer isn't the winner", () => {
@@ -2342,7 +2419,7 @@ describe("wenzhou sanBei", () => {
         ruleset: "wenzhou",
         jokerTile: joker,
         wenzhouRules: sanBeiRules,
-        sanBeiTriggered: [false, false, true, false],
+        sanBeiPoints: [0, 0, 3, 0],
       });
       const next = nextHandConfig(state, 1);
       expect(next.scores).toEqual([-4, 12, -4, -4]); // ordinary zimo split
@@ -2540,5 +2617,183 @@ describe("fixed meld scoring across game paths", () => {
     expect(canWin(state.players[0]!)).toBe(true);
     expect(getLegalActions(state, 0)).toContainEqual({ type: "zimo" });
     expect(scoreWinner(applyAction(state, 0, { type: "zimo" }))?.entries).toEqual([{ name: "Thirteen Orphans", fan: "limit" }]);
+  });
+});
+
+describe("claim resolution", () => {
+  // Seat 2 can hu, seat 3 can peng and seat 1 can chi the discarded 5w.
+  function contested(): GameState {
+    const state = makeState([
+      parseHand("1w 2w 3w 4w 5w 6w 7w 8w 9w 1o 1o 1o 5w 5t"),
+      parseHand("3w 4w 2t 3t 4t 5t 6t 7t 8t 9t 1o 2o 3o"),
+      parseHand("1t 1t 1t 2t 3t 4t 5t 6t 7t 8t 8t 8t 5w"),
+      parseHand("5w 5w 2o 4o 6o 8o 1t 3t 9t dong nan xi bei"),
+    ], { phase: "discard", current: 0 });
+    return applyAction(state, 0, { type: "discard", tile: parseTile("5w") });
+  }
+  const five = parseTile("5w");
+
+  it("keeps a provisional peng when the chi seat is still undecided", () => {
+    const open = contested();
+    expect(open.openClaims).toEqual([{ seat: 2, type: "hu" }, { seat: 3, type: "peng" }, { seat: 1, type: "chi" }]);
+    const peng = applyAction(open, 3, { type: "claim", meld: [five, five, five] });
+    expect(peng.provisionalClaim).toEqual({ seat: 3, type: "peng" });
+    expect(peng.openClaims).toEqual([{ seat: 2, type: "hu" }]);
+    expect(getLegalActions(peng, 1)).toEqual([]);
+    const resolved = applyAction(peng, 2, { type: "pass" });
+    expect(resolved.players[3]!.melds).toMatchObject([{ kind: "peng", tiles: [five, five, five] }]);
+    expect(resolved.players[1]!.melds).toEqual([]);
+  });
+
+  it("lets a later peng replace a provisional chi", () => {
+    const chi = applyAction(contested(), 1, { type: "claim", meld: [parseTile("3w"), parseTile("4w"), five] });
+    expect(chi.provisionalClaim).toEqual({ seat: 1, type: "chi" });
+    const peng = applyAction(chi, 3, { type: "claim", meld: [five, five, five] });
+    expect(peng.provisionalClaim).toEqual({ seat: 3, type: "peng" });
+    const resolved = applyAction(peng, 2, { type: "pass" });
+    expect(resolved.current).toBe(3);
+    expect(resolved.players[1]!.melds).toEqual([]);
+  });
+
+  it("offers a peng alongside the gang to a seat holding three copies", () => {
+    const state = makeState([
+      parseHand("1w 2w 3w 4w 5w 6w 7w 8w 9w 1o 1o 1o 5t 5t"),
+      parseHand("5w 5w 5w 2t 3t 4t 6t 7t 8t 9t 1o 2o 3o"),
+      empty(),
+      empty(),
+    ], { phase: "discard", current: 0 });
+    const open = applyAction(state, 0, { type: "discard", tile: five });
+    expect(open.openClaims).toEqual([{ seat: 1, type: "gang" }]);
+    expect(getLegalActions(open, 1)).toEqual([
+      { type: "claim", meld: [five, five, five, five] },
+      { type: "claim", meld: [five, five, five] },
+      { type: "pass" },
+    ]);
+    const peng = applyAction(open, 1, { type: "claim", meld: [five, five, five] });
+    expect(peng.players[1]!.concealed[five]).toBe(1);
+  });
+});
+
+describe("gang availability", () => {
+  const exhausted = { wallIndex: 144 } as const;
+
+  it("offers no gang claim without a replacement tile", () => {
+    const state = makeState([
+      parseHand("1w 2w 3w 4w 5w 6w 7w 8w 9w 1o 1o 1o 5t 5t"),
+      parseHand("5w 5w 5w 2t 3t 4t 6t 7t 8t 9t 1o 2o 3o"),
+      empty(),
+      empty(),
+    ], { phase: "discard", current: 0, ...exhausted });
+    const open = applyAction(state, 0, { type: "discard", tile: parseTile("5w") });
+    expect(open.openClaims).toEqual([{ seat: 1, type: "peng" }]);
+  });
+
+  it("offers no self-declared gang without a replacement tile", () => {
+    const state = makeState([parseHand("1w 1w 1w 1w 2w 3w 4w 5w 6w 7w 8w 9w 9w 9w"), empty(), empty(), empty()], {
+      phase: "discard", current: 0, allowSelfDrawWin: true, ...exhausted,
+    });
+    expect(getLegalActions(state, 0).some((a) => a.type === "gang")).toBe(false);
+  });
+
+  it("offers no self-declared gang right after a claim", () => {
+    const state = makeState([
+      parseHand("1w 2w 3w 4w 5w 6w 7w 8w 9w 1o 1o 1o 5t 5t"),
+      parseHand("5w 5w 9t 9t 9t 9t 2t 3t 4t 1o 2o 3o dong"),
+      empty(),
+      empty(),
+    ], { phase: "discard", current: 0 });
+    const open = applyAction(state, 0, { type: "discard", tile: parseTile("5w") });
+    const peng = applyAction(open, 1, { type: "claim", meld: [parseTile("5w"), parseTile("5w"), parseTile("5w")] });
+    expect(peng.phase).toBe("discard");
+    expect(getLegalActions(peng, 1).some((a) => a.type === "gang")).toBe(false);
+  });
+
+  it("offers no Wenzhou gang claim without a replacement tile", () => {
+    const joker = parseTile("9o");
+    const state = makeState([
+      parseHand("1w 2w 3w 4w 5w 6w 7w 8w 9w 1o 2o 3o 4o 5o 6o 7o 8o"),
+      parseHand("5w 5w 5w 2t 3t 4t 6t 7t 8t 1t 1t 2o 3o 4o dong nan"),
+      empty(),
+      empty(),
+    ], { phase: "discard", current: 0, ruleset: "wenzhou", jokerTile: joker, wenzhouRules: SIMPLIFIED_WENZHOU_RULES, wall: buildFullWall(false), wallIndex: 135 });
+    const open = applyAction(state, 0, { type: "discard", tile: parseTile("5w") });
+    expect(open.openClaims).toEqual([{ seat: 1, type: "peng" }]);
+    expect(getLegalActions(open, 1).filter((a) => a.type === "claim")).toEqual([
+      { type: "claim", meld: [parseTile("5w"), parseTile("5w"), parseTile("5w")] },
+    ]);
+  });
+});
+
+describe("Wenzhou wall", () => {
+  const joker = parseTile("9o");
+  function wallWithMarkers(): TileId[] {
+    const wall = buildFullWall(false);
+    wall[wall.length - 1] = joker;
+    wall[wall.length - 2] = parseTile("dong");
+    wall[wall.length - 1 - WENZHOU_DEAD_WALL_SIZE] = parseTile("nan");
+    return wall;
+  }
+  function gangState(rules: WenzhouRules): GameState {
+    return makeState([parseHand("1w 1w 1w 1w 2t 3t 4t 5t 6t 7t 8t 9t xi xi bei bei zhong"), empty(), empty(), empty()], {
+      phase: "discard", current: 0, allowSelfDrawWin: true, ruleset: "wenzhou", jokerTile: joker,
+      wenzhouRules: rules, wall: wallWithMarkers(), wallIndex: 70,
+    });
+  }
+  const gang = { type: "gang", tile: parseTile("1w"), added: false } as const;
+
+  it("deals without flowers even when a configuration requests them", () => {
+    expect(createGame({ ruleset: "wenzhou", useFlowers: true, seed: 3 }).wall).toHaveLength(136);
+    expect(createGame({ ruleset: "mcr", useFlowers: false, seed: 3 }).wall).toHaveLength(144);
+  });
+
+  it("keeps the face-up joker indicator out of replacement draws", () => {
+    const state = gangState(SIMPLIFIED_WENZHOU_RULES);
+    expect(tilesRemaining(state)).toBe(136 - 1 - 70);
+    expect(applyAction(state, 0, gang).lastDraw).toBe(parseTile("dong"));
+  });
+
+  it("takes replacements from outside the dead wall", () => {
+    const state = gangState(withRule("deadWall"));
+    expect(applyAction(state, 0, gang).lastDraw).toBe(parseTile("nan"));
+  });
+});
+
+describe("Wenzhou special wins", () => {
+  const joker = parseTile("9o");
+  const complete = () => parseHand("1w 2w 3w 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan nan");
+
+  it("recognizes a non-dealer's first-turn self-draw as Earthly Hand", () => {
+    const state = makeState([empty(), empty(), complete(), empty()], {
+      phase: "discard", current: 2, dealer: 0, allowSelfDrawWin: true, discards: 2,
+      ruleset: "wenzhou", jokerTile: joker, wenzhouRules: SIMPLIFIED_WENZHOU_RULES,
+    });
+    state.players[0]!.discards = [parseTile("bei")];
+    state.players[1]!.discards = [parseTile("xi")];
+    expect(applyAction(state, 2, { type: "zimo" }).earthlyHand).toBe(true);
+
+    state.players[1]!.melds = [{ kind: "peng", tiles: [parseTile("xi"), parseTile("xi"), parseTile("xi")], exposed: true }];
+    expect(applyAction(state, 2, { type: "zimo" }).earthlyHand).toBe(false);
+  });
+
+  it("scores a joker spent in an exposed meld as Soft", () => {
+    const concealed = parseHand("2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan");
+    const state = makeState([empty(), empty(), concealed, empty()], {
+      phase: "won", winner: 2, winnerType: "hu", winningTile: parseTile("nan"), discarderSeat: 1,
+      dealer: 0, dealerStreak: 1, discards: 9,
+      ruleset: "wenzhou", jokerTile: joker, wenzhouRules: { ...SIMPLIFIED_WENZHOU_RULES, scoringTiers: true },
+    });
+    state.players[2]!.melds = [{ kind: "peng", tiles: [parseTile("1w"), parseTile("1w"), joker], exposed: true }];
+    expect(nextHandConfig(state, 1).scores).toEqual([0, -2, 2, 0]);
+  });
+});
+
+describe("Hong Kong flower win", () => {
+  it("is offered only when its three fan meet the minimum", () => {
+    const state = makeState([parseHand("1w 2w 3w 4w 5w 6w 7w 8w 9w 1o 1o 1o 5t 5t"), empty(), empty(), empty()], {
+      phase: "discard", current: 0, allowSelfDrawWin: true, minFan: 4,
+    });
+    state.players[0]!.flowers = [34, 35, 36, 37, 38, 39, 40];
+    expect(getLegalActions(state, 0)).not.toContainEqual({ type: "flower-win" });
+    expect(getLegalActions({ ...state, minFan: 3 }, 0)).toContainEqual({ type: "flower-win" });
   });
 });

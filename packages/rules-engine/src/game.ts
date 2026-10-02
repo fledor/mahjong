@@ -13,7 +13,7 @@ import {
   isSuited,
   totalTileCount,
 } from "./tiles.js";
-import { scoreHongKongHand, FanEntry, HongKongScore } from "./hongkong-scoring.js";
+import { FLOWER_HAND, scoreHongKongHand, FanEntry, HongKongScore } from "./hongkong-scoring.js";
 import {
   canCompleteWenzhouEightPairs,
   canCompleteWenzhouHand,
@@ -152,7 +152,6 @@ export interface GameState {
   dealerTermsThisRound: number;
   roundsCompleted: number;
   dealerStreak: number;
-  dealerKongedBeforeFirstDiscard: boolean;
   scores: number[];
   minFan: number;
   noFlowersBonus: boolean;
@@ -165,8 +164,7 @@ export interface GameState {
   maidiActive: boolean | null;
   dingdiPending: Seat[];
   dingdiSeats: Seat[];
-  sanBeiStreak: number[];
-  sanBeiTriggered: boolean[];
+  sanBeiPoints: number[];
 }
 
 export type Action =
@@ -242,7 +240,7 @@ function scoreForWinningCounts(
     winByDoubleGang: selfDrawn && state.gangStreak >= 2,
     winByLastCatch: state.wallExhausted,
     heavenlyHand: selfDrawn && state.discards === 0 && state.gangStreak === 0,
-    earthlyHand: !selfDrawn && !robbingGang && state.discards === 0 && !state.dealerKongedBeforeFirstDiscard,
+    earthlyHand: !selfDrawn && !robbingGang && state.discards === 0 && noMeldsDeclared(state),
     flowers: player.flowers,
     noFlowersBonus: state.noFlowersBonus,
     consecutiveDealerBonus: state.consecutiveDealerBonus,
@@ -488,7 +486,8 @@ function dealSize(ruleset: Ruleset): number {
 export function createGame(config: GameConfig = {}): GameState {
   const ruleset = config.ruleset ?? "hongkong";
   if (!["hongkong", "wenzhou", "mcr"].includes(ruleset)) throw new Error("Unsupported ruleset");
-  const wall = config.wall ? [...config.wall] : buildFullWall(config.useFlowers ?? true);
+  const useFlowers = ruleset === "hongkong" ? config.useFlowers ?? true : ruleset === "mcr";
+  const wall = config.wall ? [...config.wall] : buildFullWall(useFlowers);
   if (!config.wall) shuffle(wall, config.seed);
   const jokerTile = ruleset === "wenzhou" ? wall[wall.length - 1]! : null;
   const players = emptyPlayers();
@@ -501,7 +500,7 @@ export function createGame(config: GameConfig = {}): GameState {
       let tile = wall[idx++]!;
       while (isFlower(tile)) {
         players[seat]!.flowers.push(tile);
-        tile = ruleset === "mcr" ? wall[wall.length - 1 - initialReplacements++]! : wall[idx++]!;
+        tile = wall[wall.length - 1 - initialReplacements++]!;
       }
       players[seat]!.concealed[tile]!++;
       dealt++;
@@ -547,7 +546,6 @@ export function createGame(config: GameConfig = {}): GameState {
     dealerTermsThisRound: config.dealerTermsThisRound ?? 1,
     roundsCompleted: config.roundsCompleted ?? 0,
     dealerStreak: config.dealerStreak ?? 1,
-    dealerKongedBeforeFirstDiscard: false,
     scores: config.scores ?? [0, 0, 0, 0],
     minFan: ruleset === "mcr" ? 8 : config.minFan ?? 0,
     noFlowersBonus: config.noFlowersBonus ?? false,
@@ -560,17 +558,17 @@ export function createGame(config: GameConfig = {}): GameState {
     maidiActive: null,
     dingdiPending: [],
     dingdiSeats: [],
-    sanBeiStreak: [0, 0, 0, 0],
-    sanBeiTriggered: [false, false, false, false],
+    sanBeiPoints: [0, 0, 0, 0],
   };
 }
 
-function deadWallReserve(state: GameState): number {
-  return state.ruleset === "wenzhou" && (state.wenzhouRules?.deadWall ?? false) ? WENZHOU_DEAD_WALL_SIZE : 0;
+function reservedTailTiles(state: GameState): number {
+  if (state.ruleset !== "wenzhou") return 0;
+  return state.wenzhouRules?.deadWall ? WENZHOU_DEAD_WALL_SIZE : 1;
 }
 
 export function tilesRemaining(state: GameState): number {
-  return state.wall.length - deadWallReserve(state) - state.wallIndex - state.replacementDraws;
+  return state.wall.length - reservedTailTiles(state) - state.wallIndex - state.replacementDraws;
 }
 
 export function getLegalActions(state: GameState, seat: Seat): Action[] {
@@ -594,7 +592,7 @@ export function getLegalActions(state: GameState, seat: Seat): Action[] {
       if (state.allowSelfDrawWin && meetsWinRequirement(state, state.current, player, true)) {
         actions.push({ type: "zimo" });
       }
-      const allowGang = state.ruleset !== "mcr" || (state.allowSelfDrawWin && tilesRemaining(state) > 0);
+      const allowGang = state.allowSelfDrawWin && tilesRemaining(state) > 0;
       for (let tile = 0; allowGang && tile < TILE_TYPE_COUNT; tile++) {
         if (state.ruleset === "wenzhou") {
           if (
@@ -616,7 +614,9 @@ export function getLegalActions(state: GameState, seat: Seat): Action[] {
             : player.concealed[anchor]! >= 1;
         if (eligible) actions.push({ type: "gang", tile: anchor, added: true });
       }
-      if (state.ruleset !== "mcr" && player.flowers.length === 7) actions.push({ type: "flower-win" });
+      if (state.ruleset === "hongkong" && player.flowers.length === 7 && meetsMinFan(FLOWER_HAND.fan, state.minFan)) {
+        actions.push({ type: "flower-win" });
+      }
       return actions;
     }
     case "claim": {
@@ -640,11 +640,10 @@ export function getLegalActions(state: GameState, seat: Seat): Action[] {
                 : possibleChis(claimant, tile);
         for (const meld of chis) actions.push({ type: "claim", meld });
       } else if (state.ruleset === "wenzhou") {
-        const melds = wenzhouUniformMelds(claimant.concealed, tile, state.jokerTile!, kind, restrictToReal);
-        for (const meld of melds) actions.push({ type: "claim", meld });
+        for (const meld of wenzhouClaimMelds(state, claimant.concealed, tile)) actions.push({ type: "claim", meld });
       } else if (own.type === "gang") {
         actions.push({ type: "claim", meld: [tile, tile, tile, tile] });
-        if (state.ruleset === "mcr") actions.push({ type: "claim", meld: [tile, tile, tile] });
+        actions.push({ type: "claim", meld: [tile, tile, tile] });
       } else {
         actions.push({ type: "claim", meld: [tile, tile, tile] });
       }
@@ -700,7 +699,7 @@ function resolveDingdi(state: GameState, seat: Seat, countered: boolean): GameSt
 function revealFlower(state: GameState, tile: TileId): GameState {
   const players = clonePlayers(state.players);
   players[state.current]!.flowers.push(tile);
-  if (state.ruleset !== "mcr" && players[state.current]!.flowers.length >= 8) {
+  if (state.ruleset === "hongkong" && players[state.current]!.flowers.length >= 8) {
     return finishWin({ ...state, players }, state.current, "zimo", null, {
       eightImmortals: true,
     });
@@ -709,12 +708,12 @@ function revealFlower(state: GameState, tile: TileId): GameState {
 }
 
 function wallDepleted(state: GameState): boolean {
-  return state.wallIndex + state.replacementDraws >= state.wall.length - deadWallReserve(state);
+  return state.wallIndex + state.replacementDraws >= state.wall.length - reservedTailTiles(state);
 }
 
 function takeReplacement(state: GameState): { state: GameState; tile: TileId } | null {
   if (wallDepleted(state)) return null;
-  const tile = state.wall[state.wall.length - 1 - state.replacementDraws]!;
+  const tile = state.wall[state.wall.length - 1 - reservedTailTiles(state) - state.replacementDraws]!;
   return { state: { ...state, replacementDraws: state.replacementDraws + 1 }, tile };
 }
 
@@ -815,17 +814,18 @@ function applyConcealedGang(state: GameState, tile: TileId): GameState {
       : [tile, tile, tile, tile];
   for (const t of tiles) p.concealed[t]! -= 1;
   p.melds.push({ kind: "gang", tiles, exposed: false });
-  const dealerKongedBeforeFirstDiscard =
-    state.dealerKongedBeforeFirstDiscard ||
-    (state.current === state.dealer && state.discards === 0);
-  return drawReplacement({ ...state, dealerKongedBeforeFirstDiscard }, players);
+  return drawReplacement(state, players);
 }
 
-function upgradePeng(player: PlayerState, tile: TileId, addedTile: TileId): void {
-  const peng = player.melds.find((m) => m.kind === "peng" && m.tiles[0] === tile);
+/* Promote the exposed peng of `tile` with the physical `addedTile`, keeping its original tiles,
+ * then draw the replacement. */
+function completeAddedGang(state: GameState, players: PlayerState[], seat: Seat, tile: TileId, addedTile: TileId): GameState {
+  const peng = players[seat]!.melds.find((m) => m.kind === "peng" && m.tiles[0] === tile);
   if (!peng) throw new Error(`no exposed peng of tile ${tile} to upgrade`);
   peng.kind = "gang";
   peng.tiles = [...peng.tiles, addedTile];
+  const promoted = seat === state.dealer ? addSanBeiPoints(state, peng.claimedFrom, 1) : state;
+  return drawReplacement(promoted, players);
 }
 
 function claimTier(type: ClaimType): 0 | 1 | 2 {
@@ -877,8 +877,7 @@ function applyAddedGang(state: GameState, tile: TileId): GameState {
       allowSelfDrawWin: false,
     };
   }
-  upgradePeng(player, tile, addedTile);
-  return drawReplacement(state, players);
+  return completeAddedGang(state, players, state.current, tile, addedTile);
 }
 
 function computeOpenClaims(
@@ -900,12 +899,11 @@ function computeOpenClaims(
     if (hasEntry(seat)) continue;
     const concealed = players[seat]!.concealed;
     if (state.ruleset === "wenzhou") {
-      const kind = wenzhouDiscardKind(tile, state.jokerTile!);
-      const melds = wenzhouUniformMelds(concealed, tile, state.jokerTile!, kind, wenzhouNoWildcardClaims(state));
+      const melds = wenzhouClaimMelds(state, concealed, tile);
       if (melds.length > 0) {
         claims.push({ seat, type: melds.some((m) => m.length === 4) ? "gang" : "peng" });
       }
-    } else if (concealed[tile]! >= 3 && (state.ruleset !== "mcr" || tilesRemaining(state) > 0)) {
+    } else if (concealed[tile]! >= 3 && tilesRemaining(state) > 0) {
       claims.push({ seat, type: "gang" });
     } else if (concealed[tile]! >= 2) {
       claims.push({ seat, type: "peng" });
@@ -929,13 +927,17 @@ function computeOpenClaims(
   return claims;
 }
 
-function updateSanBei(state: GameState, discarder: Seat, claim: Claim | null): GameState {
-  const fedDealerMeld = claim !== null && claim.seat === state.dealer && claim.type !== "chi" && claim.type !== "hu";
-  const sanBeiStreak = [...state.sanBeiStreak];
-  const sanBeiTriggered = [...state.sanBeiTriggered];
-  sanBeiStreak[discarder] = fedDealerMeld ? sanBeiStreak[discarder]! + 1 : 0;
-  if (sanBeiStreak[discarder]! >= 3) sanBeiTriggered[discarder] = true;
-  return { ...state, sanBeiStreak, sanBeiTriggered };
+function wenzhouClaimMelds(state: GameState, concealed: Uint8Array, tile: TileId): TileId[][] {
+  const kind = wenzhouDiscardKind(tile, state.jokerTile!);
+  const melds = wenzhouUniformMelds(concealed, tile, state.jokerTile!, kind, wenzhouNoWildcardClaims(state));
+  return tilesRemaining(state) > 0 ? melds : melds.filter((meld) => meld.length === 3);
+}
+
+function addSanBeiPoints(state: GameState, feeder: Seat | undefined, points: number): GameState {
+  if (feeder === undefined || feeder === state.dealer) return state;
+  const sanBeiPoints = [...state.sanBeiPoints];
+  sanBeiPoints[feeder]! += points;
+  return { ...state, sanBeiPoints };
 }
 
 function discard(state: GameState, tile: TileId): GameState {
@@ -955,18 +957,7 @@ function discard(state: GameState, tile: TileId): GameState {
   if (openClaims.length > 0) {
     return { ...base, openClaims, provisionalClaim: null, provisionalMeld: null, phase: "claim" };
   }
-  return updateSanBei(
-    {
-      ...base,
-      openClaims: [],
-      provisionalClaim: null,
-      provisionalMeld: null,
-      current: nextSeat(seat),
-      phase: "draw",
-    },
-    seat,
-    null,
-  );
+  return { ...base, openClaims: [], provisionalClaim: null, provisionalMeld: null, current: nextSeat(seat), phase: "draw" };
 }
 
 function finalizeClaim(state: GameState, claim: Claim, meld: TileId[]): GameState {
@@ -979,7 +970,8 @@ function finalizeClaim(state: GameState, claim: Claim, meld: TileId[]): GameStat
     });
   }
 
-  const withSanBei = updateSanBei(state, discarded.seat, claim);
+  const isGang = meld.length === 4;
+  const withSanBei = claim.seat === state.dealer ? addSanBeiPoints(state, discarded.seat, isGang ? 2 : 1) : state;
   const players = clonePlayers(withSanBei.players);
   const claimant = players[claim.seat]!;
 
@@ -990,7 +982,6 @@ function finalizeClaim(state: GameState, claim: Claim, meld: TileId[]): GameStat
     claimant.concealed[tile]! -= toRemove[tile]!;
   }
 
-  const isGang = meld.length === 4;
   claimant.melds.push({
     kind: claim.type === "chi" ? "chi" : isGang ? "gang" : "peng",
     tiles: [...meld],
@@ -1020,26 +1011,26 @@ function finalizeClaim(state: GameState, claim: Claim, meld: TileId[]): GameStat
 function applyClaim(state: GameState, seat: Seat, meld: TileId[]): GameState {
   const own = currentlyOfferedClaims(state.openClaims).find((c) => c.seat === seat);
   if (!own) return state;
-  const openClaims = state.openClaims.filter((c) => c.seat !== seat);
+  const prior = state.provisionalClaim;
+  const best = prior && claimTier(prior.type) <= claimTier(own.type)
+    ? { claim: prior, meld: state.provisionalMeld! }
+    : { claim: own, meld };
+  return settleClaims(state, state.openClaims.filter((c) => c.seat !== seat), best.claim, best.meld);
+}
 
-  const higherStillOpen = openClaims.some((c) => claimTier(c.type) < claimTier(own.type));
-  if (!higherStillOpen) {
-    return finalizeClaim({ ...state, openClaims }, own, meld);
-  }
-  return { ...state, openClaims, provisionalClaim: own, provisionalMeld: meld };
+/* Apply the best submitted claim once no undecided seat outranks it; otherwise hold it
+ * provisionally and drop undecided claims it already beats. */
+function settleClaims(state: GameState, openClaims: Claim[], claim: Claim, meld: TileId[]): GameState {
+  const higher = openClaims.filter((c) => claimTier(c.type) < claimTier(claim.type));
+  if (higher.length === 0) return finalizeClaim({ ...state, openClaims: [] }, claim, meld);
+  return { ...state, openClaims: higher, provisionalClaim: claim, provisionalMeld: meld };
 }
 
 function pass(state: GameState, seat: Seat): GameState {
   const openClaims = state.openClaims.filter((c) => c.seat !== seat);
 
   if (state.provisionalClaim) {
-    const stillHigher = openClaims.some(
-      (c) => claimTier(c.type) < claimTier(state.provisionalClaim!.type),
-    );
-    if (!stillHigher) {
-      return finalizeClaim({ ...state, openClaims }, state.provisionalClaim, state.provisionalMeld!);
-    }
-    return { ...state, openClaims };
+    return settleClaims(state, openClaims, state.provisionalClaim, state.provisionalMeld!);
   }
 
   if (openClaims.length > 0) {
@@ -1047,38 +1038,29 @@ function pass(state: GameState, seat: Seat): GameState {
   }
 
   if (state.pendingGang) {
-    const players = clonePlayers(state.players);
-    upgradePeng(players[state.pendingGang.seat]!, state.pendingGang.tile, state.pendingGang.addedTile);
-    return drawReplacement(
-      {
-        ...state,
-        players,
-        lastDiscard: null,
-        openClaims: [],
-        provisionalClaim: null,
-        provisionalMeld: null,
-        pendingGang: null,
-      },
-      players,
+    const { seat: gangSeat, tile, addedTile } = state.pendingGang;
+    return completeAddedGang(
+      { ...state, lastDiscard: null, openClaims: [], provisionalClaim: null, provisionalMeld: null, pendingGang: null },
+      clonePlayers(state.players), gangSeat, tile, addedTile,
     );
   }
 
   const discarded = state.lastDiscard;
   if (!discarded) return state;
-  return updateSanBei(
-    {
-      ...state,
-      current: nextSeat(discarded.seat),
-      gangStreak: 0,
-      phase: "draw",
-      allowSelfDrawWin: false,
-      openClaims: [],
-      provisionalClaim: null,
-      provisionalMeld: null,
-    },
-    discarded.seat,
-    null,
-  );
+  return {
+    ...state,
+    current: nextSeat(discarded.seat),
+    gangStreak: 0,
+    phase: "draw",
+    allowSelfDrawWin: false,
+    openClaims: [],
+    provisionalClaim: null,
+    provisionalMeld: null,
+  };
+}
+
+function noMeldsDeclared(state: GameState): boolean {
+  return state.players.every((p) => p.melds.length === 0);
 }
 
 function finishWin(
@@ -1107,9 +1089,11 @@ function finishWin(
     eightImmortals: flags.eightImmortals ?? false,
     heavenlyHand: type === "zimo" && state.discards === 0 && state.gangStreak === 0,
     earthlyHand:
-      state.discards === 1 &&
-      !state.dealerKongedBeforeFirstDiscard &&
-      (type === "hu" ? !(flags.robbingGang ?? false) : state.ruleset === "wenzhou"),
+      seat !== state.dealer &&
+      noMeldsDeclared(state) &&
+      (type === "hu"
+        ? !(flags.robbingGang ?? false) && state.discards === 1
+        : state.ruleset === "wenzhou" && state.players[seat]!.discards.length === 0),
     winByLastCatch: state.wallExhausted,
     phase: "won",
     openClaims: [],
@@ -1128,7 +1112,7 @@ export function scoreWinner(state: GameState): HongKongScore | null {
     return { fan: "limit", entries: [{ name: "Eight Immortals", fan: "limit" }] };
   }
   if (state.flowerHand) {
-    return { fan: 3, entries: [{ name: "Flower Hand", fan: 3 }] };
+    return { fan: FLOWER_HAND.fan, entries: [FLOWER_HAND] };
   }
   if (state.winnerType === null) return null;
   const player = state.players[state.winner]!;
@@ -1280,13 +1264,7 @@ function wenzhouHandMultiplier(state: GameState): 1 | 2 | 4 {
 
   if (
     !isEightPairs &&
-    isWenzhouAllTriplets(
-      meldsNeeded,
-      winner.melds.map((m) => m.kind),
-      winner.concealed,
-      state.winningTile,
-      state.jokerTile!,
-    )
+    isWenzhouAllTriplets(meldsNeeded, winner.melds, winner.concealed, state.winningTile, state.jokerTile!)
   ) {
     return 4;
   }
@@ -1296,7 +1274,8 @@ function wenzhouHandMultiplier(state: GameState): 1 | 2 | 4 {
   }
 
   if (state.winnerType === "zimo" || state.robbingGang) return 2;
-  if (!usesPhysicalWildcard(counts, meldsNeeded, state.jokerTile!)) return 2;
+  const meldJoker = winner.melds.some((m) => m.tiles.includes(state.jokerTile!));
+  if (!meldJoker && !usesPhysicalWildcard(counts, meldsNeeded, state.jokerTile!)) return 2;
   return 1;
 }
 
@@ -1306,11 +1285,11 @@ function wenzhouHandDeltas(state: GameState, multiplier: number, baseStake: numb
   const winner = state.winner!;
 
   if (winner === state.dealer && (state.wenzhouRules?.sanBei ?? false)) {
-    const culprit = SEATS.find((s) => s !== state.dealer && state.sanBeiTriggered[s]);
-    if (culprit !== undefined) {
-      const total = amount * 3;
+    const liable = SEATS.filter((s) => s !== state.dealer && state.sanBeiPoints[s]! >= 3);
+    if (liable.length > 0) {
+      const total = state.winnerType === "zimo" ? amount * 3 : amount;
       deltas[winner]! += total;
-      deltas[culprit]! -= total;
+      for (const seat of liable) deltas[seat]! -= total / liable.length;
       return deltas;
     }
   }

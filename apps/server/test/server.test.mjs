@@ -51,7 +51,7 @@ test('malformed input is rejected without killing the server or mutating a room'
   for (const value of [null, [], {}, {type:'joinRoom', code:3}, {type:'action', action:null},
     {type:'action', action:{type:'claim', meld:null}}, {type:'startGame',config:{}},
     {type:'startGame',config:{...DEFAULT_MATCH_CONFIG,timeBankSeconds:-1}},
-    ...[-1, 9, 1000, '10', null].map(fanCap => ({type:'startGame', config:{...DEFAULT_MATCH_CONFIG,fanCap}})),
+    ...[-1, 9, 1000, '10', null, undefined].map(fanCap => ({type:'startGame', config:{...DEFAULT_MATCH_CONFIG,fanCap}})),
     {type:'startGame',config:{...DEFAULT_MATCH_CONFIG,wenzhouRules:{}}}]) {
     c.send(value); assert.equal((await c.take('error')).message, 'invalid message');
   }
@@ -61,13 +61,21 @@ test('malformed input is rejected without killing the server or mutating a room'
   assert.equal((await c.take('state')).game.phase, 'draw');
 });
 
-test('older Wenzhou clients default joker gang promotion off', async () => {
+test('rejects a Wenzhou configuration missing a rule flag', async () => {
   const c = await host();
   const wenzhouRules = { ...DEFAULT_MATCH_CONFIG.wenzhouRules };
   delete wenzhouRules.allowWildcardGangUpgrade;
   c.send({ type: 'startGame', config: { ...DEFAULT_MATCH_CONFIG, ruleset: 'wenzhou', wenzhouRules } });
-  const { game } = await c.take('state');
-  assert.equal(game.wenzhouRules.allowWildcardGangUpgrade, false);
+  assert.equal((await c.take('error')).message, 'invalid message');
+  assert.equal(c.room.game, null);
+});
+
+test('starts Wenzhou without flowers even when the configuration requests them', async () => {
+  const c = await host();
+  c.send({ type: 'startGame', config: { ...DEFAULT_MATCH_CONFIG, ruleset: 'wenzhou', useFlowers: true } });
+  await c.take('state');
+  assert.equal(c.room.game.wall.length, 136);
+  assert.equal(c.room.config.useFlowers, false);
 });
 
 test('a reconnect replaces the old socket without losing the new seat', async () => {

@@ -10,7 +10,7 @@ regional ruleset based on external references.
   and a pair: 17 tiles.
 - Reveal the wall's literal last tile after shuffling, before dealing. Its
   exact identity is the hand's joker; the same rank in another suit is not
-  wild. The indicator stays visible throughout the hand.
+  wild. The indicator stays face-up and out of play for the whole hand.
 - A physical joker can substitute in a meld or the pair. Multiple jokers
   may be held. A discarded joker can be claimed.
 - Bai (White Dragon), called Caishen here, is a fixed proxy for the revealed
@@ -24,7 +24,11 @@ regional ruleset based on external references.
   Hong Kong conventions. The app defaults to four wind rounds and also
   offers an endless match.
 - Normal and replacement draws consume opposite ends of the same wall.
-  There is no reserved dead wall in this preset.
+  There is no reserved dead wall in this preset; replacements start from the
+  tile before the indicator.
+- A gang requires a replacement tile to remain. A concealed or added gang is
+  declared only on a turn that began with a draw, not directly after a chi
+  or peng claim. A seat holding three copies of a discard may peng or gang.
 
 Wildcard-discard claims are supported: a discarded joker may
 complete a meld whose identity is anchored by a real tile in the claimant's
@@ -34,10 +38,14 @@ supported.
 
 ## Canonical options
 
-All ten options default off. The Simplified switch turns them off together;
-turning Simplified off enables them together. Each option remains
+The ten canonical options default off. The Simplified switch turns them off
+together; turning Simplified off enables them together. Each option remains
 independently adjustable. The engine reads the individual flags, not the
 `simplified` UI marker.
+
+A separate house rule, `allowWildcardGangUpgrade`, lets a held joker promote
+an exposed peng to a gang. It is off in both presets and has no effect while
+`noWildcardClaims` is on.
 
 | Option | Rule |
 | --- | --- |
@@ -50,13 +58,14 @@ independently adjustable. The engine reads the individual flags, not the
 | `scoringTiers` | Use Soft, Hard, and Double-Limit stakes, including canonical special shapes and dealer stake progression. |
 | `caishenQian` | Settle a physical-joker bounty between seats at the end of the hand. Requires scoring tiers. |
 | `maidiDingdi` | Allow the dealer's opening stake raise and other seats' counter-raises. Requires scoring tiers. |
-| `sanBei` | Make a seat responsible for the table's loss after repeatedly feeding the winning dealer. Requires scoring tiers. |
+| `sanBei` | Make a seat responsible for the table's loss after feeding the winning dealer three San Bei points. Requires scoring tiers. |
 
 ## Shapes and stakes
 
 Soft hands score 1×, Hard hands 2×, and Double-Limit hands 4×. Hard means
-the completion does not need a physical joker. White Dragon proxies do not
-count as physical jokers when distinguishing Hard from Soft. Self-draw and
+the completion needs no physical joker, including in exposed or concealed
+melds. White Dragon proxies do not count as physical jokers when
+distinguishing Hard from Soft. Self-draw and
 robbing an added gang score at least Hard, even when a joker is needed.
 Hard Eight Pairs scores Double-Limit; Soft Eight Pairs uses the ordinary
 Soft/Hard distinction.
@@ -65,8 +74,9 @@ Canonical shapes include Eight Pairs, All Triplets, Single Wait All Melded,
 and Heavenly/Earthly Hand. Eight Pairs is represented as seven pairs and
 one triplet, accounting for all 17 tiles; eight clean pairs would account
 for only 16. All Triplets requires five triplets/quads and a pair, no chi,
-and no physical joker spent. Wenzhou's Earthly Hand also recognizes a
-non-dealer's first-turn self-draw.
+and no physical joker in any meld or the concealed tiles. Wenzhou's Earthly
+Hand also recognizes any non-dealer's self-draw on their first turn, before
+any claim or gang.
 
 The dealer's base stake starts at 2 and increases by 2 per consecutive
 retention, capped at 8. A win retains the dealer. With scoring tiers, an
@@ -88,11 +98,15 @@ held collects one effective base stake from each other seat, doubled
 when the winning hand is Double-Limit. Count concealed and melded jokers,
 including the winner's claimed winning tile when it is a joker.
 
-San Bei tracks each discarder independently. Three consecutive peng/gang
-claims fed to the same dealer trigger responsibility for the rest of the
-hand. If that dealer wins, the responsible seat pays the combined losses
-that the non-dealers would otherwise owe. Unclaimed discards or claims
-that do not feed the dealer break the untriggered streak.
+San Bei points accumulate per seat for the whole hand. When the dealer claims
+a seat's discard, that seat gains one point for a chi or peng and two for a
+gang; it gains one more when the dealer promotes such a peng. A seat with
+three or more points is responsible: if the dealer wins, it pays everything
+the non-dealers would otherwise owe (three stakes on a self-draw, one on a
+discard win), and the other non-dealers pay nothing for the hand. Two
+responsible seats split that amount equally. Side payments are unaffected.
+The rule follows regional descriptions of 三背; no
+authoritative published source was found.
 
 Implementation lives in `packages/rules-engine/src/wenzhou.ts` and
 `game.ts`; the Wenzhou and game tests cover shape, claim, and settlement

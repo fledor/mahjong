@@ -43,7 +43,6 @@ function makeState(concealed: Uint8Array[], opts: Partial<GameState> = {}): Game
     dealerTermsThisRound: 1,
     roundsCompleted: 0,
     dealerStreak: 1,
-    dealerKongedBeforeFirstDiscard: false,
     scores: [0, 0, 0, 0],
     minFan: 0,
     noFlowersBonus: false,
@@ -56,8 +55,7 @@ function makeState(concealed: Uint8Array[], opts: Partial<GameState> = {}): Game
     maidiActive: null,
     dingdiPending: [],
     dingdiSeats: [],
-    sanBeiStreak: [0, 0, 0, 0],
-    sanBeiTriggered: [false, false, false, false],
+    sanBeiPoints: [0, 0, 0, 0],
     ...opts,
   };
 }

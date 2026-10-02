@@ -1,5 +1,6 @@
 import {
   FAN_VALUES as ENGINE_FAN_VALUES,
+  FLOWER_HAND,
   LIMIT_HAND_NAMES,
   parseTile,
   type TileId,
@@ -9,7 +10,7 @@ import {
  * Eight Immortals are awarded outside the scoring table. */
 const FAN_VALUES: { name: string; fan: number }[] = [
   ...ENGINE_FAN_VALUES,
-  { name: "Flower Hand", fan: 3 },
+  FLOWER_HAND,
   { name: "Dragon Peng", fan: 1 },
 ];
 
@@ -61,7 +62,7 @@ export const PATTERN_INFO: Record<string, PatternInfo> = {
   },
   "Flower Hand": {
     tiles: [...SEASON_TILE_IDS, ...FLOWER_TILE_IDS.slice(0, 3)],
-    description: "Holding 7 of the 8 flower/season tiles — an instant win.",
+    description: "Holding 7 of the 8 flower/season tiles wins when the table minimum is 3 fan or lower.",
   },
   "Complete Seasons": {
     tiles: SEASON_TILE_IDS,
@@ -154,7 +155,7 @@ export const PATTERN_INFO: Record<string, PatternInfo> = {
     fillerTiles: t("5w"),
     description: "A concealed 1112345678999 in one suit, waiting on any tile 1-9 of it.",
   },
-  "Kaan Kaan Hand": {
+  "Four Concealed Pengs": {
     tiles: t("4w", "4w", "4w", "7t", "7t", "7t", "2o", "2o", "2o", "dong", "dong", "dong"),
     fillerTiles: t("9w", "9w"),
     description: "Self-drawn, fully concealed, and every set is a peng — no gangs.",
@@ -288,7 +289,7 @@ export const SETTING_INFO: Record<string, PatternInfo> = {
   sanBei: {
     tiles: [],
     description:
-      "三背: feed the dealer 3 consecutive peng/gang claims off your own discards and you're on the hook — if the dealer then wins, you alone cover what every non-dealer combined would have owed. Needs Scoring Tiers on.",
+      "三背: The dealer claiming your discard gives you 1 point for a chi or peng and 2 for a gang, plus 1 when the dealer promotes that peng. At 3 points, if the dealer wins, you pay what every non-dealer would have owed, split with any other seat at 3. Needs Scoring Tiers on.",
   },
 };
 
@@ -392,7 +393,7 @@ export const WENZHOU_RULE_GROUPS: {
         key: "sanBei",
         label: "San Bei (三背)",
         description:
-          "Feed the dealer 3 consecutive peng/gang claims off your own discards and you're on the hook — if the dealer then wins, you alone cover what every non-dealer combined would have owed.",
+          "The dealer claiming your discard gives you 1 point for a chi or peng and 2 for a gang, plus 1 when the dealer promotes that peng. At 3 points, if the dealer wins, you pay what every non-dealer would have owed, split with any other seat at 3.",
       },
     ],
   },

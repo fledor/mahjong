@@ -13,6 +13,7 @@ import {
   BOT_DELAY_MS,
   DEFAULT_MATCH_CONFIG,
   DRAW_DELAY_MS,
+  isMatchConfig,
   OVERRIDE_DELAY_MS,
   jsonReplacer,
   matchIsOver,
@@ -38,9 +39,10 @@ export function loadStoredSolo(): StoredSoloSession | null {
     const raw = sessionStorage.getItem(SOLO_SESSION_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as StoredSoloSession;
+    if (!isMatchConfig(parsed.config)) return null;
     return {
       ...parsed,
-      config: normalizeMatchConfig({ ...DEFAULT_MATCH_CONFIG, ...parsed.config, fanCap: parsed.config.fanCap ?? 8 }),
+      config: normalizeMatchConfig(parsed.config),
       game: reviveGameState(parsed.game),
     };
   } catch {

@@ -104,7 +104,7 @@ export function verifySeatToken(room: Room, seat: Seat, token: string): boolean 
 }
 
 export function startRoomGame(room: Room, config: MatchConfig): void {
-  config = normalizeMatchConfig({ ...config, fanCap: config.fanCap ?? 8 });
+  config = normalizeMatchConfig(config);
   room.config = config;
   room.game = createGame({
     ruleset: config.ruleset,

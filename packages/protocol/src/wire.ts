@@ -12,7 +12,6 @@ export function reviveGameState(raw: GameState): GameState {
   if (raw.ruleset === "mcr" && raw.mcrRulesVersion !== MCR_RULES_VERSION) throw new Error("Unsupported MCR rules version");
   return {
     ...raw,
-    fanCap: raw.fanCap ?? 8,
     players: raw.players.map((p) => ({ ...p, concealed: Uint8Array.from(p.concealed) })),
   };
 }

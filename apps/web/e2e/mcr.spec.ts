@@ -105,8 +105,8 @@ test('the scoring reference searches all 81 patterns and shows an example', asyn
   await expect(detail).toBeVisible();
   await expect(detail).not.toContainText('Example hand');
   await expect.poll(() => detail.locator('img').evaluateAll(images => images.length === 14 && images.every(img => (img as HTMLImageElement).naturalWidth > 0))).toBe(true);
-  await page.getByRole('searchbox', { name: 'Find a pattern' }).fill('Dragon Pung');
-  const dragon = page.getByRole('button', { name: 'Dragon Pung 2', exact: true });
+  await page.getByRole('searchbox', { name: 'Find a pattern' }).fill('Dragon Peng');
+  const dragon = page.getByRole('button', { name: 'Dragon Peng 2', exact: true });
   if (isMobile) await dragon.click();
   else await dragon.hover();
   const dragonDetail = page.locator(isMobile ? '.rules-row-detail' : '.pattern-tooltip');

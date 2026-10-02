@@ -7,7 +7,7 @@ export function winningPatternIndices(game: GameState, name: string, tiles: Tile
   if (game.winnerType === "hu" && game.winningTile !== null) counts[game.winningTile]!++;
   const wanted: number[] = [];
   const dragons: Record<string, string> = { "Red Dragon": "zhong", "Green Dragon": "fa", "White Dragon": "bai" };
-  if (name === "All Pengs" || name === "All Chi" || name === "All Gangs" || name === "Kaan Kaan Hand") {
+  if (name === "All Pengs" || name === "All Chi" || name === "All Gangs" || name === "Four Concealed Pengs") {
     const type = name === "All Chi" ? "chi" : "peng";
     const groups = decomposeStandardHand(counts).find(parts => parts.every(part => part.type === "pair" || part.type === type));
     for (const group of groups ?? []) {

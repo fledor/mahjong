@@ -49,17 +49,17 @@ export interface HongKongScore {
 const FAN = {
   allOneSuit: { name: "All One Suit", fan: 7 },
   mixedOneSuit: { name: "Mixed One Suit", fan: 3 },
-  winByKong: { name: "Win by Gang", fan: 2 },
+  winByGang: { name: "Win by Gang", fan: 2 },
   selfPick: { name: "Zimo (self-draw)", fan: 1 },
-  robbingKong: { name: "Robbing the Gang", fan: 1 },
+  robbingGang: { name: "Robbing the Gang", fan: 1 },
   winByLastCatch: { name: "Win by Last Catch", fan: 1 },
   fullyConcealed: { name: "Fully Concealed Hand", fan: 1 },
   noFlowers: { name: "No Flowers", fan: 1 },
   completeSeasons: { name: "Complete Seasons", fan: 2 },
   completeFlowers: { name: "Complete Flowers", fan: 2 },
   flower: { name: "Flower", fan: 1 },
-  allChow: { name: "All Chi", fan: 1 },
-  allPungs: { name: "All Pengs", fan: 3 },
+  allChi: { name: "All Chi", fan: 1 },
+  allPengs: { name: "All Pengs", fan: 3 },
   mixedOrphans: { name: "Mixed Orphans", fan: 1 },
   smallThreeDragons: { name: "Small Three Dragons", fan: 5 },
   seatWind: { name: "Seat Wind", fan: 1 },
@@ -68,19 +68,22 @@ const FAN = {
 
 export const FAN_VALUES: readonly { name: string; fan: number }[] = Object.values(FAN);
 
+/* A seven-flower win, offered when its fan meets the table minimum. */
+export const FLOWER_HAND = { name: "Flower Hand", fan: 3 } as const;
+
 const LIMIT = {
   heavenlyHand: "Heavenly Hand",
   earthlyHand: "Earthly Hand",
-  allKongs: "All Gangs",
+  allGangs: "All Gangs",
   allTerminals: "All Terminals",
   allHonors: "All Honors",
   nineGates: "Nine Gates",
-  kaanKaanHand: "Kaan Kaan Hand",
+  fourConcealedPengs: "Four Concealed Pengs",
   greatThreeDragons: "Great Three Dragons",
   greatFourWinds: "Great Four Winds",
   smallFourWinds: "Small Four Winds",
   thirteenOrphans: "Thirteen Orphans",
-  winByDoubleKong: "Win by Double Gang",
+  winByDoubleGang: "Win by Double Gang",
 } as const satisfies Record<string, string>;
 
 export const LIMIT_HAND_NAMES: readonly string[] = Object.values(LIMIT);
@@ -111,13 +114,13 @@ export function scoreHongKongHand(
     return { fan: "limit", entries: [{ name: LIMIT.earthlyHand, fan: "limit" }] };
   }
   if (context.winByDoubleGang) {
-    return { fan: "limit", entries: [{ name: LIMIT.winByDoubleKong, fan: "limit" }] };
+    return { fan: "limit", entries: [{ name: LIMIT.winByDoubleGang, fan: "limit" }] };
   }
 
   if (special) return special;
 
   if (context.gangCount === 4) {
-    return { fan: "limit", entries: [{ name: LIMIT.allKongs, fan: "limit" }] };
+    return { fan: "limit", entries: [{ name: LIMIT.allGangs, fan: "limit" }] };
   }
 
   if (isAllTerminals(counts)) {
@@ -139,7 +142,7 @@ export function scoreHongKongHand(
   }
 
   if (context.selfDrawn && context.fullyConcealed && (context.gangCount ?? 0) === 0 && isAllPengs(counts)) {
-    return { fan: "limit", entries: [{ name: LIMIT.kaanKaanHand, fan: "limit" }] };
+    return { fan: "limit", entries: [{ name: LIMIT.fourConcealedPengs, fan: "limit" }] };
   }
 
   const handLevelEntries = scoreHandLevel(counts, context);
@@ -170,10 +173,10 @@ function scoreHandLevel(counts: ArrayLike<number>, context: ScoringContext): Fan
   }
 
   if (context.selfDrawn) {
-    if (context.winByGang) entries.push(FAN.winByKong);
+    if (context.winByGang) entries.push(FAN.winByGang);
     else entries.push(FAN.selfPick);
   }
-  if (context.robbingGang) entries.push(FAN.robbingKong);
+  if (context.robbingGang) entries.push(FAN.robbingGang);
   else if (context.winByLastCatch) entries.push(FAN.winByLastCatch);
   if (context.fullyConcealed) entries.push(FAN.fullyConcealed);
 
@@ -252,10 +255,10 @@ function scoreDecomposition(melds: Meld[], context: ScoringContext): FanEntry[] 
   const entries: FanEntry[] = [];
 
   if (groups.every((meld) => meld.type === "chi")) {
-    entries.push(FAN.allChow);
+    entries.push(FAN.allChi);
   }
   if (groups.every((meld) => meld.type === "peng")) {
-    entries.push(FAN.allPungs);
+    entries.push(FAN.allPengs);
   }
   if (melds.every((meld) => meld.type !== "chi" && isTerminalOrHonor(meld.tile))) {
     entries.push(FAN.mixedOrphans);

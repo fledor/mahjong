@@ -129,7 +129,7 @@ function detect(hand: McrHand, decomposition: McrDecomposition, winningGroup: nu
       const prior = candidates.findIndex(entry => entry.id === "concealed-gang");
       if (prior >= 0) candidates.splice(prior, 1);
       add("two-melded-gangs", gangs, undefined, 6);
-      candidates[candidates.length - 1]!.name = "Concealed and Melded Kong";
+      candidates[candidates.length - 1]!.name = "Concealed and Melded Gang";
     }
   }
   for (let tile = 0; tile < physical.length; tile++) {

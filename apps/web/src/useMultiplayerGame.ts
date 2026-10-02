@@ -7,6 +7,7 @@ import {
 } from "@mahjong/rules-engine";
 import {
   DEFAULT_MATCH_CONFIG,
+  normalizeMatchConfig,
   reviveGameState,
   type ClientMessage,
   type LobbySeat,
@@ -85,7 +86,7 @@ export function useMultiplayerGame() {
     setError(null);
     setGame(createGame({}));
     setDeadlineAt(null);
-    setConfig((c) => ({ ...DEFAULT_MATCH_CONFIG, ruleset: c.ruleset, useFlowers: c.ruleset === "hongkong" }));
+    setConfig((c) => normalizeMatchConfig({ ...DEFAULT_MATCH_CONFIG, ruleset: c.ruleset }));
   }, []);
 
   const handleMessage = useCallback((message: ServerMessage) => {

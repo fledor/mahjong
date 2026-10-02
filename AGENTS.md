@@ -6,7 +6,8 @@
   (winds), `zhong`/`fa`/`bai` (dragons). Parse shorthand is `w`/`t`/`o`.
 - Melds/claims: `chi` (吃), `peng` (碰), `gang` (杠). Wins: `hu` (胡), `zimo` (自摸).
 - No Japanese or Cantonese terms in code.
-- Scoring labels stay English ("All Pungs", "Win by Kong", "Red Dragon").
+- Scoring labels are English with pinyin meld terms ("All Pengs", "Win by Gang",
+  "Red Dragon").
   `DRAGON_LABEL` separates pinyin tile identity from its English label.
 - Preserve vendored tile filenames (`Man/Sou/Pin`, `Ton/Nan/Shaa/Pei`,
   `Chun/Hatsu/Haku`).

@@ -15,7 +15,7 @@ describe("MCR scoring", () => {
     expect(new Set(MCR_PATTERNS.map(([id]) => id)).size).toBe(81);
   });
 
-  it("preserves a fixed chi instead of awarding All Pungs", () => {
+  it("preserves a fixed chi instead of awarding All Pengs", () => {
     const result = score("3w 4w 5w 3w 4w 5w dong dong dong bei bei", {}, [{ kind: "chi", tiles: ["3w", "4w", "5w"].map(parseTile), exposed: true }]);
     expect(ids(result)).toContain("pure-triple-chi");
     expect(ids(result)).not.toContain("all-pengs");
@@ -46,7 +46,7 @@ describe("MCR scoring", () => {
     expect(ids(score(hand, { winningTile: parseTile("1w") }))).not.toContain("nine-gates");
   });
 
-  it("scores disjoint concealed-gang pairs without suppressing them under Four Kongs", () => {
+  it("scores disjoint concealed-gang pairs without suppressing them under Four Gangs", () => {
     const melds: FixedMeld[] = ["dong", "nan", "xi", "bei"].map(tile => ({ kind: "gang", tiles: Array(4).fill(parseTile(tile)), exposed: false }));
     const result = score("fa fa", { winningTile: parseTile("fa"), selfDrawn: true, flowers: [34, 35, 36, 37, 38, 39, 40, 41] }, melds);
     expect(result?.totalPoints).toBe(332);
@@ -72,7 +72,7 @@ describe("MCR combination boundaries", () => {
     return { tiles: values, kind: values.length === 4 ? "gang" : values[0] === values[1] ? "peng" : "chi", exposed };
   };
 
-  it("retains two disjoint Double Pungs under All Terminals (appendix 8)", () => {
+  it("retains two disjoint Double Pengs under All Terminals (appendix 8)", () => {
     const result = score("9o 9o", { winningTile: parseTile("9o") }, ["1w 1w 1w", "9w 9w 9w", "1t 1t 1t", "9t 9t 9t"].map(t => meld(t)));
     expect(ids(result).filter(id => id === "double-peng")).toHaveLength(2);
     expect(ids(result)).not.toContain("terminal-honor-peng");
@@ -109,13 +109,13 @@ describe("MCR combination boundaries", () => {
     expect(ids(result)).not.toContain("melded-gang");
   });
 
-  it("does not award Last Tile in addition to Robbing the Kong", () => {
+  it("does not award Last Tile in addition to Robbing the Gang", () => {
     const result = score("2w 3w 4w 4t 5t 6t 7o 8o 9o 1t 2t 3t bei bei", { lastTile: true, robbingGang: true });
     expect(ids(result)).toContain("robbing-gang");
     expect(ids(result)).not.toContain("last-tile");
   });
 
-  it("awards Pure Terminal Chows only with the pair of fives", () => {
+  it("awards Pure Terminal Chis only with the pair of fives", () => {
     const result = score("1w 2w 3w 1w 2w 3w 7w 8w 9w 7w 8w 9w 4w 4w", { winningTile: parseTile("4w") });
     expect(ids(result)).not.toContain("pure-terminal-chis");
   });

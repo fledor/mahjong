@@ -265,7 +265,14 @@ describe("isWenzhouAllTriplets", () => {
 
   it("rejects any chi among the exposed melds", () => {
     const concealed = parseHand("2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan nan");
-    expect(isWenzhouAllTriplets(4, ["chi"], concealed, null, joker)).toBe(false);
+    const chi = { kind: "chi" as const, tiles: [parseTile("1w"), parseTile("2w"), parseTile("3w")] };
+    expect(isWenzhouAllTriplets(4, [chi], concealed, null, joker)).toBe(false);
+  });
+
+  it("rejects a physical joker spent in an exposed peng", () => {
+    const concealed = parseHand("2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan nan");
+    const peng = { kind: "peng" as const, tiles: [parseTile("1w"), parseTile("1w"), joker] };
+    expect(isWenzhouAllTriplets(4, [peng], concealed, null, joker)).toBe(false);
   });
 
   it("rejects a hand that needs a chi to complete (not all triplets)", () => {
@@ -395,6 +402,19 @@ describe("possibleWenzhouChis", () => {
     const melds = possibleWenzhouChis(hand, tile, joker).map((m) => [...m].sort((a, b) => a - b));
     expect(melds).toEqual([[parseTile("9w"), joker, joker].sort((a, b) => a - b)]);
   });
+
+  it("spends a single held joker only once", () => {
+    // 7o-8o-9o would need the one 9o both at its own rank and as the missing 8o.
+    expect(possibleWenzhouChis(parseHand("9o"), parseTile("7o"), joker)).toEqual([]);
+    const melds = possibleWenzhouChis(parseHand("9o 9o"), parseTile("7o"), joker);
+    expect(melds).toContainEqual([parseTile("7o"), joker, joker]);
+    expect(melds.every((meld) => meld.filter((t) => t === joker).length <= 2)).toBe(true);
+  });
+
+  it("lets White Dragon take the joker's rank so a held joker can fill another slot", () => {
+    const melds = possibleWenzhouChis(parseHand("9o bai"), parseTile("7o"), joker);
+    expect(melds).toEqual([[parseTile("7o"), joker, WHITE_DRAGON]]);
+  });
 });
 
 describe("wenzhouUniformClaimTargets", () => {
@@ -434,10 +454,13 @@ describe("wenzhouUniformMelds", () => {
     expect(melds).toHaveLength(2);
   });
 
-  it("offers only a gang for 3 real copies (a peng would spend nothing less)", () => {
+  it("offers both a gang and a peng for 3 real copies", () => {
     const hand = parseHand("1w 1w 1w");
     const melds = wenzhouUniformMelds(hand, parseTile("1w"), joker, "real");
-    expect(melds).toEqual([[parseTile("1w"), parseTile("1w"), parseTile("1w"), parseTile("1w")]]);
+    expect(melds).toEqual([
+      [parseTile("1w"), parseTile("1w"), parseTile("1w"), parseTile("1w")],
+      [parseTile("1w"), parseTile("1w"), parseTile("1w")],
+    ]);
   });
 
   it("offers a gang and a cheaper peng for 1 real copy + 2 jokers (real discard)", () => {
@@ -480,6 +503,13 @@ describe("possibleWenzhouChisFromWildcard", () => {
   it("finds nothing at all with an empty hand — no real tile anywhere to anchor any run", () => {
     const hand = new Uint8Array(34);
     expect(possibleWenzhouChisFromWildcard(hand, joker, joker)).toEqual([]);
+  });
+
+  it("does not reuse the held joker that anchors the run", () => {
+    // 8o-9o-7o: the held 9o anchors its own rank, so nothing is left to fill 8o.
+    const melds = possibleWenzhouChisFromWildcard(parseHand("9o"), joker, joker);
+    expect(melds.every((meld) => meld.filter((t) => t === joker).length <= 2)).toBe(true);
+    expect(melds).toEqual([]);
   });
 
   it("never crosses a suit boundary", () => {

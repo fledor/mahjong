@@ -17,12 +17,18 @@ a hand ends; zero rounds means endless play.
 Claims are prioritized by hu, then gang/peng, then chi, with nearest-seat
 priority within a tier. The first undecided claimant in each tier can act
 simultaneously. A submitted lower-priority claim remains provisional while
-a higher-priority claimant can override it. Drivers recheck current state
+a higher-priority claimant can override it; undecided claims it already
+outranks are withdrawn. Drivers recheck current state
 before a delayed automatic action.
 
-Normal draws consume the head of the wall. Flowers and gangs draw
-replacements from its tail. Hong Kong and simplified Wenzhou use the whole
-wall; canonical Wenzhou can reserve its last 16 tiles.
+Normal draws consume the head of the wall. Flowers, including those dealt,
+and gangs draw replacements from its tail. Hong Kong and MCR use the whole
+wall; Wenzhou keeps its joker indicator out of play and can reserve its last
+16 tiles. Every ruleset requires a replacement tile for a gang, offers peng
+as well as gang to a seat holding three copies of a discard, and allows a
+concealed or added gang only on a turn that began with a draw. Hong Kong's
+seven-flower win scores three fan and is offered only when that meets the
+table minimum.
 
 ## Solo and multiplayer
 

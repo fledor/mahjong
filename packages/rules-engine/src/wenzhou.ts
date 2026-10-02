@@ -83,31 +83,43 @@ function wildcardTiles(
   return fromJoker === count ? tiles : null;
 }
 
-function fillChiSlots(
+/* Fill every chi slot except the discard's. A slot of the joker's rank takes White Dragon, then a
+ * physical joker at its own rank; any other slot takes a real copy, then a joker. Each physical
+ * tile is spent once. A held joker at its own rank stays available when wildcard funding is
+ * restricted, matching peng and gang claims of the joker's identity. */
+function fillChi(
   concealed: ArrayLike<number>,
-  slots: TileId[],
+  start: TileId,
+  discardSlot: number,
+  discard: TileId,
   jokerTile: TileId,
-  restrictToReal = false,
+  restrictToReal: boolean,
 ): TileId[] | null {
-  if (slots.length === 0) return [];
-  if (restrictToReal) return null;
-  const whites = jokerTile === WHITE_DRAGON ? 0 : concealed[WHITE_DRAGON]!;
-  const jokers = concealed[jokerTile]!;
-  const result: TileId[] = [];
-  let whiteLeft = whites;
-  let jokerLeft = jokers;
-  for (const slot of slots) {
-    if (slot === jokerTile && whiteLeft > 0) {
-      result.push(WHITE_DRAGON);
-      whiteLeft--;
-    } else if (jokerLeft > 0) {
-      result.push(jokerTile);
-      jokerLeft--;
-    } else {
-      return null;
-    }
+  let whites = restrictToReal || jokerTile === WHITE_DRAGON ? 0 : concealed[WHITE_DRAGON]!;
+  let jokers = concealed[jokerTile]!;
+  const meld = [start, start + 1, start + 2];
+  meld[discardSlot] = discard;
+  let jokerSlot: number | null = null;
+  for (let slot = 0; slot < 3; slot++) {
+    const rank = start + slot;
+    if (slot === discardSlot) continue;
+    if (rank === jokerTile) jokerSlot = slot;
+    else if (concealed[rank]! > 0) meld[slot] = rank;
+    else if (!restrictToReal && jokers > 0) {
+      meld[slot] = jokerTile;
+      jokers--;
+    } else return null;
   }
-  return result;
+  if (jokerSlot !== null) {
+    if (whites > 0) {
+      meld[jokerSlot] = WHITE_DRAGON;
+      whites--;
+    } else if (jokers > 0) {
+      meld[jokerSlot] = jokerTile;
+      jokers--;
+    } else return null;
+  }
+  return meld;
 }
 
 export function possibleWenzhouChis(
@@ -120,13 +132,8 @@ export function possibleWenzhouChis(
   const melds: TileId[][] = [];
   for (const start of [tile - 2, tile - 1, tile]) {
     if (start < 0 || !canStartChi(start)) continue;
-    const members = [start, start + 1, start + 2];
-    const missing = members.filter((m) => m !== tile && concealed[m]! <= 0);
-    const fillers = fillChiSlots(concealed, missing, jokerTile, restrictToReal);
-    if (fillers === null) continue;
-    let nextFiller = 0;
-    const meld = members.map((m) => (m === tile || concealed[m]! > 0 ? m : fillers[nextFiller++]!));
-    melds.push(meld);
+    const meld = fillChi(concealed, start, tile - start, tile, jokerTile, restrictToReal);
+    if (meld !== null) melds.push(meld);
   }
   return melds;
 }
@@ -167,14 +174,11 @@ export function wenzhouUniformMelds(
           ];
 
   for (const { identity, discardFirst } of identities) {
-    const real = concealed[identity]!;
-    const gang = spendForIdentity(concealed, identity, 3, jokerTile, restrictToReal);
-    if (gang !== null) {
-      melds.push(discardFirst ? [tile, ...gang] : [...gang, tile]);
-    }
-    const peng = spendForIdentity(concealed, identity, 2, jokerTile, restrictToReal);
-    if (peng !== null && (gang === null || 2 - Math.min(2, real) < 3 - Math.min(3, real))) {
-      melds.push(discardFirst ? [tile, ...peng] : [...peng, tile]);
+    for (const spent of [
+      spendForIdentity(concealed, identity, 3, jokerTile, restrictToReal),
+      spendForIdentity(concealed, identity, 2, jokerTile, restrictToReal),
+    ]) {
+      if (spent !== null) melds.push(discardFirst ? [tile, ...spent] : [...spent, tile]);
     }
   }
   return melds;
@@ -190,19 +194,12 @@ export function possibleWenzhouChisFromWildcard(
   const melds: TileId[][] = [];
   for (let start = 0; start < concealed.length; start++) {
     if (!canStartChi(start)) continue;
-    const members = [start, start + 1, start + 2];
     for (let wildcardSlot = 0; wildcardSlot < 3; wildcardSlot++) {
-      if (onlyJokerSlot && members[wildcardSlot] !== jokerTile) continue;
-      const others = members.filter((_, i) => i !== wildcardSlot);
-      if (!others.some((m) => concealed[m]! > 0)) continue;
-      const missing = others.filter((m) => concealed[m]! <= 0);
-      const fillers = fillChiSlots(concealed, missing, jokerTile, restrictToReal);
-      if (fillers === null) continue;
-      let nextFiller = 0;
-      const meld = members.map((m, i) =>
-        i === wildcardSlot ? discardedWildcard : concealed[m]! > 0 ? m : fillers[nextFiller++]!,
-      );
-      melds.push(meld);
+      if (onlyJokerSlot && start + wildcardSlot !== jokerTile) continue;
+      const anchored = [0, 1, 2].some((slot) => slot !== wildcardSlot && concealed[start + slot]! > 0);
+      if (!anchored) continue;
+      const meld = fillChi(concealed, start, wildcardSlot, discardedWildcard, jokerTile, restrictToReal);
+      if (meld !== null) melds.push(meld);
     }
   }
   return melds;
@@ -311,12 +308,12 @@ function searchEightPairs(counts: Uint8Array, wildcards: number, groupsLeft: num
 
 export function isWenzhouAllTriplets(
   concealedMelds: number,
-  exposedMeldKinds: readonly ("chi" | "peng" | "gang")[],
+  melds: readonly { kind: "chi" | "peng" | "gang"; tiles: readonly TileId[] }[],
   concealed: ArrayLike<number>,
   winningTile: TileId | null,
   jokerTile: TileId,
 ): boolean {
-  if (exposedMeldKinds.some((k) => k === "chi")) return false;
+  if (melds.some((m) => m.kind === "chi" || m.tiles.includes(jokerTile))) return false;
   const counts = Uint8Array.from(concealed);
   if (winningTile !== null) counts[winningTile]!++;
   if (counts[jokerTile]! > 0) return false;

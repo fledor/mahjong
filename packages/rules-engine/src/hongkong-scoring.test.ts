@@ -244,7 +244,7 @@ describe("scoreHongKongHand", () => {
       expect(names(score!.entries)).toEqual(["All Terminals"]);
     });
 
-    it("scores Kaan Kaan (坎坎糊) as a limit hand when concealed + self-picked", () => {
+    it("scores Four Concealed Pengs (坎坎胡) as a limit hand when concealed + self-picked", () => {
       const hand = parseHand("1w 1w 1w 2w 2w 2w 3w 3w 3w 4w 4w 4w 5w 5w");
       const score = scoreHongKongHand(hand, {
         ...silent,
@@ -252,7 +252,7 @@ describe("scoreHongKongHand", () => {
         fullyConcealed: true,
       });
       expect(score?.fan).toBe("limit");
-      expect(names(score!.entries)).toEqual(["Kaan Kaan Hand"]);
+      expect(names(score!.entries)).toEqual(["Four Concealed Pengs"]);
     });
 
     it("scores mixed orphans (花幺) at 1 fan alongside all pengs", () => {

@@ -32,6 +32,23 @@ export const DEFAULT_MATCH_CONFIG: MatchConfig = {
   wenzhouRules: SIMPLIFIED_WENZHOU_RULES,
 };
 
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const isInteger = (v: unknown, min: number, max: number) => typeof v === "number" && Number.isInteger(v) && v >= min && v <= max;
+const BOOLEAN_SETTINGS = ["useFlowers", "noFlowersBonus", "halfSpicy", "consecutiveDealerBonus", "timersEnabled"] as const;
+
+export function isMatchConfig(v: unknown): v is MatchConfig {
+  return isObject(v) &&
+    (v.ruleset === "hongkong" || v.ruleset === "wenzhou" || v.ruleset === "mcr") &&
+    isInteger(v.minFan, 0, v.ruleset === "mcr" ? 8 : 5) &&
+    isInteger(v.gameLengthRounds, 0, 8) &&
+    [5, 8, 10, 13].includes(v.fanCap as number) &&
+    isInteger(v.timeBankSeconds, 5, 60) &&
+    isInteger(v.timeBankIncrementSeconds, 0, 10) &&
+    BOOLEAN_SETTINGS.every((k) => typeof v[k] === "boolean") &&
+    isObject(v.wenzhouRules) &&
+    Object.keys(SIMPLIFIED_WENZHOU_RULES).every((k) => typeof (v.wenzhouRules as Record<string, unknown>)[k] === "boolean");
+}
+
 export function matchIsOver(
   game: GameState,
   gameLengthRounds: number,
@@ -44,6 +61,12 @@ export function matchIsOver(
 }
 
 export function normalizeMatchConfig(config: MatchConfig): MatchConfig {
-  if (config.ruleset !== "mcr") return config;
-  return { ...config, minFan: 8, useFlowers: true, noFlowersBonus: false, halfSpicy: false, consecutiveDealerBonus: false };
+  switch (config.ruleset) {
+    case "mcr":
+      return { ...config, minFan: 8, useFlowers: true, noFlowersBonus: false, halfSpicy: false, consecutiveDealerBonus: false };
+    case "wenzhou":
+      return { ...config, useFlowers: false, noFlowersBonus: false };
+    case "hongkong":
+      return config;
+  }
 }
