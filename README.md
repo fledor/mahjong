@@ -1,14 +1,29 @@
-# Mahjong
+<p align="center">
+  <img src="docs/images/tiles.png" alt="A row of mahjong tiles: terminals, winds, dragons and flowers" width="720">
+</p>
 
-Mahjong in the browser, solo against bots or online with friends, in Hong
-Kong, Wenzhou, and MCR (Mahjong Competition Rules) variants. Play it at
-[mahjong.fledor.com](https://mahjong.fledor.com).
+<h1 align="center">Mahjong</h1>
+
+<p align="center">
+  Hong Kong, Wenzhou, and MCR mahjong in the browser, solo against bots or online with friends.<br>
+  <a href="https://mahjong.fledor.com">Play at mahjong.fledor.com</a>
+</p>
+
+<p align="center">
+  <img src="docs/images/board-desktop.jpg" alt="A Hong Kong hand in progress on the desktop board" width="860">
+</p>
+
+<p align="center">
+  <img src="docs/images/board-portrait.jpg" alt="A Hong Kong hand on a phone in portrait" height="460">
+  &nbsp;
+  <img src="docs/images/score-card.jpg" alt="A score card listing fan, points and payments" height="460">
+</p>
 
 ## Features
 
 - Three rulesets: Hong Kong old-style fan scoring, Wenzhou with a joker and
-  17-tile hands, and MCR with its 81 patterns and eight-point minimum. See
-  [the rules](docs/rules.md).
+  17-tile hands, and MCR (Mahjong Competition Rules) with its 81 patterns
+  and eight-point minimum. See [the rules](docs/rules.md).
 - Solo play against three bots, and online rooms with invite links,
   reconnects, bot-filled seats, and optional decision clocks. Rooms need no
   accounts and expire after 30 minutes without a connected player.
@@ -20,6 +35,10 @@ Kong, Wenzhou, and MCR (Mahjong Competition Rules) variants. Play it at
   rule reference, and a Hong Kong tutorial.
 - Desktop, mobile portrait, and mobile landscape layouts. Installed as a PWA,
   solo play works offline.
+
+<p align="center">
+  <img src="docs/images/board-wenzhou.jpg" alt="A Wenzhou hand with 17 tiles and the revealed joker" width="860">
+</p>
 
 ## Repository
 
@@ -88,4 +107,5 @@ Physical-device checks use the [manual matrix](docs/device-checks.md).
 - [Contributor guidelines](AGENTS.md)
 
 Tile-art and font licenses are retained in the notices under
-[`apps/web/public`](apps/web/public).
+[`apps/web/public`](apps/web/public). The screenshots include the flower
+and season art by Cangjie6 (Dewclouds), CC BY-SA 4.0, via Wikimedia Commons.
