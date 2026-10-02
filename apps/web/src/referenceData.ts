@@ -191,7 +191,7 @@ export const PATTERN_INFO: Record<string, PatternInfo> = {
   },
 };
 
-export const SETTING_INFO: Record<string, PatternInfo> = {
+const GENERAL_SETTING_INFO: Record<string, PatternInfo> = {
   minFan: {
     tiles: [],
     description: "Minimum fan needed to declare a win. 3 is the standard Hong Kong old-style threshold.",
@@ -242,159 +242,104 @@ export const SETTING_INFO: Record<string, PatternInfo> = {
     description:
       "This engine's own default: every canonical rule below off. Turning it off switches every canonical rule on at once — each still toggles independently either way.",
   },
+};
+
+export type WenzhouOption = keyof Omit<WenzhouRules, "simplified">;
+
+export interface WenzhouOptionInfo {
+  label: string;
+  description: string;
+  /* Has no effect unless scoring tiers are on. */
+  needsScoringTiers?: boolean;
+}
+
+export const WENZHOU_OPTIONS: Record<WenzhouOption, WenzhouOptionInfo> = {
   niuPairRestriction: {
-    tiles: [],
-    description: "牛 (Niu): you can't claim a discard to win if a wildcard completes the pair — must self-draw instead.",
+    label: "Pair restriction (牛)",
+    description: "You can't claim a discard to win if a wildcard completes the pair — that only wins on a self-draw.",
   },
   deadWall: {
-    tiles: [],
-    description: "留牌 (Pi Shan): the last 16 tiles (8 stacks) are set aside — an exhaustive draw once the rest run out, instead of playing through the whole wall.",
+    label: "Dead wall (留牌)",
+    description: "The wall's last 16 tiles (8 stacks) are set aside. Once the rest run out, the hand is a draw.",
   },
   noDiscardingWildcards: {
-    tiles: [],
-    description: "A wildcard can never be discarded — unless it's the only tile left in hand to discard at all.",
+    label: "No discarding wildcards",
+    description: "A wildcard can't be discarded — unless it's the only tile left in your hand to discard.",
   },
   allowWildcardGangUpgrade: {
-    tiles: [],
-    description: "Optional house rule, off in both presets: allows a held joker to promote an exposed peng to a gang. Requires No wildcard claims to be off.",
+    label: "Joker gang promotion (house rule)",
+    description: "A held joker may promote an exposed peng to a gang. Off in both presets; has no effect while No wildcard claims is on.",
   },
   noWildcardClaims: {
-    tiles: [],
+    label: "No wildcard claims",
     description:
-      "A held wildcard can only complete your own concealed hand, never fund a peng/chi/gang claimed off someone else's discard, or upgrade an exposed peng to a gang.",
+      "A held wildcard can only complete your own concealed hand — never a peng/chi/gang claimed off someone else's discard, or an upgrade from peng to gang.",
   },
   discardPriority: {
-    tiles: [],
-    description: "Honor tiles (winds/dragons) must be discarded before any suited tile while you still hold one.",
+    label: "Discard priority (honors first)",
+    description: "While you hold any wind or dragon tile, you must discard one of those before a numbered tile.",
   },
   threeWildcardAutowin: {
-    tiles: [],
+    label: "3-wildcard autowin",
     description: "Holding 3 physical wildcards in hand at once is an immediate win.",
   },
   scoringTiers: {
-    tiles: [],
+    label: "Scoring tiers (记盘)",
     description:
-      "记盘 (Ji Pan): replaces flat win-count scoring with Soft(1x)/Hard(2x)/Double-Limit(4x) hand multipliers on a dealer-progression base stake (2→4→6→8). Also changes dealer retention: an exhaustive draw with any exposed gang no longer keeps the dealer. Caishen Qian, San Bei, and Maidi/Dingdi all need this on to do anything.",
+      "Wins score Soft (1×), Hard (2×), or Double-Limit (4×) on a base stake that rises 2→4→6→8 the longer the dealer keeps the deal. An exhaustive draw with an exposed gang passes the deal. Caishen Qian, San Bei, and Maidi/Dingdi need this on.",
   },
   caishenQian: {
-    tiles: [],
+    label: "Caishen Qian (财神钱)",
     description:
-      "财神钱: every seat holding a physical wildcard collects held × base stake from each other seat once the hand ends, doubled on a Double-Limit win. Needs Scoring Tiers on.",
+      "Whoever holds a wildcard at the end of the hand collects (wildcards held × base stake) from every other seat, doubled on a Double-Limit win.",
+    needsScoringTiers: true,
   },
   maidiDingdi: {
-    tiles: [],
+    label: "Maidi / Dingdi (买底/顶底)",
     description:
-      "买底/顶底: before each hand, the dealer may raise the base stake by one step; any non-dealer may counter, collecting that same step from the dealer if the dealer doesn't win. Needs Scoring Tiers on.",
+      "Before each hand, the dealer may raise the base stake by one step. Any non-dealer may counter, collecting that same step from the dealer if the dealer doesn't win.",
+    needsScoringTiers: true,
   },
   sanBei: {
-    tiles: [],
+    label: "San Bei (三背)",
     description:
-      "三背: The dealer claiming your discard gives you 1 point for a chi or peng and 2 for a gang, plus 1 when the dealer promotes that peng. At 3 points, if the dealer wins, you pay what every non-dealer would have owed, split with any other seat at 3. Needs Scoring Tiers on.",
+      "The dealer claiming your discard gives you 1 point for a chi or peng and 2 for a gang, plus 1 when the dealer promotes that peng. At 3 points, if the dealer wins, you pay what every non-dealer would have owed, split with any other seat at 3.",
+    needsScoringTiers: true,
   },
 };
 
-
-export const WENZHOU_RULE_ROWS_LEFT: { key: keyof Omit<WenzhouRules, "simplified">; label: string }[] = [
-  { key: "niuPairRestriction", label: "Pair restriction (牛)" },
-  { key: "deadWall", label: "Dead wall (留牌)" },
-  { key: "noDiscardingWildcards", label: "No discarding wildcards" },
+/* Settings columns. The joker-promotion house rule sits under the left column's options. */
+export const WENZHOU_RULE_ROWS_LEFT: WenzhouOption[] = ["niuPairRestriction", "deadWall", "noDiscardingWildcards", "allowWildcardGangUpgrade"];
+export const WENZHOU_RULE_ROWS_RIGHT: WenzhouOption[] = [
+  "noWildcardClaims",
+  "discardPriority",
+  "threeWildcardAutowin",
+  "scoringTiers",
+  "caishenQian",
+  "maidiDingdi",
+  "sanBei",
 ];
 
-export const WENZHOU_RULE_ROWS_RIGHT: { key: keyof Omit<WenzhouRules, "simplified">; label: string }[] = [
-  { key: "noWildcardClaims", label: "No wildcard claims" },
-  { key: "discardPriority", label: "Discard priority (honors first)" },
-  { key: "threeWildcardAutowin", label: "3-wildcard autowin" },
-  { key: "scoringTiers", label: "Scoring tiers (记盘)" },
-  { key: "caishenQian", label: "Caishen Qian (财神钱)" },
-  { key: "maidiDingdi", label: "Maidi / Dingdi (买底/顶底)" },
-  { key: "sanBei", label: "San Bei (三背)" },
+/* The canonical options the Simplified switch turns on and off together. */
+export const CANONICAL_OPTIONS: WenzhouOption[] = [...WENZHOU_RULE_ROWS_LEFT, ...WENZHOU_RULE_ROWS_RIGHT].filter(
+  (option) => option !== "allowWildcardGangUpgrade",
+);
+
+/* Reference groups for enabled options; groups with nothing enabled are hidden. */
+export const WENZHOU_RULE_GROUPS: { groupKey: string; title: string; options: WenzhouOption[] }[] = [
+  { groupKey: "wildcards", title: "WILDCARD RULES", options: ["noDiscardingWildcards", "noWildcardClaims", "allowWildcardGangUpgrade", "threeWildcardAutowin"] },
+  { groupKey: "handAndWall", title: "HAND & WALL", options: ["niuPairRestriction", "deadWall", "discardPriority"] },
+  { groupKey: "scoring", title: "SCORING", options: ["scoringTiers", "caishenQian"] },
+  { groupKey: "betting", title: "BETTING & PENALTIES", options: ["maidiDingdi", "sanBei"] },
 ];
 
-export const WENZHOU_RULE_ROWS = [...WENZHOU_RULE_ROWS_LEFT, ...WENZHOU_RULE_ROWS_RIGHT];
-
-export const WENZHOU_RULE_GROUPS: {
-  groupKey: string;
-  title: string;
-  rules: { key: keyof Omit<WenzhouRules, "simplified">; label: string; description: string }[];
-}[] = [
-  {
-    groupKey: "wildcards",
-    title: "WILDCARD RULES",
-    rules: [
-      {
-        key: "noDiscardingWildcards",
-        label: "No discarding wildcards",
-        description: "A wildcard can't be discarded — unless it's the only tile left in your hand to discard.",
-      },
-      {
-        key: "noWildcardClaims",
-        label: "No wildcard claims",
-        description:
-          "A held wildcard can only complete your own concealed hand — never a peng/chi/gang claimed off someone else's discard, or an upgrade from peng to gang.",
-      },
-      {
-        key: "threeWildcardAutowin",
-        label: "3-wildcard autowin",
-        description: "Holding 3 physical wildcards in hand at once is an immediate win.",
-      },
-    ],
-  },
-  {
-    groupKey: "handAndWall",
-    title: "HAND & WALL",
-    rules: [
-      {
-        key: "niuPairRestriction",
-        label: "Pair restriction (牛)",
-        description:
-          "You can't claim a discard to win if a wildcard completes the pair — that only wins on a self-draw.",
-      },
-      {
-        key: "deadWall",
-        label: "Dead wall (留牌)",
-        description: "The wall's last 16 tiles (8 stacks) are set aside. Once the rest run out, the hand is a draw.",
-      },
-      {
-        key: "discardPriority",
-        label: "Discard priority",
-        description: "While you hold any wind or dragon tile, you must discard one of those before a numbered tile.",
-      },
-    ],
-  },
-  {
-    groupKey: "scoring",
-    title: "SCORING",
-    rules: [
-      {
-        key: "scoringTiers",
-        label: "Scoring tiers (记盘)",
-        description:
-          "Wins score Soft (1×), Hard (2×), or Double-Limit (4×) on a base stake that rises 2→4→6→8 the longer the dealer keeps the deal, capped at 8.",
-      },
-      {
-        key: "caishenQian",
-        label: "Caishen Qian (财神钱)",
-        description:
-          "Whoever holds a wildcard at the end of the hand collects (wildcards held × base stake) from every other seat, doubled on a Double-Limit win.",
-      },
-    ],
-  },
-  {
-    groupKey: "betting",
-    title: "BETTING & PENALTIES",
-    rules: [
-      {
-        key: "maidiDingdi",
-        label: "Maidi / Dingdi (买底/顶底)",
-        description:
-          "Before each hand, the dealer may raise the base stake by one step. Any non-dealer may counter, collecting that same step from the dealer if the dealer doesn't win.",
-      },
-      {
-        key: "sanBei",
-        label: "San Bei (三背)",
-        description:
-          "The dealer claiming your discard gives you 1 point for a chi or peng and 2 for a gang, plus 1 when the dealer promotes that peng. At 3 points, if the dealer wins, you pay what every non-dealer would have owed, split with any other seat at 3.",
-      },
-    ],
-  },
-];
+/* Help text for every match setting, keyed by setting. */
+export const SETTING_INFO: Record<string, PatternInfo> = {
+  ...GENERAL_SETTING_INFO,
+  ...Object.fromEntries(
+    Object.entries(WENZHOU_OPTIONS).map(([key, info]) => [
+      key,
+      { tiles: [], description: info.needsScoringTiers ? `${info.description} Needs Scoring Tiers on.` : info.description },
+    ]),
+  ),
+};

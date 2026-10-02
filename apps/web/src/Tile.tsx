@@ -44,7 +44,6 @@ export function Tile({
   dir = "up",
   highlight = false,
   dimmed = false,
-  onClick,
   onMouseEnter,
   onMouseLeave,
   style,
@@ -56,7 +55,6 @@ export function Tile({
   dir?: "up" | "left" | "right";
   highlight?: boolean;
   dimmed?: boolean;
-  onClick?: () => void;
   onMouseEnter?: () => void;
   onMouseLeave?: () => void;
   style?: CSSProperties;
@@ -111,7 +109,6 @@ export function Tile({
         justifyContent: "center",
         overflow: "hidden",
         transition: dimTransition,
-        cursor: onClick ? "pointer" : undefined,
       };
 
   const isFlower = suit === "h" && FLOWER_SVG[ch] != null;
@@ -124,10 +121,8 @@ export function Tile({
   return (
     <div
       style={{ ...boxStyle, ...style }}
-      onClick={onClick}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
-      role={onClick ? "button" : undefined}
       aria-label={faceDown ? "concealed tile" : suit === "h" ? ch : `${suit} ${n}`}
     >
       {svgName && (

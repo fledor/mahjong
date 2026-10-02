@@ -24,7 +24,7 @@ export function McrReference({ isMobile }: { isMobile: boolean }) {
           </button>
           {!isMobile && active === id && <PatternTooltip {...mcrPatternInfo(id)} placement="below" />}
         </li>
-        {isMobile && active === id && <InlinePatternDetail {...mcrPatternInfo(id)} onToggle={() => setPinned(null)} />}
+        {isMobile && active === id && <InlinePatternDetail {...mcrPatternInfo(id)} />}
       </Fragment>)}
     </ul>
   </div>;

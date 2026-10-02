@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { TileId } from "@mahjong/rules-engine";
 import { Tile } from "./Tile";
 import { tileFace } from "./tileArt";
@@ -107,11 +107,13 @@ function AmbientTile({
   const [delays, setDelays] = useState(() => randomCellDelays(AMBIENT_ASSEMBLE_RANGE[1]));
   // Share live phase and timers with the effect that interrupts the natural cycle.
   const phaseRef = useRef(phase);
-  phaseRef.current = phase;
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   // Keep the latest overlap measurement without restarting the animation effect.
   const checkOverlapRef = useRef(checkOverlap);
-  checkOverlapRef.current = checkOverlap;
+  useLayoutEffect(() => {
+    phaseRef.current = phase;
+    checkOverlapRef.current = checkOverlap;
+  });
 
   useEffect(() => {
     let cancelled = false;

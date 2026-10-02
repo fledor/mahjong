@@ -10,8 +10,8 @@ function OverlayCard({
   children: ReactNode;
 }) {
   return (
-    <div className="win-overlay" onClick={onClose}>
-      <div className={className} onClick={(e) => e.stopPropagation()}>
+    <div className="win-overlay" role="presentation" onClick={onClose}>
+      <div className={className} role="presentation" onClick={(e) => e.stopPropagation()}>
         {children}
       </div>
     </div>

@@ -1,4 +1,4 @@
-import type { TileId } from "@mahjong/rules-engine";
+import type { PlayerState, TileId } from "@mahjong/rules-engine";
 
 export function tilesFromCounts(counts: ArrayLike<number>): TileId[] {
   const tiles: TileId[] = [];
@@ -18,4 +18,8 @@ export function orderHand(
   tiles.splice(idx, 1);
   tiles.push(drawnTile!);
   return { tiles, drawnIndex: tiles.length - 1 };
+}
+
+export function concealedCount(player: PlayerState): number {
+  return player.concealed.reduce((sum, n) => sum + n, 0);
 }

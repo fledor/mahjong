@@ -131,25 +131,26 @@ copies, including when a pair and a chi share a tile identity.
 
 ## Web modules
 
-- `App.tsx`: setup flow, game-board composition, and player interactions.
-- `useBoardScale.ts`: board, hand, and opponent-list measurement and scaling.
-- `useViewport.ts`: responsive queries, card fitting, fullscreen, and orientation.
-- `referenceData.ts`: scoring examples, settings explanations, and rule groups.
-- `PatternTooltip.tsx`: floating examples, inline mobile details, and hand hints. The below/
-  below-center placements (settings rows, the ruleset picker) portal to `document.body` with fixed
-  pixel coordinates rather than staying in place — a small popup like settings is often too short
-  to hold one, and floating free of that container (clamped to the viewport, z-index above every
-  overlay) is the fix, not shrinking or scrolling in place. Getting the coordinates still needs the
-  CSS anchor classes: the first render places the real (invisible) element in its normal DOM
-  position so a layout effect can measure where they'd put it, deciding whether it needs to flip
-  (below-to-above) by toggling the flipped class directly on the element and re-measuring — the
-  pre-flip rect doesn't describe the post-flip position, and a state-round-trip re-measure would
-  bake in whatever shift the first pass already applied — before switching to the portaled,
-  explicitly positioned, visible render for good. The `left` placement (hand hints, fan lists)
-  keeps the simpler in-place, CSS-anchored positioning; none of its callers have needed the escape.
-- `AmbientTileLayer.tsx`: menu background animation.
-- `Overlays.tsx`: About, reference, and confirmation dialogs.
-- `Tile.tsx`, `tileArt.ts`, and label utilities: tile faces and optional labels.
+| Module | Responsibility |
+| --- | --- |
+| `App.tsx` | Mode and ruleset selection, game hooks, start transition and overlays |
+| `SetupScreen.tsx`, `OnlineLobby.tsx`, `MatchSettings.tsx` | Mode picker, lobby and match settings |
+| `TableBoard.tsx` | Desktop and portrait board |
+| `MobileLandscapeBoard.tsx` | Fixed-design mobile landscape board |
+| `boardView.ts` | Turn state, legal actions and status shared by both boards |
+| `gameChrome.ts` | Shared board props, and the context for display preferences and screen actions |
+| `ActionOverlay.tsx`, `BoardPieces.tsx`, `DiscardZone.tsx`, `OpponentPanel.tsx` | Board components |
+| `useDiscardFlash.ts` | Discard animation and sound |
+| `WinBanner.tsx` | Hand and match results |
+| `RuleReference.tsx`, `referenceTopics.ts`, `referenceData.ts` | Rule reference panels and their data |
+| `useBoardScale.ts`, `useViewport.ts` | Board measurement, responsive queries and fullscreen |
+| `PatternTooltip.tsx` | Pattern examples and hand hints |
+
+Below-placed tooltips (settings rows, the ruleset picker) portal to
+`document.body` at fixed coordinates so they can escape short containers.
+A first invisible render measures the anchored position and flips the
+tooltip above when needed, then the portaled render takes over. The `left`
+placement stays anchored in place.
 
 ## Layout constraints
 
@@ -159,9 +160,9 @@ surrounding board. Portrait reserves three full-width hand rows, then fits
 the board into the remaining height. Landscape uses a single hand row and
 places opponents beside the felt.
 
-Board scaling uses untransformed dimensions. The hand and landscape
-opponent list receive independent nested scales within their own width
-and height budgets. Measurements must run when the board subtree mounts,
+Board scaling uses untransformed dimensions. On mobile portrait the hand
+receives its own nested scale within its width and height budget. Mobile
+landscape renders a fixed-design card scaled to fit the viewport. Measurements must run when the board subtree mounts,
 including after the menu's despawn phase. Content changes and viewport
 changes both require measurement.
 

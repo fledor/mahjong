@@ -279,5 +279,5 @@ export function useTileDrag({
     [onTap, onDrop, reset, beginDrag, onDragEnd, getHoverIndex],
   );
 
-  return { drag, collapsed, hoverGapIndex, handlers, cancel: reset, cloneRef: setCloneRef };
+  return { drag, collapsed, hoverGapIndex, handlers, cancel: reset, attachClone: setCloneRef };
 }

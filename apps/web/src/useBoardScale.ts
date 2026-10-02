@@ -16,24 +16,10 @@ const MIN_BOARD_SCALE = 0.3;
 /* Reserve each desktop corner's width, inset, and gap beside the centered board. */
 export const CORNER_RESERVE_WIDTH = 240 + 20 + 20;
 
-export const MOBILE_CORNER_RESERVE_WIDTH = 130 + 36;
-
-export const MOBILE_LANDSCAPE_RIGHT_RESERVE_WIDTH = 68;
-
-export const MOBILE_LANDSCAPE_LEFT_GAP = 24;
-
-export const MOBILE_LANDSCAPE_HAND_RIGHT_RESERVE_WIDTH = 24;
-
-const MOBILE_LANDSCAPE_OPP_MAX_RATIO = 1.6;
-
-export const MOBILE_LANDSCAPE_HAND_GAP = 45;
-
 export const MOBILE_PORTRAIT_HAND_GAP = 100;
 
 /* Keep mobile hand tiles readable when the board must shrink to fit. */
 export const MOBILE_HAND_MIN_SCALE = 0.8;
-
-export const MOBILE_LANDSCAPE_HAND_MIN_SCALE = 1.3;
 
 /* Cap extra portrait spacing on tall displays. */
 const PORTRAIT_GAP_BOOST_MAX = 140;
@@ -57,8 +43,6 @@ export function useBoardScale(
   topBarRef: RefObject<HTMLDivElement | null> | null,
   enableLegibilityBoost: boolean,
   boardWidthRef: RefObject<HTMLDivElement | null> | null,
-  landscapeRightReserve: number | null,
-  oppListRef: RefObject<HTMLDivElement | null> | null,
   handGap: number,
   /* Portrait hand geometry in unscaled layout pixels. */
   maxHand: number,
@@ -69,7 +53,7 @@ export function useBoardScale(
   handPadY: number,
   drawnGap: number,
 ): { handRowTiles: number | null } {
-  const isPortrait = boardWidthRef !== null && landscapeRightReserve === null;
+  const isPortrait = boardWidthRef !== null;
   const handRowTiles = isPortrait ? Math.ceil(maxHand / 3) : null;
   useEffect(() => {
     const update = () => {
@@ -116,17 +100,8 @@ export function useBoardScale(
       // Nested scales multiply, so divide the desired hand scale by the board scale.
       let effectiveHandScale = handMinScale === null ? scale : Math.max(handMinScale, scale);
       const handEl = handRowRef?.current;
-      const handFooterElForWidth = handFooterRef?.current;
-      if (handEl && handEl.offsetWidth > 0) {
-        if (landscapeRightReserve !== null && handFooterElForWidth) {
-          const handStartLeft = handFooterElForWidth.getBoundingClientRect().left;
-          const viewportWidthPx = window.innerWidth;
-          const maxHandRowWidth = Math.max(1, viewportWidthPx - landscapeRightReserve - handStartLeft);
-          effectiveHandScale = Math.min(effectiveHandScale, maxHandRowWidth / handEl.offsetWidth);
-        } else {
-          effectiveHandScale = availableWidth / handEl.offsetWidth;
-        }
-      }
+      // Portrait fills the available width rather than only capping growth.
+      if (handEl && handEl.offsetWidth > 0) effectiveHandScale = availableWidth / handEl.offsetWidth;
       // Cap downward hand growth by the remaining viewport height.
       const spareHeight =
         handTop !== null
@@ -149,25 +124,6 @@ export function useBoardScale(
         ? Math.min(Math.max(MOBILE_LEGIBILITY_MIN_SCALE, scale) / scale, MOBILE_LEGIBILITY_MAX_RATIO)
         : 1;
       document.documentElement.style.setProperty("--mobile-legibility-boost", String(legibilityRatio));
-      let oppScaleRatio = 1;
-      const oppListEl = oppListRef?.current;
-      const handFooterElForOpp = handFooterRef?.current;
-      if (oppListEl && oppListEl.offsetWidth > 0 && oppListEl.offsetHeight > 0 && boardWidthRef) {
-        const oppListRect = oppListEl.getBoundingClientRect();
-        const viewportWidthPx = window.visualViewport?.width ?? window.innerWidth;
-        const maxOppListWidth = Math.max(1, viewportWidthPx - MOBILE_LANDSCAPE_RIGHT_RESERVE_WIDTH - oppListRect.left);
-        const widthAbsScale = maxOppListWidth / oppListEl.offsetWidth;
-        const maxOppListHeight = handFooterElForOpp
-          ? Math.max(1, handFooterElForOpp.getBoundingClientRect().top - oppListRect.top - 10)
-          : Infinity;
-        const heightAbsScale = maxOppListHeight / oppListEl.offsetHeight;
-        const effectiveOppScale = Math.max(
-          scale,
-          Math.min(widthAbsScale, heightAbsScale, scale * MOBILE_LANDSCAPE_OPP_MAX_RATIO),
-        );
-        oppScaleRatio = effectiveOppScale / scale;
-      }
-      document.documentElement.style.setProperty("--opp-scale-ratio", String(oppScaleRatio));
     };
     update();
     const resizeObserver = new ResizeObserver(update);
@@ -217,8 +173,6 @@ export function useBoardScale(
     topBarRef,
     enableLegibilityBoost,
     boardWidthRef,
-    landscapeRightReserve,
-    oppListRef,
     handGap,
     isPortrait,
     handRowTiles,

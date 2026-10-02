@@ -7,7 +7,7 @@ import {
 } from "@mahjong/rules-engine";
 import {
   DEFAULT_MATCH_CONFIG,
-  normalizeMatchConfig,
+  defaultMatchConfig,
   reviveGameState,
   type ClientMessage,
   type LobbySeat,
@@ -89,7 +89,7 @@ export function useMultiplayerGame() {
     setGame(createGame({}));
     setDeadlineAt(null);
     setNextHandReadiness(null);
-    setConfig((c) => normalizeMatchConfig({ ...DEFAULT_MATCH_CONFIG, ruleset: c.ruleset }));
+    setConfig((c) => defaultMatchConfig(c.ruleset));
   }, []);
 
   const handleMessage = useCallback((message: ServerMessage) => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { seatLabel } from "./seatLabel";
+import { seatLabel } from "./seats";
 
 describe("seatLabel", () => {
   it("labels the dealer seat Dong (East)", () => {

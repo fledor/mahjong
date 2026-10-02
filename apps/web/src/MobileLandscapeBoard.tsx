@@ -1,36 +1,17 @@
 import { Fragment, useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import {
-  currentHandFan,
-  prospectiveMcrScore,
-  currentlyOfferedClaims,
-  gangTiles,
-  getLegalActions,
-  type Action,
-  type GameState,
-  type Seat,
-  type TileId,
-} from "@mahjong/rules-engine";
 import type { LobbySeat } from "@mahjong/protocol";
+import { type GameState, type Seat, type TileId, tilesRemaining } from "@mahjong/rules-engine";
+import { DragClone, MeldGroup, Rotated, TileLabelToggleButton, TurnTimer, WindBadge } from "./BoardPieces";
+import { DiscardFlash } from "./DiscardZone";
 import { Tile } from "./Tile";
+import { type DiscardGeometry, discardLocalSize, discardTilePosition, ROTATION } from "./boardMath";
+import { boardStatus, boardView, claimLabel } from "./boardView";
+import { type BoardProps, useGameChrome } from "./gameChrome";
+import { concealedCount } from "./handUtils";
+import { RULESET_LABEL } from "./rulesets";
+import { seatDisplayName, seatForSide, seatLabel, sideForSeat, turnAnnouncement, WIND_GLYPH } from "./seats";
 import { tileFace } from "./tileArt";
-import { seatLabel } from "./seatLabel";
-import { orderHand } from "./handUtils";
-import { captureHandPositions, nearestHandIndex, useTileDrag, type HandTilePosition } from "./useTileDrag";
-import { discardLocalSize, discardTilePosition, ROTATION, type DiscardGeometry } from "./boardMath";
-import {
-  DiscardFlash,
-  MeldGroup,
-  Rotated,
-  TileLabelToggleButton,
-  TurnTimer,
-  WindBadge,
-  concealedCount,
-  seatDisplayName,
-  seatForSide,
-  sideForSeat,
-  turnAnnouncement,
-} from "./App";
+import { captureHandPositions, type HandTilePosition, nearestHandIndex, useTileDrag } from "./useTileDrag";
 
 const CARD_W = 932;
 const CARD_H = 430;
@@ -134,89 +115,27 @@ function formatScore(pts: number): string {
   return pts > 0 ? `+${pts}` : String(pts);
 }
 
-export interface MobileLandscapeBoardProps {
-  game: GameState;
-  mySeat: Seat;
-  dispatch: (action: Action) => void;
-  onlineLobbySeats?: (LobbySeat | null)[];
-  showTileLabels: boolean;
-  onToggleTileLabels: () => void;
-  onOpenInfo: () => void;
-  onOpenLeaveConfirm: () => void;
-  fullscreenSupported: boolean;
-  isFullscreen: boolean;
-  onToggleFullscreen: () => void;
-  muted: boolean;
-  onToggleMuted: () => void;
-  deadlineAt: number | null;
-  tutorial?: { tiles: ReadonlySet<TileId> | null; discardable: ReadonlySet<TileId> | null };
-}
-
 export function MobileLandscapeBoard({
   game,
   mySeat,
   dispatch,
-  onlineLobbySeats,
-  showTileLabels,
-  onToggleTileLabels,
-  onOpenInfo,
-  onOpenLeaveConfirm,
-  fullscreenSupported,
-  isFullscreen,
-  onToggleFullscreen,
-  muted,
-  onToggleMuted,
+  onDiscard,
+  flash,
+  lobbySeats,
   deadlineAt,
   tutorial,
-}: MobileLandscapeBoardProps) {
+}: BoardProps) {
+  const { showTileLabels, toggleTileLabels, muted, toggleMuted, fullscreen, openInfo, openLeaveConfirm } = useGameChrome();
   const scale = useCardScale();
   const wenzhou = game.ruleset === "wenzhou" ? game.wenzhou : null;
 
-  const human = game.players[mySeat]!;
-  const justDrawnTile =
-    game.phase === "discard" && game.current === mySeat && game.drewThisTurn ? game.lastDraw : null;
-  const { tiles: handTiles, drawnIndex } = orderHand(human.concealed, justDrawnTile);
-
-  const myOfferedClaim =
-    game.phase === "claim" ? currentlyOfferedClaims(game.openClaims).find((c) => c.seat === mySeat) : undefined;
-  const myClaim = myOfferedClaim !== undefined;
-  const isMyFlowerTurn = game.phase === "flower" && game.current === mySeat;
-  const isMyDiscardTurn = game.phase === "discard" && game.current === mySeat;
-  const isMyTurn = game.current === mySeat && (game.phase === "discard" || game.phase === "draw");
-  const isMyMaidiTurn = game.phase === "maidi" && wenzhou?.maidiActive === null && mySeat === game.dealer;
-  const isMyDingdiTurn = game.phase === "maidi" && wenzhou?.maidiActive === true && wenzhou.dingdiPending.includes(mySeat);
-  const showTurnTimer = deadlineAt !== null && (isMyFlowerTurn || isMyDiscardTurn || myClaim || isMyMaidiTurn || isMyDingdiTurn);
-
-  const legalActions =
-    isMyFlowerTurn || isMyDiscardTurn || myClaim || isMyMaidiTurn || isMyDingdiTurn ? getLegalActions(game, mySeat) : [];
-  const flowerActions = isMyFlowerTurn ? legalActions : [];
-  const canMaidi = isMyMaidiTurn && legalActions.some((a) => a.type === "maidi");
-  const canDingdi = isMyDingdiTurn && legalActions.some((a) => a.type === "dingdi");
-  const canZimo = isMyDiscardTurn && legalActions.some((a) => a.type === "zimo");
-  const mcrCurrentScore = game.ruleset === "mcr" && isMyDiscardTurn && game.drewThisTurn ? prospectiveMcrScore(game, mySeat, human, true, game.lastDraw) : null;
-  const unqualifiedPoints = mcrCurrentScore && !mcrCurrentScore.canWin ? mcrCurrentScore.qualifyingPoints : null;
-  const zimoFan = canZimo ? game.ruleset === "mcr" ? mcrCurrentScore?.qualifyingPoints ?? null : currentHandFan(game, mySeat, true) : null;
-  const canFlowerWin = isMyDiscardTurn && legalActions.some((a) => a.type === "flower-win");
-  const gangActions = isMyDiscardTurn ? legalActions.filter((a) => a.type === "gang") : [];
-  const gangMelds = gangActions.map((a) => (a.type === "gang" ? gangTiles(game, mySeat, a) : []));
-  const claimActions = myClaim ? legalActions.filter((a) => a.type === "claim") : [];
-  const passAction = myClaim && !tutorial ? legalActions.find((a) => a.type === "pass") : undefined;
-  const claimType = myOfferedClaim?.type;
-  const claimButtonLabel =
-    claimType === "hu"
-      ? game.pendingGang
-        ? "ROB GANG"
-        : "WIN"
-      : claimType === "peng"
-        ? "PENG"
-        : claimType === "gang"
-          ? "GANG"
-          : "CHI";
-  const legalDiscardTiles = !isMyDiscardTurn
-    ? null
-    : tutorial
-      ? tutorial.discardable
-      : new Set(legalActions.filter((a) => a.type === "discard").map((a) => a.tile));
+  const view = boardView(game, mySeat);
+  const { human, handTiles, drawnIndex, isMyTurn, isMyDiscardTurn, isMyFlowerTurn, flowerActions, canMaidi, canDingdi, canZimo, zimoValue,
+    unqualifiedPoints, canFlowerWin, gangActions, gangMelds, claimType, claimActions } = view;
+  const passAction = tutorial ? null : view.passAction;
+  const showTurnTimer = deadlineAt !== null && view.hasDecision;
+  const claimButtonLabel = claimType ? claimLabel(claimType, game.pendingGang !== null).toUpperCase() : "";
+  const legalDiscardTiles = tutorial ? tutorial.discardable : view.legalDiscards;
   const canCommitDiscard = (tile: TileId) =>
     isMyDiscardTurn && (legalDiscardTiles === null || legalDiscardTiles.has(tile));
 
@@ -224,7 +143,7 @@ export function MobileLandscapeBoard({
     flowerActions.length +
     gangActions.length +
     claimActions.length +
-    (myClaim && claimType === "hu" ? 1 : 0) +
+    (claimType === "hu" ? 1 : 0) +
     (canZimo ? 1 : 0) +
     (canFlowerWin ? 1 : 0) +
     (canMaidi ? 1 : 0) +
@@ -232,36 +151,8 @@ export function MobileLandscapeBoard({
   const claimPanelActive = optionCount > 0;
 
   const [hoveredTile, setHoveredTile] = useState<TileId | null>(null);
-  const pendingFlashOriginRef = useRef<{ x: number; y: number } | null>(null);
-  const [flash, setFlash] = useState<{
-    seat: Seat;
-    tile: TileId;
-    key: number;
-    index: number;
-    startX?: number;
-    startY?: number;
-  } | null>(null);
-  const prevDiscardsRef = useRef(game.discards);
-  useEffect(() => {
-    if (game.discards > prevDiscardsRef.current && game.lastDiscard) {
-      const { seat, tile } = game.lastDiscard;
-      const index = game.players[seat]!.discards.length - 1;
-      const origin = seat === mySeat ? pendingFlashOriginRef.current : null;
-      pendingFlashOriginRef.current = null;
-      setFlash({ seat, tile, key: game.discards, index, startX: origin?.x, startY: origin?.y });
-    }
-    prevDiscardsRef.current = game.discards;
-  }, [game.discards, game.lastDiscard, game.players, mySeat]);
-  useEffect(() => {
-    if (!flash) return;
-    const timer = setTimeout(() => setFlash(null), 700);
-    return () => clearTimeout(timer);
-  }, [flash]);
-  const flashLive = flash !== null && game.players[flash.seat]!.discards.length > flash.index;
-
   const discardTile = (tile: TileId, origin?: { x: number; y: number }) => {
-    pendingFlashOriginRef.current = origin ?? null;
-    dispatch({ type: "discard", tile });
+    onDiscard(tile, origin);
     setHoveredTile(null);
   };
 
@@ -304,20 +195,13 @@ export function MobileLandscapeBoard({
       wenzhou?.maidiActive === null
         ? `${seatLabel(game.dealer, game.dealer).toUpperCase()} MAIDI? — RAISE OR SKIP`
         : "DINGDI? — COUNTER OR SKIP";
-  } else if (myClaim) {
+  } else if (claimType) {
     banner = `${seatLabel(game.lastDiscard!.seat, game.dealer).toUpperCase()} DISCARDED — CLAIM OR PASS`;
-  } else if (game.phase === "claim") banner = turnAnnouncement(game.lastDiscard!.seat, mySeat, onlineLobbySeats);
+  } else if (game.phase === "claim") banner = turnAnnouncement(game.lastDiscard!.seat, mySeat, lobbySeats);
   else if (isMyDiscardTurn) banner = `YOUR TURN — TAP A TILE TO DISCARD · ${concealedCount(human)} CONCEALED`;
-  else banner = turnAnnouncement(game.current, mySeat, onlineLobbySeats);
+  else banner = turnAnnouncement(game.current, mySeat, lobbySeats);
 
-  let shortStatus: string;
-  if (game.phase === "won") shortStatus = "HAND OVER";
-  else if (game.phase === "draw-game") shortStatus = "DRAW GAME";
-  else if (game.phase === "maidi") shortStatus = wenzhou?.maidiActive === null ? "MAIDI?" : "DINGDI?";
-  else if (myClaim) shortStatus = "CLAIM?";
-  else if (game.phase === "claim") shortStatus = turnAnnouncement(game.lastDiscard!.seat, mySeat, onlineLobbySeats);
-  else if (isMyDiscardTurn) shortStatus = "DISCARD?";
-  else shortStatus = turnAnnouncement(game.current, mySeat, onlineLobbySeats);
+  const shortStatus = boardStatus(game, view, mySeat, lobbySeats);
 
   const handTileW = wenzhou ? 48 : 60;
   const handTileH = wenzhou ? 66 : 82;
@@ -331,26 +215,26 @@ export function MobileLandscapeBoard({
         <div className="ml-card">
           <div className="ml-header">
             <div className="ml-header-box ml-header-brand">
-              <button type="button" className="ml-brand-name" onClick={onOpenLeaveConfirm}>
+              <button type="button" className="ml-brand-name" onClick={openLeaveConfirm}>
                 MAHJONG
               </button>
               <span className="ml-header-divider" />
-              <span className="ml-header-ruleset">{wenzhou ? "WENZHOU" : game.ruleset === "mcr" ? "MCR" : "HONG KONG"}</span>
+              <span className="ml-header-ruleset">{RULESET_LABEL[game.ruleset]}</span>
             </div>
             <div className="ml-header-box ml-header-stats">
               <span className="ml-stat">
                 <span className="ml-stat-label">WALL</span>
-                <span className="ml-stat-value">{game.wall.length - game.wallIndex}</span>
+                <span className="ml-stat-value">{tilesRemaining(game)}</span>
               </span>
               <span className="ml-header-divider" />
               <span className="ml-stat">
-                <span className="ml-stat-label">RND</span>
+                <span className="ml-stat-label">HAND</span>
                 <span className="ml-stat-value">{game.handNumber}</span>
               </span>
               <span className="ml-header-divider" />
               <span className="ml-stat">
                 <span className="ml-stat-label">WIND</span>
-                <span className="ml-wind-glyph">{WIND_GLYPH_ML[game.prevalentWind]}</span>
+                <span className="ml-wind-glyph">{WIND_GLYPH[game.prevalentWind]}</span>
               </span>
             </div>
             {wenzhou && (
@@ -367,27 +251,27 @@ export function MobileLandscapeBoard({
               <TileLabelToggleButton
                 className={`ml-icon-btn${showTileLabels ? " ml-icon-btn--active" : ""}`}
                 showTileLabels={showTileLabels}
-                onToggle={onToggleTileLabels}
+                onToggle={toggleTileLabels}
               />
-              <button type="button" className="ml-icon-btn" onClick={onOpenInfo} aria-label="Rules & reference">
+              <button type="button" className="ml-icon-btn" onClick={openInfo} aria-label="Rules & reference">
                 <span className="pixel-i-icon" />
               </button>
               <button
                 type="button"
                 className={`ml-icon-btn ml-icon-btn--wide${muted ? "" : " ml-icon-btn--active"}`}
-                onClick={onToggleMuted}
+                onClick={toggleMuted}
                 aria-pressed={!muted}
                 aria-label={muted ? "Unmute" : "Mute"}
               >
                 {muted ? "MUTED" : "SOUND"}
               </button>
-              {fullscreenSupported && (
+              {fullscreen.supported && (
                 <button
                   type="button"
-                  className={`ml-icon-btn${isFullscreen ? " ml-icon-btn--active" : ""}`}
-                  onClick={onToggleFullscreen}
+                  className={`ml-icon-btn${fullscreen.active ? " ml-icon-btn--active" : ""}`}
+                  onClick={fullscreen.toggle}
                   data-fullscreen-toggle
-                  aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+                  aria-label={fullscreen.active ? "Exit fullscreen" : "Enter fullscreen"}
                 >
                   <span className="pixel-rotate-icon" />
                 </button>
@@ -398,7 +282,7 @@ export function MobileLandscapeBoard({
           <div className="ml-body">
             <div className="ml-opp-col">
               {orderedOppSeats.map((seat) => (
-                <OppCard key={seat} seat={seat} game={game} mySeat={mySeat} lobbySeats={onlineLobbySeats} />
+                <OppCard key={seat} seat={seat} game={game} mySeat={mySeat} lobbySeats={lobbySeats} />
               ))}
             </div>
 
@@ -441,23 +325,23 @@ export function MobileLandscapeBoard({
               </div>
 
               <div className="ml-felt-center">
-                <span className="ml-felt-wind-glyph">{WIND_GLYPH_ML[game.prevalentWind]}</span>
+                <span className="ml-felt-wind-glyph">{WIND_GLYPH[game.prevalentWind]}</span>
                 <span className="ml-felt-status">{shortStatus.endsWith(" TURN") ? <>{shortStatus.slice(0, -5)}<br />TURN</> : shortStatus}</span>
               </div>
               {showTurnTimer && <TurnTimer deadlineAt={deadlineAt!} />}
 
-              {flashLive && (
+              {flash && (
                 <DiscardFlash
-                  key={flash!.key}
-                  zone={sideForSeat(flash!.seat, mySeat)}
-                  tile={flash!.tile}
-                  index={flash!.index}
+                  key={flash.key}
+                  zone={sideForSeat(flash.seat, mySeat)}
+                  tile={flash.tile}
+                  index={flash.index}
                   geometry={ZONE_GEOMETRY}
-                  startX={flash!.startX}
-                  startY={flash!.startY}
+                  startX={flash.startX}
+                  startY={flash.startY}
                   flashW={44}
                   flashH={60}
-                  anchorClassName={`ml-zone ml-zone--${sideForSeat(flash!.seat, mySeat)}`}
+                  anchorClassName={`ml-zone ml-zone--${sideForSeat(flash.seat, mySeat)}`}
                 />
               )}
             </div>
@@ -530,7 +414,7 @@ export function MobileLandscapeBoard({
                     )}
                     {canZimo && (
                       <button type="button" className="ml-claim-btn" onClick={() => dispatch({ type: "zimo" })}>
-                        ZIMO{zimoFan !== null ? ` (${zimoFan === "limit" ? "LIMIT" : zimoFan})` : ""}
+                        ZIMO{zimoValue !== null ? ` (${zimoValue === "limit" ? "LIMIT" : zimoValue})` : ""}
                       </button>
                     )}
                     {canFlowerWin && (
@@ -538,17 +422,15 @@ export function MobileLandscapeBoard({
                         FLOWER WIN
                       </button>
                     )}
-                    {gangActions.map((action, i) =>
-                      action.type === "gang" ? (
+                    {gangActions.map((action, i) => (
                         <button type="button" className="ml-claim-option" key={i} onClick={() => dispatch(action)}>
                           <span className="ml-claim-option-label">{action.added ? "+GANG" : "GANG"}</span>
                           {gangMelds[i]!.map((tile, j) => (
                             <Tile face={tileFace(tile)} w={CLAIM_TILE.w} h={CLAIM_TILE.h} key={j} />
                           ))}
                         </button>
-                      ) : null,
-                    )}
-                    {myClaim && claimType === "hu" && (
+                    ))}
+                    {claimType === "hu" && (
                       <button
                         type="button"
                         className="ml-claim-option"
@@ -558,10 +440,8 @@ export function MobileLandscapeBoard({
                         {game.lastDiscard && <Tile face={tileFace(game.lastDiscard.tile)} w={CLAIM_TILE.w} h={CLAIM_TILE.h} highlight />}
                       </button>
                     )}
-                    {myClaim &&
-                      claimType !== "hu" &&
-                      claimActions.map((action, i) =>
-                        action.type === "claim" ? (
+                    {claimType !== "hu" &&
+                      claimActions.map((action, i) => (
                           <button type="button" className="ml-claim-option" key={i} onClick={() => dispatch(action)}>
                             <span className="ml-claim-option-label">{claimType === "gang" && action.meld.length === 3 ? "PENG" : claimButtonLabel}</span>
                             {action.meld.map((tile, j) => (
@@ -569,9 +449,8 @@ export function MobileLandscapeBoard({
                                 highlight={game.lastDiscard !== null && j === action.meld.indexOf(game.lastDiscard.tile)} />
                             ))}
                           </button>
-                        ) : null,
-                      )}
-                    {myClaim && passAction && (
+                      ))}
+                    {passAction && (
                       <button type="button" className="ml-claim-pass" onClick={() => dispatch(passAction)}>
                         PASS
                       </button>
@@ -632,26 +511,7 @@ export function MobileLandscapeBoard({
         </div>
       </div>
 
-      {tileDrag.drag &&
-        createPortal(
-          <div
-            ref={tileDrag.cloneRef}
-            style={{
-              position: "fixed",
-              left: 0,
-              top: 0,
-              width: tileDrag.drag.w,
-              height: tileDrag.drag.h,
-              pointerEvents: "none",
-              zIndex: 1000,
-            }}
-          >
-            <Tile face={tileFace(tileDrag.drag.tile)} w={tileDrag.drag.w} h={tileDrag.drag.h} highlight />
-          </div>,
-          document.body,
-        )}
+      <DragClone drag={tileDrag.drag} attach={tileDrag.attachClone} />
     </div>
   );
 }
-
-const WIND_GLYPH_ML: Record<string, string> = { dong: "東", nan: "南", xi: "西", bei: "北" };

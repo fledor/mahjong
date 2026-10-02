@@ -166,10 +166,9 @@ export function InlinePatternDetail({
   tiles,
   fillerTiles = [],
   description,
-  onToggle,
-}: PatternInfo & { onToggle: () => void }) {
+}: PatternInfo) {
   return (
-    <li className="rules-row-detail" onClick={onToggle}>
+    <li className="rules-row-detail">
       <PatternContent tiles={tiles} fillerTiles={fillerTiles} description={description} />
     </li>
   );

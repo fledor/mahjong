@@ -32,6 +32,12 @@ export const DEFAULT_MATCH_CONFIG: MatchConfig = {
   wenzhouRules: SIMPLIFIED_WENZHOU_RULES,
 };
 
+/* Defaults for a newly chosen ruleset. Wenzhou's larger hand gets a longer decision clock. */
+export function defaultMatchConfig(ruleset: Ruleset): MatchConfig {
+  const clock = ruleset === "wenzhou" ? { timeBankSeconds: 30, timeBankIncrementSeconds: 5 } : {};
+  return normalizeMatchConfig({ ...DEFAULT_MATCH_CONFIG, ...clock, ruleset });
+}
+
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isInteger = (v: unknown, min: number, max: number) => typeof v === "number" && Number.isInteger(v) && v >= min && v <= max;
 const BOOLEAN_SETTINGS = ["useFlowers", "noFlowersBonus", "halfSpicy", "consecutiveDealerBonus", "timersEnabled"] as const;

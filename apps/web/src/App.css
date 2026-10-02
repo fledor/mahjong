@@ -26,17 +26,9 @@
   margin-top: var(--portrait-gap-boost-top, 0px);
   transform: scale(var(--board-scale, 1));
   transform-origin: top center;
+  /* Position this container so offsetTop measurements use the same local coordinates as the
+   * mobile hand. */
   position: relative;
-}
-
-.app-shell.app-shell--landscape-board {
-  padding-left: 190px;
-  padding-right: 68px;
-}
-
-.app-shell.app-shell--landscape-board .table-scale {
-  align-self: flex-start;
-  transform-origin: top left;
 }
 
 .crt-overlay {
@@ -558,46 +550,11 @@
   box-shadow: inset 0 0 0 1px rgba(233, 197, 134, 0.06);
 }
 
-.rules-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-  padding: 0;
-  font: inherit;
-  color: inherit;
-  background: none;
-  border: none;
-  text-align: left;
-  cursor: pointer;
-}
-
 .rules-title {
   font-family: "Silkscreen", monospace;
   font-size: 12px;
   letter-spacing: 0.12em;
   color: #dcb173;
-}
-
-.rules-toggle {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-family: "Silkscreen", monospace;
-  font-size: 13px;
-  line-height: 1;
-  color: #dcb173;
-  background: transparent;
-  border: 1px solid #6a4a2c;
-}
-
-.rules-header:hover .rules-toggle {
-  border-color: #6b4526;
-  color: #f4e0bb;
 }
 
 .rules-list {
@@ -615,6 +572,21 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
+}
+
+.rules-row-button {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
   cursor: pointer;
 }
 
@@ -636,7 +608,6 @@
   padding: 10px;
   border-left: 2px solid #6a4a2c;
   background: rgba(233, 197, 134, 0.05);
-  cursor: pointer;
 }
 
 /* Allow reference descriptions to use the full mobile sheet width. */
@@ -871,20 +842,6 @@
   margin-top: 34px;
 }
 
-.board.board--landscape-list {
-  grid-template-columns: auto auto;
-  grid-template-rows: auto;
-  column-gap: 40px;
-  align-items: start;
-  align-self: flex-start;
-  left: 24px;
-}
-
-.board--landscape-list .felt {
-  grid-column: 1;
-  grid-row: 1;
-}
-
 @media (max-width: 840px), (max-height: 500px) and (pointer: coarse) {
   .board {
     column-gap: 14px;
@@ -1014,72 +971,6 @@
 
 .opp-backs--active {
   filter: drop-shadow(0 0 7px rgba(232, 163, 61, 0.5));
-}
-
-.opp-list {
-  display: flex;
-  flex-direction: column;
-
-  gap: 8px;
-  justify-self: start;
-  position: relative;
-  z-index: 3;
-  transform: scale(var(--opp-scale-ratio, 1));
-  transform-origin: top left;
-}
-
-.opp-list-item {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.opp-list-item--active .opp-name {
-  color: #f6c674;
-  text-shadow: 0 0 8px rgba(246, 198, 116, 0.5);
-}
-
-.opp-list-label {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  flex: none;
-  min-width: 82px;
-  font-family: "Silkscreen", monospace;
-}
-
-.opp-list-label .opp-name {
-  font-size: 18px;
-  letter-spacing: 0.1em;
-}
-
-.opp-list-label .wind-badge {
-  font-size: 14px;
-}
-
-.opp-list-backs {
-  display: flex;
-  flex-wrap: nowrap;
-  gap: 3px;
-  flex: none;
-}
-
-.opp-list-backs--active {
-  filter: drop-shadow(0 0 7px rgba(232, 163, 61, 0.5));
-}
-
-.opp-list-melds {
-  display: flex;
-  flex: none;
-  min-height: 41px;
-}
-
-.opp-list-player-melds {
-  display: flex;
-  flex: none;
-
-  margin-top: 44px;
-  min-height: 49px;
 }
 
 .meld-row {
@@ -1471,23 +1362,11 @@
   transform-origin: top;
 }
 
+/* On mobile the hand sits outside the board's flow at --hand-top, so a taller or wider hand
+ * cannot shrink the board's scale. Centre first; the translate resolves against the hand's own
+ * box before the gap boost and hand scale apply. */
 @media (max-width: 840px), (max-height: 500px) and (pointer: coarse) {
   .hand-footer {
-    margin-top: 100px;
-  }
-}
-
-.app-shell--landscape-board .hand-footer {
-  position: absolute;
-  justify-content: flex-start;
-  margin-top: 0;
-  top: var(--hand-top, auto);
-  left: 0;
-  transform-origin: top left;
-}
-
-@media (max-width: 840px), (max-height: 500px) and (pointer: coarse) {
-  .app-shell:not(.app-shell--landscape-board) .hand-footer {
     position: absolute;
     left: 50%;
     margin-top: 0;
@@ -1586,24 +1465,6 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   cursor: default;
-}
-
-.hand-list-label {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  align-self: flex-end;
-  gap: 1px;
-  font-family: "Silkscreen", monospace;
-}
-
-.hand-list-label .hand-label-name {
-  font-size: 18px;
-  letter-spacing: 0.1em;
-}
-
-.hand-list-label .wind-badge {
-  font-size: 14px;
 }
 
 /* Wrap portrait hands at a fixed tile count and reserve all rows even when tiles move into melds. */
@@ -2238,31 +2099,6 @@
   font-size: 1.25rem;
 }
 
-.info-button {
-  position: fixed;
-  top: calc(102px + var(--safe-top, 0px));
-  right: calc(20px + var(--safe-right, 0px));
-  z-index: 3;
-  width: 34px;
-  height: 34px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 2px solid #6a4a2c;
-  background: rgba(14, 9, 5, 0.92);
-  color: #e9d8b8;
-  font-family: "Silkscreen", monospace;
-  font-weight: 400;
-  font-size: 1.1rem;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.info-button:hover {
-  border-color: #a67c3d;
-  color: #f4e0bb;
-}
-
 .fullscreen-button {
   position: fixed;
   top: calc(18px + var(--safe-top, 0px) + var(--portrait-nudge, 0px));
@@ -2382,31 +2218,6 @@
   font-family: "Noto Serif SC", serif;
   font-size: 1rem;
   line-height: 1;
-}
-
-.info-tile-labels-toggle {
-  position: fixed;
-  top: calc(144px + var(--safe-top, 0px));
-  right: calc(20px + var(--safe-right, 0px));
-  z-index: 3;
-  width: 34px;
-  height: 34px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 2px solid #6a4a2c;
-  background: rgba(14, 9, 5, 0.92);
-  color: #e9d8b8;
-  font-family: "Silkscreen", monospace;
-  font-size: 1rem;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.info-tile-labels-toggle[aria-pressed="true"] {
-  border-color: #e8a33d;
-  background: rgba(232, 163, 61, 0.22);
-  color: #f6c674;
 }
 
 .info-card {
