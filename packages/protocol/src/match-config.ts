@@ -4,16 +4,24 @@ import { nextHandConfig, SIMPLIFIED_WENZHOU_RULES, type GameState, type Ruleset,
  * after a hand ends. */
 export interface MatchConfig {
   ruleset: Ruleset;
+  /* Hong Kong only; MCR fixes it at eight. */
   minFan: number;
   useFlowers: boolean;
   noFlowersBonus: boolean;
+  /* 半辣: see `fanToPoints`. Hong Kong only. */
   halfSpicy: boolean;
+  /* Wind rounds before the match ends; 0 is endless. */
   gameLengthRounds: number;
+  /* 連莊: one fan per prior consecutive dealer retention. Hong Kong only. */
   consecutiveDealerBonus: boolean;
+  /* Payments cap at 2 ** fanCap: one of 5, 8, 10 or 13. Hong Kong only. */
   fanCap: number;
+  /* Online decision clocks reset each hand; every completed decision, including a timeout,
+   * credits the increment. Bots keep playing when clocks are off. */
   timersEnabled: boolean;
   timeBankSeconds: number;
   timeBankIncrementSeconds: number;
+  /* Wenzhou only. */
   wenzhouRules: WenzhouRules;
 }
 

@@ -1,3 +1,5 @@
+/* Subsets of the characters the app renders, precached by sw.js so a first offline load has
+ * every glyph. See NOTICE.md for regenerating them. */
 
 @font-face {
   font-family: "Silkscreen";

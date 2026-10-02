@@ -115,6 +115,7 @@ export function SetupScreen({
               MAHJONG
             </button>
           </div>
+          {/* Mobile landscape has no room for the name field in the lobby card. */}
           {isMobile && !isPortrait && mode === "online" && online.roomCode === null && (
             <div className="setup-card landscape-name-field">
               <NameField name={onlineName} setNameChecked={setOnlineNameChecked} nameError={onlineNameError} />
@@ -140,6 +141,7 @@ export function SetupScreen({
                         <span className="ruleset-card-name">{r.name}</span>
                       </button>
                       {hoveredRuleset === r.id && (
+                        // The tooltip's pre-line style keeps the tagline's line break.
                         <PatternTooltip
                           tiles={[]}
                           description={`${r.descriptor}\n${r.blurb}`}
@@ -176,6 +178,7 @@ export function SetupScreen({
               <div className="setup-card ruleset-picker">
                 <div className="ruleset-card-wrap ruleset-card-wrap--third">
                   <div className="ruleset-card ruleset-card--selected ruleset-card--static ruleset-card--reserve">
+                    {/* Reserves the height of the longest name, which wraps on narrow screens. */}
                     <span className="ruleset-card-name ruleset-card-name--reserve" aria-hidden="true">
                       Hong Kong
                     </span>

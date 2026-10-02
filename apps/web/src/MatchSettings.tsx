@@ -62,7 +62,7 @@ const TIME_BANK_STEP = 5;
 
 const TIME_BANK_INCREMENT_MAX = 10;
 
-
+/* In-game tooltip listing each non-default setting with its SETTING_INFO explanation. */
 export function ConfigSummaryTooltip({ entries }: { entries: ConfigSummaryEntry[] }) {
   return (
     <div className="pattern-tooltip pattern-tooltip--below">
@@ -421,6 +421,7 @@ export function MatchConfigFields({
                     setConfig({
                       ...config,
                       useFlowers: e.target.checked,
+                      // Without flowers every hand would qualify for the no-flowers bonus.
                       noFlowersBonus: e.target.checked ? config.noFlowersBonus : false,
                     })
                   }
@@ -472,6 +473,7 @@ export function MatchConfigFields({
     </div>
   );
 
+  // A modal, so opening settings doesn't reflow the setup screen.
   return createPortal(
     <div className="win-overlay" role="presentation" onClick={() => setExpanded(false)}>
       <div className="info-card info-card--settings" role="presentation" onClick={(e) => e.stopPropagation()}>

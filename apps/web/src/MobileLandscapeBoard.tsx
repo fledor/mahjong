@@ -26,9 +26,11 @@ const MELD_TILE = { w: 20, h: 26 };
 const YOU_MELD_TILE = { w: 21, h: 29 };
 const CLAIM_TILE = { w: 24, h: 33 };
 
+/* Uniformly scale the fixed-size card to the viewport. */
 function useCardScale() {
   const [scale, setScale] = useState(1);
   useEffect(() => {
+    // The layout viewport ignores pinch zoom, so zooming in doesn't rescale the card.
     const update = () => {
       const vw = window.innerWidth;
       const vh = window.innerHeight;

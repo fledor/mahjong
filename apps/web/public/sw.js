@@ -1,6 +1,8 @@
 const CACHE = "mahjong-v10";
 const APP_SHELL = "/mahjong/";
 
+// Precache tile art and icons so an offline session can show faces it hasn't seen yet. Keep in
+// sync with public/tiles/.
 const TILE_FACES = [
   "Back.svg",
   "Chun.svg",
@@ -47,6 +49,7 @@ const TILE_FACES = [
   "Ton.svg",
 ];
 
+// Self-hosted fonts, precached so the first offline load doesn't fall back.
 const FONT_FILES = [
   "silkscreen-400.woff2",
   "silkscreen-700.woff2",
@@ -54,8 +57,12 @@ const FONT_FILES = [
   "mashanzheng-400.woff2",
 ];
 
+// Precached so sounds work offline from the first hand. Keep in sync with public/sounds/ and sound.ts.
 const SOUND_FILES = ["discard.m4a", "click.m4a"];
 
+// Filled in by vite.config.ts's precacheBundleAssets plugin with the hashed bundle names. The
+// worker doesn't control the page that registers it, so without this a first visit would leave
+// offline mode with no app JS or CSS.
 const BUILD_ASSETS = [];
 
 const PRECACHE = [
@@ -127,6 +134,8 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // Hashed static assets: cache-first. ignoreVary because Vite sends Vary: Origin and precached
+  // entries were fetched without a page's Origin, which would otherwise miss offline.
   event.respondWith(
     caches.match(request, { ignoreVary: true }).then(
       (cached) =>

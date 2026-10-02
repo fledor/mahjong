@@ -17,6 +17,7 @@ describe("redactGameStateFor", () => {
   });
 
   it("hides opponents' real concealed tile identities but preserves the total count", () => {
+    // No real hand holds 1w, the placeholder index, so any leak shows elsewhere.
     const bot1 = parseHand("2w 3w 4w 5t 6t 7t 8o 9o 9o dong dong nan nan");
     const bot2 = parseHand("5w 6w 7w 2t 3t 4t 1o 2o 3o xi xi bei bei");
     const state = discardState([empty(), bot1, bot2, empty()]);
@@ -64,6 +65,7 @@ describe("redactGameStateFor", () => {
     });
     expect(redactGameStateFor(state, 2).openClaims).toEqual([{ seat: 2, type: "hu" }]);
     expect(redactGameStateFor(state, 3).openClaims).toEqual([{ seat: 3, type: "chi" }]);
+    // Seats without a claim see none, not even how many others have one.
     expect(redactGameStateFor(state, 0).openClaims).toEqual([]);
     expect(redactGameStateFor(state, 1).openClaims).toEqual([]);
   });

@@ -43,6 +43,7 @@ export function useBoardScale(
   topBarRef: RefObject<HTMLDivElement | null> | null,
   enableLegibilityBoost: boolean,
   boardWidthRef: RefObject<HTMLDivElement | null> | null,
+  /* Gap between the board and the separately positioned hand. Unused without boardWidthRef. */
   handGap: number,
   /* Portrait hand geometry in unscaled layout pixels. */
   maxHand: number,
@@ -61,8 +62,11 @@ export function useBoardScale(
       if (!el) return;
       // Read the header directly to avoid using geometry from the previous render.
       const topBarHeight = topBarRef?.current?.getBoundingClientRect().height ?? 0;
+      // The layout viewport ignores pinch zoom, so zooming in doesn't refit the board.
       const availableHeight = Math.max(1, window.innerHeight - shellPadding.height - chromeReserve.height - topBarHeight);
       const availableWidth = Math.max(1, window.innerWidth - shellPadding.width - chromeReserve.width);
+      // With boardWidthRef, the hand sits outside the board's flow and gets its own scale budget.
+      // Fitting both as one block would let the hand shrink the board and the board clamp the hand.
       const widthEl = boardWidthRef?.current ?? el;
       // Include the separately positioned hand in the full-stack height budget.
       const handFooterNaturalHeight = handFooterRef?.current?.offsetHeight ?? 0;
@@ -71,6 +75,8 @@ export function useBoardScale(
         ? availableHeight / (widthEl.offsetTop + widthEl.offsetHeight + handGap + handFooterNaturalHeight)
         : Infinity;
       const widthFit = availableWidth / widthEl.offsetWidth;
+      // Desktop stays height-primary, with width capping growth past 1. Portrait phones are
+      // width-bound.
       let scale: number;
       if (handMinScale === null) {
         scale = availableHeight / el.offsetHeight;
@@ -113,6 +119,7 @@ export function useBoardScale(
       }
       const handRatio = effectiveHandScale / scale;
       document.documentElement.style.setProperty("--hand-scale-ratio", String(handRatio));
+      // Spread spare portrait height across the gaps around the board.
       const handBoostHeight = handFooterEl ? handFooterEl.offsetHeight * Math.max(0, effectiveHandScale - scale) : 0;
       const remainingSpare = Math.max(0, spareHeight - handBoostHeight);
       const gapBoost = topBarRef ? Math.min(remainingSpare, PORTRAIT_GAP_BOOST_MAX) : 0;
@@ -127,12 +134,14 @@ export function useBoardScale(
     };
     update();
     const resizeObserver = new ResizeObserver(update);
+    // Wrapping and melds change the content size without a viewport change.
     resizeObserver.observe(document.documentElement);
     if (scaleRef.current) resizeObserver.observe(scaleRef.current);
     // The board can resize independently of the absolutely positioned hand.
     if (boardWidthRef?.current) resizeObserver.observe(boardWidthRef.current);
     // The portrait header can change height when room information appears.
     if (topBarRef?.current) resizeObserver.observe(topBarRef.current);
+    // The hand is absolutely positioned, so watch its row-count changes directly.
     if (boardWidthRef) {
       if (handRowRef?.current) resizeObserver.observe(handRowRef.current);
       if (handFooterRef?.current) resizeObserver.observe(handFooterRef.current);

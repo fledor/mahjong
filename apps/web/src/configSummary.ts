@@ -21,6 +21,7 @@ export interface ConfigSummaryEntry {
   info?: PatternInfo;
 }
 
+// Shared by summarizeConfig and the settings tooltip, which also shows each explanation.
 export function configSummaryEntries(config: MatchConfig, isOnline?: boolean): ConfigSummaryEntry[] {
   const entries: ConfigSummaryEntry[] = [];
   const defaults = defaultMatchConfig(config.ruleset);

@@ -1,6 +1,7 @@
 import type { Action, GameState, Seat } from "@mahjong/rules-engine";
 import type { MatchConfig } from "./match-config.js";
 
+/* A lobby seat. Reconnect tokens never leave their own client. */
 export interface LobbySeat {
   name: string;
   connected: boolean;
@@ -19,6 +20,7 @@ export type ClientMessage =
   | { type: "startGame"; config: MatchConfig }
   | { type: "action"; action: Action }
   | { type: "nextHand" }
+  /* Unlike a dropped connection, leaving frees the seat and invalidates its token. */
   | { type: "leaveRoom" };
 
 export type ServerMessage =
@@ -26,5 +28,7 @@ export type ServerMessage =
   | { type: "joined"; code: string; seat: Seat; token: string }
   | { type: "reconnected"; seat: Seat }
   | { type: "lobby"; code: string; seats: (LobbySeat | null)[]; hostSeat: Seat; joinOrder: Seat[] }
+  /* Sent after every action, redacted per recipient. `deadlineAt` is only the recipient's own
+   * decision deadline, so no client learns who else is deciding. */
   | { type: "state"; game: GameState; gameOver: boolean; deadlineAt: number | null; nextHand: NextHandReadiness | null }
   | { type: "error"; message: string };

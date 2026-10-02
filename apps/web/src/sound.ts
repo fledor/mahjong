@@ -1,9 +1,12 @@
 // Sound effects — see public/sounds/NOTICE.md for exact source/license per file.
 const DISCARD_SRC = "/sounds/discard.m4a";
 const CLICK_SRC = "/sounds/click.m4a";
+// Per-file gains: the sources peak at different levels.
 const DISCARD_VOLUME = 0.34;
 const CLICK_VOLUME = 0.06;
 
+// Web Audio: decoded buffers start without latency and overlap freely, which <audio> elements
+// can't do.
 const ctx = typeof AudioContext !== "undefined" ? new AudioContext() : null;
 
 function loadBuffer(src: string): Promise<AudioBuffer | null> {
@@ -12,6 +15,7 @@ function loadBuffer(src: string): Promise<AudioBuffer | null> {
     .then((res) => res.arrayBuffer())
     .then((data) => ctx.decodeAudioData(data))
     .catch((err) => {
+      // Warn so a broken asset route is distinguishable from a muted device.
       console.warn(`[sound] failed to load ${src}`, err);
       return null;
     });
@@ -43,6 +47,7 @@ export function setMuted(value: boolean): void {
 
 function play(bufferPromise: Promise<AudioBuffer | null>, volume: number): void {
   if (!ctx || muted) return;
+  // Autoplay policy needs a resume before the first sound; later calls are no-ops.
   ctx.resume().catch(() => {});
   bufferPromise
     .then((buffer) => {

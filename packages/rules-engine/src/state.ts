@@ -40,6 +40,8 @@ export type Phase = "maidi" | "flower" | "draw" | "discard" | "claim" | "won" | 
 
 export type Ruleset = "hongkong" | "wenzhou" | "mcr";
 
+/* Canonical Wenzhou options. The engine reads each flag; `simplified` only records the preset the
+ * settings screen shows. See docs/rules.md. */
 export interface WenzhouRules {
   simplified: boolean;
   /* A discard win needs a decomposition whose pair is two real tiles. */

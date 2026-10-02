@@ -17,6 +17,7 @@ export interface DiscardGeometry {
   gap: number;
 }
 
+/* Mobile landscape passes a smaller geometry for its compact felt. */
 export const DEFAULT_DISCARD_GEOMETRY: DiscardGeometry = { tileW: DISCARD_TILE_W, tileH: DISCARD_TILE_H, gap: 3 };
 
 export function discardLocalSize(geometry: DiscardGeometry = DEFAULT_DISCARD_GEOMETRY): { w: number; h: number } {

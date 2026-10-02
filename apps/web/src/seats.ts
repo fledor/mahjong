@@ -19,6 +19,7 @@ export const WIND_PINYIN: Record<WindName, string> = { dong: "DONG", nan: "NAN",
 
 export const WIND_ENGLISH: Record<WindName, string> = { dong: "EAST", nan: "SOUTH", xi: "WEST", bei: "NORTH" };
 
+/* Bots are numbered by absolute seat so every viewer sees the same name. */
 export function seatDisplayName(seat: Seat, mySeat: Seat, lobbySeats?: (LobbySeat | null)[]): string {
   if (seat === mySeat) return lobbySeats?.[seat]?.name?.toUpperCase() ?? "YOU";
   const real = lobbySeats?.[seat]?.name;
@@ -26,6 +27,7 @@ export function seatDisplayName(seat: Seat, mySeat: Seat, lobbySeats?: (LobbySea
   return `BOT ${seat + 1}`;
 }
 
+/* The viewer's own seat reads "YOUR TURN" rather than "YOU'S TURN". */
 export function turnAnnouncement(seat: Seat, mySeat: Seat, lobbySeats?: (LobbySeat | null)[]): string {
   if (seat === mySeat) return "YOUR TURN";
   return `${seatDisplayName(seat, mySeat, lobbySeats).toUpperCase()}'S TURN`;

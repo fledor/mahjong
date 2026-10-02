@@ -54,6 +54,7 @@ export function useMultiplayerGame() {
   const [lobbySeats, setLobbySeats] = useState<(LobbySeat | null)[]>([null, null, null, null]);
   // The seat authorized to start the game — randomized at room creation, independent of seat 0.
   const [hostSeat, setHostSeat] = useState<Seat>(0);
+  // Occupied seats in join order, for display. Seats themselves are assigned at random.
   const [joinOrder, setJoinOrder] = useState<Seat[]>([]);
   const [error, setError] = useState<string | null>(null);
   // Epoch milliseconds for this viewer's decision deadline; null hides the countdown.
@@ -65,7 +66,9 @@ export function useMultiplayerGame() {
   const retryCount = useRef(0);
   const wsRef = useRef<WebSocket | null>(null);
   const sessionRef = useRef<StoredSession | null>(null);
+  // While reconnecting, suppress errors and wait for the lobby before committing to the room.
   const reconnectingRef = useRef(false);
+  // A reload restores even an empty room; re-entering the lobby offers a fresh menu.
   const resumeEvenIfSoloRef = useRef(false);
 
   const resetToFreshMenu = useCallback(() => {

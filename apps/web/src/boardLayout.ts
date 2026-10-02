@@ -34,6 +34,7 @@ export const MOBILE_FLASH_TILE_H = 136;
 
 export const FLASH_DURATION_MS = 700;
 
+// The flash's ease-out looks settled before it ends, so the sound plays early.
 export const DISCARD_SOUND_DELAY_MS = 460;
 
 // Reserve full hands and meld capacity so exposing a meld cannot move the surrounding board.

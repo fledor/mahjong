@@ -1,11 +1,13 @@
 import { TILE_TYPE_COUNT, TileId, canStartChi, totalTileCount } from "./tiles.js";
 
+/* Tiles in a complete standard hand with no melds already called: 4x3 + 2. */
 export const STANDARD_HAND_SIZE = 14;
 
 export type MeldType = "chi" | "peng" | "pair";
 
 export interface Meld {
   type: MeldType;
+  /* For chi: the lowest tile of the run. For peng/pair: the tile itself. */
   tile: TileId;
 }
 
@@ -32,6 +34,8 @@ export function isStandardWinningHand(counts: ArrayLike<number>): boolean {
   return decomposeStandardHand(counts).length > 0;
 }
 
+/* Resolves the lowest remaining tile into a peng or the start of a chi. Always resolving that
+ * tile first enumerates each grouping exactly once. */
 function collectGroupings(counts: Uint8Array, melds: Meld[], results: Meld[][]): void {
   const next = counts.findIndex((count) => count > 0);
   if (next === -1) {

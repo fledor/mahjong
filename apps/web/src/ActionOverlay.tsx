@@ -23,6 +23,8 @@ export function ActionOverlay({
   const claimButtonLabel = claimType ? claimLabel(claimType, game.pendingGang !== null) : "";
   const claimTile = game.lastDiscard?.tile;
   const passAction = allowPass ? view.passAction : null;
+  // Counter-rotation inside the tilted felt isn't perspective-corrected, so portal the card to
+  // body and position it from this anchor's rect.
   const anchorRef = useRef<HTMLDivElement>(null);
   const [anchorRect, setAnchorRect] = useState<{ left: number; top: number; width: number; height: number } | null>(
     null,

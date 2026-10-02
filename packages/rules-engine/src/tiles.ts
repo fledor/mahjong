@@ -1,3 +1,14 @@
+/* Canonical tile encoding: a flat index 0-33 covering the standard 136-tile set
+ * (4 copies each). Suited tiles are laid out as three contiguous 9-tile blocks
+ * so that "same suit, consecutive rank" is a simple index range check.
+ *
+ *   0-8   wan (万/萬) — characters, rank 1-9
+ *   9-17  tiao (条/索) — bamboo, rank 1-9
+ *   18-26 tong (筒) — circles, rank 1-9
+ *   27-30 winds: dong, nan, xi, bei (东南西北)
+ *   31-33 dragons: zhong, fa, bai (中发白)
+ *   34-41 flowers/seasons (花牌), one copy each — tracked separately, never
+ *          part of the concealed count array */
 export type TileId = number;
 
 export const TILE_TYPE_COUNT = 34;
@@ -68,6 +79,7 @@ export function suitOf(tile: TileId): Suit {
   return Suit.Dragon;
 }
 
+/* 1-9 for suited tiles; throws for honors (use windOf/dragonOf instead). */
 export function rankOf(tile: TileId): number {
   if (!isSuited(tile)) {
     throw new Error(`tile ${tile} is an honor tile, has no numeric rank`);
@@ -89,10 +101,12 @@ export function isTerminal(tile: TileId): boolean {
   return isSuited(tile) && (rankOf(tile) === 1 || rankOf(tile) === 9);
 }
 
+/* Terminal or honor — the tiles relevant to "all terminals/honors"-style fan. */
 export function isTerminalOrHonor(tile: TileId): boolean {
   return isTerminal(tile) || isHonor(tile);
 }
 
+/* A chi can start here without crossing a suit boundary. */
 export function canStartChi(tile: TileId): boolean {
   return isSuited(tile) && rankOf(tile) <= 7;
 }
@@ -108,6 +122,7 @@ const HONOR_NAME_TO_TILE: Record<string, TileId> = {
   bai: 33,
 };
 
+/* Test shorthand: "1w".."9w" (wan), "1t".."9t" (tiao), "1o".."9o" (tong), or honor names. */
 export function parseTile(token: string): TileId {
   const lower = token.toLowerCase();
   if (lower in HONOR_NAME_TO_TILE) return HONOR_NAME_TO_TILE[lower]!;
@@ -118,6 +133,7 @@ export function parseTile(token: string): TileId {
   return base + rank - 1;
 }
 
+/* Parses a whitespace/comma-separated list of tile tokens into tile counts. */
 export function parseHand(tokens: string): Uint8Array {
   const counts = new Uint8Array(TILE_TYPE_COUNT);
   for (const token of tokens.split(/[\s,]+/).filter(Boolean)) {
@@ -142,6 +158,7 @@ export function totalTileCount(counts: ArrayLike<number>): number {
   return total;
 }
 
+/* Builds a full wall (34 types x 4 + optionally 8 flowers), unshuffled. */
 export function buildFullWall(includeFlowers = true): TileId[] {
   const wall: TileId[] = [];
   for (let tile = 0; tile < TILE_TYPE_COUNT; tile++) {

@@ -5,6 +5,7 @@ const LONG_PRESS_MS = 300;
 const TOUCH_DRAG_PX = 14;
 const MOUSE_DRAG_PX = 6;
 const TILE_RETURN_MS = 220;
+// No overshoot: a returning tile that swings past its slot looks glitchy.
 const TILE_RETURN_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
 
 export interface HandTilePosition {
@@ -14,6 +15,7 @@ export interface HandTilePosition {
   bottom: number;
 }
 
+/* Snapshot tile positions once at drag start; see nearestHandIndex. */
 export function captureHandPositions(): HandTilePosition[] {
   const positions: HandTilePosition[] = [];
   for (const el of document.querySelectorAll<HTMLElement>("[data-hand-index]")) {
@@ -24,8 +26,15 @@ export function captureHandPositions(): HandTilePosition[] {
   return positions;
 }
 
+/* How much closer a challenger must be to take the hover target. Without it, a cursor on a
+ * boundary flips the target on every move and interrupts the slot transitions. */
 const HOVER_HYSTERESIS_PX = 20;
 
+/* Nearest-center matching against the drag-start snapshot, corrected for the two shifts the drag
+ * causes. Re-measuring the live DOM would feed back on itself as gaps open and close.
+ * - The origin slot is closed, so tiles after it shift left by one tile width. It is never a target.
+ * - A spacer opens before the previous hover target, so that tile and those after it shift right.
+ *   It remains a candidate so hysteresis can keep it. */
 export function nearestHandIndex(
   original: HandTilePosition[],
   originIndex: number,
@@ -65,6 +74,7 @@ export function nearestHandIndex(
 }
 
 export interface DraggedTile {
+  // Index, not TileId: duplicates share an id.
   key: number;
   tile: TileId;
   w: number;
@@ -92,6 +102,7 @@ export function useTileDrag({
   onDrop: (tile: TileId, clientX: number, clientY: number) => boolean;
   onDragStart?: (tile: TileId, key: number) => void;
   onDragEnd?: () => void;
+  // The slot the pointer is over, opened as a drop preview. Nothing reorders until the drop.
   getHoverIndex?: (clientX: number, clientY: number, prevHoverIndex: number | null) => number | null;
 }) {
   const [drag, setDrag] = useState<DraggedTile | null>(null);
@@ -115,6 +126,7 @@ export function useTileDrag({
   const start = useRef<StartInfo | null>(null);
   const started = useRef(false);
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The clone is positioned through the DOM to avoid re-rendering on every pointermove.
   const livePos = useRef<{ x: number; y: number } | null>(null);
   const cloneEl = useRef<HTMLDivElement | null>(null);
   // A rejected drop's return animation must be flushable by the next gesture, not clobbered by it.
@@ -159,6 +171,7 @@ export function useTileDrag({
     if (el && s) el.style.transform = `translate3d(${x - s.w / 2}px, ${y - s.h / 2}px, 0)`;
   };
 
+  // Applies the known position when the clone mounts, so it doesn't flash at the origin.
   const setCloneRef = useCallback((el: HTMLDivElement | null) => {
     cloneEl.current = el;
     if (el && livePos.current && start.current) {
@@ -191,6 +204,8 @@ export function useTileDrag({
           return;
         }
         flushPendingSnap();
+        // Measure without the hover lift, or the return flight would aim a few pixels high. The
+        // transition is disabled too, so the cleared transform takes effect before the read.
         const originalTransition = e.currentTarget.style.transition;
         const originalTransform = e.currentTarget.style.transform;
         e.currentTarget.style.transition = "none";
@@ -227,6 +242,7 @@ export function useTileDrag({
           if (dist > threshold) beginDrag(key, tile, s, e.clientX, e.clientY);
         } else if (phase.current === "dragging") {
           applyClonePosition(e.clientX, e.clientY);
+          // Collapse the slot only once the tile has mostly left its footprint.
           const dx = e.clientX - s.originX;
           const dy = e.clientY - s.originY;
           const pastThreshold = Math.abs(dx) > s.w / 2 || Math.abs(dy) > s.h / 2;
@@ -250,6 +266,8 @@ export function useTileDrag({
           }
           phase.current = "idle";
           activeKey.current = null;
+          // Reopen the slot alongside the return flight. The clone covers the regrowing tile, so the
+          // two read as one motion rather than a landing followed by a second reflow.
           setHoverGapIndexBoth(null);
           setCollapsedBoth(false);
           const el = cloneEl.current;

@@ -33,7 +33,9 @@ function t(...tokens: string[]): TileId[] {
 const GENERIC_REST_OF_HAND = t("1w", "2w", "3w", "4t", "5t", "6t", "7o", "8o", "9o", "5w", "5w");
 
 export interface PatternInfo {
+  /* The pattern's own defining tiles — shown at full color. */
   tiles: TileId[];
+  /* Dimmed tiles that complete the example hand around the defining pattern. */
   fillerTiles?: TileId[];
   description: string;
 }
@@ -42,6 +44,7 @@ export interface PatternInfo {
  * complete the hand. */
 export const PATTERN_INFO: Record<string, PatternInfo> = {
   "All One Suit": {
+    // Every tile is constrained, so the whole hand is highlighted.
     tiles: t("1w", "2w", "3w", "4w", "5w", "6w", "7w", "8w", "9w", "2w", "2w", "2w", "8w", "8w"),
     description: "Every tile is the same suit — no honors at all.",
   },
@@ -91,6 +94,7 @@ export const PATTERN_INFO: Record<string, PatternInfo> = {
     description: "Winning on the very last tile drawn or discarded from the wall.",
   },
   "Fully Concealed Hand": {
+    // Any concealed hand qualifies, so nothing is highlighted.
     tiles: [],
     description: "No melds were ever exposed — the whole hand stayed concealed until the win.",
   },
@@ -109,6 +113,7 @@ export const PATTERN_INFO: Record<string, PatternInfo> = {
     description: "Every set is a chi (run) — no pengs or gangs.",
   },
   "Mixed Orphans": {
+    // The pair is constrained too, so the whole hand is highlighted.
     tiles: t("1w", "1w", "1w", "9w", "9w", "9w", "zhong", "zhong", "zhong", "bei", "bei", "bei", "dong", "dong"),
     description: "Every set is a terminal (1/9) or honor tile — mixed suits allowed.",
   },

@@ -13,8 +13,12 @@ the license (kept here anyway for provenance).
   [Ma Shan Zheng](https://fonts.google.com/specimen/Ma+Shan+Zheng), Ma Shan
   Zheng Font Studio.
 
-Each file is subset via Google Fonts' own `text=` parameter to exactly the
-characters this app renders (see `fonts.css`) — not the general-purpose CDN files,
-which split full CJK coverage into ~100 chunks per weight and would bloat the
-service-worker precache for glyphs never actually used. Re-run the `text=`
-query and re-download if new characters are ever added to the UI.
+Each file is subset with Google Fonts' `text=` parameter to the characters
+the app renders: basic Latin, digits, punctuation, and every CJK character in
+the web source. The full CDN files split CJK coverage into about 100 chunks
+per weight, which the service worker could not precache. When the UI gains new
+characters, list them with the command below and download the subsets again.
+
+```sh
+perl -CSD -ne 'print "$_\n" for /\p{Han}/g' $(git ls-files apps/web/src apps/web/index.html) | sort -u | tr -d '\n'
+```

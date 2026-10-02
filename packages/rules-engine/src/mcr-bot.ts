@@ -7,7 +7,7 @@ import type { TileId } from "./tiles.js";
 
 export function mcrShanten(player: PlayerState): number {
   const { concealed, melds } = player;
-  let result = calculateShanten(concealed, melds.length);
+  let result = calculateShanten(concealed, melds.length, true);
   if (!melds.length) {
     const pairs = Array.from(concealed).reduce((sum, n) => sum + Math.floor(n / 2), 0);
     result = Math.min(result, 6 - pairs);

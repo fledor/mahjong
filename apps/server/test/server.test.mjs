@@ -144,6 +144,7 @@ test('connected rooms survive cleanup and reconnect clears expiry', async () => 
 test('rescheduling debits elapsed time without awarding a decision increment', async () => {
   const c = await host(); startRoomGame(c.room, DEFAULT_MATCH_CONFIG);
   const seat = c.session.seat;
+  // Seat 0 acts first; put the host there so a human decision clock runs.
   c.room.game = {...c.room.game, current: seat, dealer: seat};
   c.room.game = applyAction(c.room.game, seat, {type:'draw'});
   c.room.hasDiscardedThisHand[seat] = true;
@@ -186,6 +187,7 @@ test('oversized messages close only the offending connection', async () => {
 test('rescheduling preserves the remaining provisional claim window', async () => {
   const c = await host(); startRoomGame(c.room, DEFAULT_MATCH_CONFIG);
   const seat = c.session.seat;
+  // Needs a human claimant to get a decision-clock deadline instead of a bot delay.
   const otherSeat = (seat + 1) % 4;
   c.room.game = {
     ...c.room.game,

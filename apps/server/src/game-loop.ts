@@ -115,10 +115,12 @@ function runAutoTurn(room: Room, seat: Seat): void {
   applyValidatedAction(room, seat, action);
 }
 
+/* The only path into `applyAction`, for players, bots and timeouts alike. */
 export function applyValidatedAction(room: Room, seat: Seat, action: Action): void {
   if (!room.game) return;
   room.game = applyAction(room.game, seat, action);
   if (action.type === "discard") room.hasDiscardedThisHand[seat] = true;
+  // Schedule first so the broadcast carries the new deadlines.
   scheduleNext(room, seat);
   broadcastState(room);
 }

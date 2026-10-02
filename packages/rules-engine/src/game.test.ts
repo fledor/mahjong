@@ -30,6 +30,8 @@ import {
   waitsAfterDiscard,
 } from "./index.js";
 
+/* The simplified baseline with exactly one canonical Wenzhou flag flipped
+ * on — isolates each rule's own test from every other one. */
 function withRule(flag: keyof Omit<WenzhouRules, "simplified">): WenzhouRules {
   return { ...SIMPLIFIED_WENZHOU_RULES, [flag]: true };
 }
@@ -216,6 +218,7 @@ describe("claim priority", () => {
     expect(state.players[2]!.concealed[five]).toBe(2);
 
     const after = applyAction(state, 0, { type: "discard", tile: five });
+    // Both stay open; hu outranks peng.
     expect(after.openClaims).toEqual([
       { seat: 1, type: "hu" },
       { seat: 2, type: "peng" },
@@ -255,6 +258,7 @@ describe("claim priority", () => {
       { seat: 2, type: "peng" },
     ]);
 
+    // Passing falls through to the next equal claim.
     const afterPass = applyAction(after, 1, { type: "pass" });
     expect(afterPass.openClaims).toEqual([{ seat: 2, type: "peng" }]);
     const claimAction = getLegalActions(afterPass, 2).find((a) => a.type === "claim")!;
@@ -692,6 +696,7 @@ describe("settlement & next hand", () => {
   });
 
   it("uses the game's own halfSpicy setting by default, without needing an explicit config", () => {
+    // Below four fan half spicy pays the same, so this only shows the setting is read.
     const winner = makePlayer(parseHand("1w 2w 3w 4t 5t 6t 7o 8o 9o 2w 3w 4w dong dong"));
     const state = makeState([empty(), empty(), empty(), empty()], {
       players: [makePlayer(empty()), winner, makePlayer(empty()), makePlayer(empty())],
@@ -903,6 +908,7 @@ describe("minimum fan", () => {
 
 describe("seat wind", () => {
   it("scores Seat Wind by dealer-relative wind, not fixed physical seat", () => {
+    // Under dealer 1, seat 2 is South (nan).
     const winning = parseHand("nan nan nan 1w 2w 3w 4t 5t 6t 7o 8o 9o 5w 5w");
     const state = makeState([empty(), empty(), winning, empty()], {
       phase: "discard",
@@ -1025,6 +1031,8 @@ describe("wenzhou", () => {
   });
 
   it("getLegalActions actually offers a claim action for a Wenzhou hu completed by a chi + a held joker", () => {
+    // The discarded 5t completes a run with the joker as 4t; no peng or gang of 5t is possible,
+    // so the hu must come from the win check rather than meld enumeration.
     const joker = parseTile("9o");
     const discarder = parseHand("1t 2t 3t 4t 5t 6t 7t 8t 9t 1o 2o 3o xi bei zhong fa bai");
     const claimant = parseHand("1w 1w 1w dong dong dong zhong zhong zhong fa fa fa bai bai 3t 9o");
@@ -1687,9 +1695,11 @@ describe("wenzhou canonical rules", () => {
 describe("wenzhou scoringTiers", () => {
   const joker = parseTile("9o");
   const scoringTiersRules = { ...SIMPLIFIED_WENZHOU_RULES, scoringTiers: true };
+  // The chi keeps this a plain Hard hand rather than All Triplets.
   const hardHand = () => parseHand("1w 2w 3w 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan nan");
 
   it("scores a non-dealer's self-draw on their own very first turn (人和) as Double-Limit — Wenzhou's own broader Earthly Hand", () => {
+    // 人和: a non-dealer's self-draw on their first turn counts as Earthly Hand.
     const nan = parseTile("nan");
     const dealerHand = parseHand("1o");
     const seat1Hand = parseHand("1w 1w 1w 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan");
@@ -1729,6 +1739,7 @@ describe("wenzhou scoringTiers", () => {
       wenzhou: { jokerTile: joker, rules: scoringTiersRules },
       win: { seat: 0, type: "zimo", earthly: false, heavenly: false },
     });
+    // A later self-draw is Hard, not Double-Limit.
     const next = nextHandConfig(state, 1);
     expect(next.scores).toEqual([12, -4, -4, -4]); // Hard (2x), not Double-Limit
   });
@@ -1814,6 +1825,7 @@ describe("wenzhou scoringTiers", () => {
   });
 
   it("scores Hard 8 Pairs (no wildcards) as Double-Limit (4x)", () => {
+    // Only one triplet is possible, so the hand cannot also be five melds and a pair.
     const eightPairs = parseHand("dong dong nan nan xi xi bei bei zhong zhong fa fa 1o 1o 1t 1t 1t");
     const state = makeState([eightPairs, empty(), empty(), empty()], {
       phase: "won",
@@ -2252,6 +2264,7 @@ describe("wenzhou sanBei", () => {
 });
 
 describe("currentHandFan", () => {
+  // `discards: 4` keeps these constructed states clear of Heavenly and Earthly Hand.
   it("previews the fan a self-drawn win would score right now", () => {
     const hand = parseHand("1w 1w 1w 2w 2w 2w 3w 4w 5w 6w 7w 8w 9w 9w");
     const state = makeState([hand, empty(), empty(), empty()], { discards: 4 });
@@ -2356,6 +2369,7 @@ describe("bestReachableFan", () => {
   });
 
   it("finds a discard reaching the best tenpai, from a 14-tile hand", () => {
+    // Several discards tie at 9 fan, so only the fan and that the chosen discard reaches it are fixed.
     const hand = parseHand("1w 1w 1w 2w 2w 2w 3w 3w 3w 4w 4w 6w 7w 9w");
     const state = makeState([hand, empty(), empty(), empty()], { discards: 4 });
     const best = bestReachableFan(state, 0);

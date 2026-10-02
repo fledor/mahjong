@@ -1,17 +1,18 @@
 # Mahjong
 
-Hong Kong and Wenzhou mahjong, playable solo against three bots or online
-with friends. The web app includes desktop and mobile layouts and offline
-solo play as an installable PWA. MCR is planned.
+Hong Kong, Wenzhou, and MCR (Mahjong Competition Rules) mahjong, playable
+solo against three bots or online with friends. The web app includes desktop
+and mobile layouts and offline solo play as an installable PWA.
 
 The deployed app is at [mahjong.fledor.com](https://mahjong.fledor.com).
 
 ## Hand hints
 
 Hover a discard to see the tiles that would complete your hand and their
-remaining unseen copies. Wenzhou handles jokers and White Dragon without
-showing fan; its desktop `READY` hover lists discard options and waits.
-Counts exclude visible tiles but cannot account for opponents’ concealed
+remaining unseen copies. Hong Kong hints show fan and MCR hints show points
+for a discard win and a self-draw. Wenzhou hints handle jokers and White
+Dragon; its desktop `READY` hover lists discard options and waits. Counts
+exclude visible tiles but cannot account for opponents’ concealed
 hands.
 
 ## Layout
@@ -78,7 +79,8 @@ players, checked once per minute. A server restart also clears all rooms.
 ## Documentation
 
 - [Architecture and UI constraints](docs/architecture.md)
-- [Confirmed Wenzhou rules](docs/wenzhou-rules.md)
+- [Rules for Hong Kong, Wenzhou, and MCR](docs/rules.md)
+- [Manual device checks](docs/device-checks.md)
 - [Contributor guidelines](AGENTS.md)
 
 Tile-art and font licenses are retained in the notices under

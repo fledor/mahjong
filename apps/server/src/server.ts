@@ -26,6 +26,7 @@ import {
 
 import { isClientMessage } from "./validation.js";
 
+/* A connection gains a room and seat by creating, joining or reconnecting. */
 interface Connection {
   ws: WebSocket;
   room: Room | null;
@@ -78,6 +79,7 @@ function handleMessage(conn: Connection, message: ClientMessage): void {
       send(conn.ws, { type: "joined", code: room.code, seat: result.seat, token: result.token });
       broadcastLobby(room);
       if (room.game) {
+        // The seat is no longer a bot: rearm with a human deadline, then send the current hand.
         scheduleNext(room);
         broadcastState(room);
       }
@@ -194,6 +196,7 @@ export function createServer(port = 8080) {
       updateRoomPresence(conn.room);
       if (!conn.room.game && conn.seat === conn.room.hostSeat) reassignHost(conn.room);
       broadcastLobby(conn.room);
+      // The seat is now a bot and needs a bot deadline.
       scheduleNext(conn.room);
       advanceWhenReady(conn.room);
     });

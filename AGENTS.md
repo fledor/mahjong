@@ -44,6 +44,8 @@ pnpm --filter @mahjong/web test
 pnpm --filter @mahjong/web build
 pnpm --filter @mahjong/web lint
 pnpm --filter @mahjong/server build
+pnpm --filter @mahjong/server test
+pnpm --filter @mahjong/web test:e2e
 ```
 
 Both apps import the engine and protocol from built `dist/` directories.

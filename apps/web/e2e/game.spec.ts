@@ -39,6 +39,7 @@ for (const ruleset of ['Hong Kong', 'Wenzhou', 'MCR']) {
 
 for (const ruleset of ['Hong Kong', 'MCR']) {
 test(`${ruleset} players join and restore the same seat after reload`, async ({ page, context }) => {
+  // A real close, backoff and reconnect can exceed the default timeout under CI load.
   test.setTimeout(60_000);
   await page.goto('/');
   await page.getByRole('button', { name: ruleset, exact: true }).click();
@@ -68,6 +69,7 @@ test(`${ruleset} players join and restore the same seat after reload`, async ({ 
   await page.getByRole('button', { name: 'Start game', exact: true }).click();
   await expect(guest.locator(':is(.hand-row, .ml-hand-row)')).toBeVisible();
   await guest.evaluate(() => (window as unknown as { testSocket: WebSocket }).testSocket.close());
+  // Backoff of up to 1s plus a full reconnect handshake.
   await expect.poll(() => guest.evaluate(() => (window as unknown as { testSocket: WebSocket }).testSocket.readyState), { timeout: 20_000 }).toBe(1);
   await expect(guest.locator('.connection-notice')).toHaveCount(0);
   expect(await guest.evaluate(() => sessionStorage.getItem('mahjong-mp-session'))).toBe(before);

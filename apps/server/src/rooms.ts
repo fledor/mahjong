@@ -24,7 +24,10 @@ export interface Room {
   code: string;
   emptySince: number | null;
   seats: (RoomSeat | null)[];
+  /* The seat allowed to start the game; see `reassignHost`. */
   hostSeat: Seat;
+  /* Occupied seats in join order, for the lobby list. A leave removes a seat; a disconnect does
+   * not. */
   joinOrder: Seat[];
   game: GameState | null;
   /* Match settings persist across hands; the engine state describes the current hand. */
@@ -63,6 +66,7 @@ export function generateToken(): string {
   return randomUUID();
 }
 
+/* Seats are random so turn order does not follow who created or joined first. */
 export function createRoom(hostName: string, hostWs: WebSocket): { room: Room; seat: Seat } {
   if (rooms.size >= MAX_ROOMS) throw new Error("Room limit reached. Try again later.");
   const code = generateRoomCode();

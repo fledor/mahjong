@@ -20,6 +20,8 @@ if ('serviceWorker' in navigator) {
   })
 }
 
+// Preload every tile face when idle so faces not yet seen don't show blank on first use. Keep the
+// list in sync with public/tiles/ and TILE_FACES in sw.js.
 const TILE_FACES = [
   'Back', 'Chun', 'Flower1', 'Flower2', 'Flower3', 'Flower4', 'Haku', 'Hatsu',
   'Man1', 'Man2', 'Man3', 'Man4', 'Man5', 'Man6', 'Man7', 'Man8', 'Man9',

@@ -15,14 +15,17 @@
   color: #e9d8b8;
   box-sizing: border-box;
   padding: 10px 34px 16px;
+  /* Dragging across the board would otherwise select tile text. */
   user-select: none;
   -webkit-user-select: none;
 }
 
+/* Shrink-wrap so offsetWidth measures the natural content width. */
 .table-scale {
   display: flex;
   flex-direction: column;
   align-self: center;
+  /* Portrait gap boost from useBoardScale; 0px elsewhere. */
   margin-top: var(--portrait-gap-boost-top, 0px);
   transform: scale(var(--board-scale, 1));
   transform-origin: top center;
@@ -69,11 +72,13 @@
   position: absolute;
 }
 
+/* Desaturate here: a filter on .ambient-tile would break its fixed-background cover cells. */
 .ambient-tile-face {
   filter: grayscale(0.9) brightness(0.6);
   opacity: 0.55;
 }
 
+/* Positioned inline, slightly larger than the tile to cover its shadow. */
 .ambient-tile-grid {
   position: absolute;
 }
@@ -87,6 +92,7 @@
   transition: opacity 500ms ease;
 }
 
+/* Corners: brand and stats top-left, fan reference top-right. */
 
 .corner {
   position: absolute;
@@ -187,6 +193,7 @@
   flex-direction: column;
   gap: 6px;
   width: 100%;
+  /* Fullscreen nudge, shared with the fullscreen and rotate buttons so they stay aligned. */
   margin-top: var(--portrait-nudge, 0px);
 }
 
@@ -254,9 +261,11 @@
   color: #f4e0bb;
 }
 
+/* Square toggle; the glyph shows the state. */
 .portrait-header-tile-labels-toggle {
   width: 34px;
   height: 34px;
+  /* Matches the fixed fullscreen and rotate buttons' top offset. */
   margin-top: 8px;
   display: flex;
   align-items: center;
@@ -444,6 +453,8 @@
   white-space: nowrap;
 }
 
+/* Setup status cell, one line high. Explicit font metrics: as a flex item its line-box strut
+ * would otherwise size from the inherited font and grow the cell in Firefox. */
 .status-line {
   font-size: 12px;
   line-height: 1.25;
@@ -484,6 +495,7 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Like .stat-box, but a row, so the tile face gets the width. */
 .joker-box {
   display: flex;
   align-items: center;
@@ -566,6 +578,7 @@
   list-style: none;
 }
 
+/* One row per pattern, lowest fan first. */
 .rules-row {
   position: relative;
   display: flex;
@@ -636,6 +649,7 @@
   color: #8a6c42;
 }
 
+/* TURN ORDER box: wrapping prose, no hover affordance. */
 .rules-list--text {
   gap: 8px;
 }
@@ -651,6 +665,7 @@
   white-space: normal;
 }
 
+/* JOKER & CAISHEN rows: a tile face beside prose. */
 .rules-row--wildcard {
   display: flex;
   align-items: flex-start;
@@ -688,6 +703,7 @@
   pointer-events: none;
 }
 
+/* Settings tooltips open below their row; the setup card has no safe side. */
 .pattern-tooltip--below {
   right: auto;
   left: 0;
@@ -697,6 +713,7 @@
   margin-top: 10px;
 }
 
+/* Flipped `--below`, opening upward. */
 .pattern-tooltip--above {
   right: auto;
   left: 0;
@@ -728,6 +745,7 @@
   margin-bottom: 12px;
 }
 
+/* One row; the tooltip widens for long patterns. */
 .pattern-tooltip-tiles {
   display: flex;
   flex-wrap: nowrap;
@@ -820,6 +838,7 @@
   box-shadow: 0 2px 0 #2a1b10;
 }
 
+/* Leave game warns on hover. */
 .btn-pixel--danger:hover {
   border-color: #e85d5d;
   color: #ffb3b3;
@@ -886,11 +905,13 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Active-turn glow. */
 .opp-label--active .opp-name {
   color: #f6c674;
   text-shadow: 0 0 8px rgba(246, 198, 116, 0.5);
 }
 
+/* Seat wind badge, secondary to the name. */
 .wind-badge {
   font-family: "Silkscreen", monospace;
   font-size: 11px;
@@ -1064,6 +1085,7 @@
   transform: translate(-50%, -50%) rotate(270deg);
 }
 
+/* XI: fixed height so a first meld can't grow the board's first row. */
 .opp-meld-reserve {
   height: 41px;
 }
@@ -1201,6 +1223,7 @@
   justify-self: start;
 }
 
+/* Sized inline; tiles are placed by discardTilePosition because rows differ in width. */
 .discard-grid {
   position: relative;
 }
@@ -1217,6 +1240,7 @@
   pointer-events: none;
 }
 
+/* Portaled to body and centered on .action-overlay so it isn't tilted with the felt. */
 .action-overlay-center {
   z-index: 900;
 }
@@ -1229,11 +1253,14 @@
   justify-content: center;
   gap: 10px;
   padding: 16px;
+  /* Dampen the legibility boost so the claim card doesn't balloon on small phones. */
   transform: scale(calc(1 + (var(--mobile-legibility-boost, 1) - 1) * 0.2));
   border: 2px solid #6a4a2c;
   background: rgba(10, 7, 4, 0.88);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
   box-sizing: border-box;
+  /* Fixed-position, so cap the size explicitly. The boost scales the box after layout, so the cap
+   * shrinks by the same factor. */
   max-width: calc((100vw - 24px) / (1 + (var(--mobile-legibility-boost, 1) - 1) * 0.2));
   max-height: calc((100dvh - 24px) / (1 + (var(--mobile-legibility-boost, 1) - 1) * 0.2));
   overflow-y: auto;
@@ -1251,6 +1278,7 @@
   padding: 8px;
 }
 
+/* Marks an added gang, which upgrades an exposed peng. */
 .claim-option-label {
   font-family: "Silkscreen", monospace;
   font-size: 20px;
@@ -1258,6 +1286,7 @@
   margin-right: 4px;
 }
 
+/* Empty grid anchor; the visible tile is portaled so .felt-inner can't crop it. */
 .discard-flash {
   position: relative;
 }
@@ -1294,6 +1323,7 @@
     transform: translate(var(--flash-start-dx, 0px), var(--flash-start-dy, 0px)) rotate(0deg) scale(1);
   }
   100% {
+    /* The wrapper sits on the target, so landing only rotates and scales. */
     opacity: 1;
     transform: translate(0px, 0px) rotate(var(--flash-rot, 0deg)) scale(var(--flash-landing-scale, 0.42));
   }
@@ -1415,6 +1445,7 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Fan banked by exposed melds and flowers; hover for the breakdown. */
 .locked-fan-badge {
   position: relative;
   padding: 1px 6px;
@@ -1451,6 +1482,7 @@
   box-sizing: border-box;
 }
 
+/* Best fan on the current wait. Out of flow so it doesn't widen .hand-row and break centering. */
 .max-fan-badge {
   position: absolute;
   right: calc(100% + 14px);
@@ -1490,6 +1522,7 @@
   transform: translateY(-12px);
 }
 
+/* Drop-preview gap before the hovered slot during a drag. */
 .hand-tile-spacer {
   flex: none;
   transition: width 0.22s cubic-bezier(0.22, 1, 0.36, 1), margin 0.22s cubic-bezier(0.22, 1, 0.36, 1);
@@ -1536,6 +1569,7 @@
 
 /* Use the same landscape-phone breakpoint as useIsMobile. */
 @media (max-height: 500px) and (pointer: coarse) {
+  /* Landscape phones: align the menu's top edge with the fullscreen button. */
   .setup-shell {
     padding-top: 8px;
   }
@@ -1560,6 +1594,8 @@
   }
 }
 
+/* Mobile landscape name field, as wide as the brand box. Doubled selector to outrank
+ * .setup-card's later min-width. */
 .setup-card.landscape-name-field {
   width: 240px;
   min-width: 0;
@@ -1603,6 +1639,7 @@
   }
 }
 
+/* Reveals the board behind .crt-sweep-line, timed to START_SWEEP_MS. */
 .table-scale--sweeping {
   animation: table-scale-reveal 300ms linear forwards;
 }
@@ -1616,6 +1653,7 @@
   }
 }
 
+/* Hidden until the sweep ends, then shown instantly. */
 .corner--hidden {
   opacity: 0;
   pointer-events: none;
@@ -1638,6 +1676,8 @@
   width: min(460px, 92vw);
 }
 
+/* Grid with explicit tracks so later setup screens can align their name cell with one tab and
+ * span the status cell across the other two. */
 .ruleset-picker {
   display: grid;
   grid-template-columns: 1fr 1px 1fr 1px 1fr;
@@ -1658,9 +1698,11 @@
   flex: 1;
   min-width: 0;
   display: flex;
+  /* Long press shows the tooltip; suppress the iOS callout. */
   -webkit-touch-callout: none;
 }
 
+/* Ruleset name cell, the width of one tab. */
 .ruleset-card-wrap--third {
   grid-column: 1;
 }
@@ -1695,10 +1737,12 @@
   box-shadow: inset 0 0 0 1px rgba(232, 163, 61, 0.4);
 }
 
+/* Static display cell. Keeps pointer events for the copy-invite button. */
 .ruleset-card--static {
   cursor: default;
 }
 
+/* Stacks the hidden reserve name and the visible name in one grid cell. */
 .ruleset-card--reserve {
   display: grid;
   place-items: center;
@@ -1712,10 +1756,13 @@
   visibility: hidden;
 }
 
+/* Dims a word without changing metrics, which would grow the cell. */
 .ruleset-card-hint {
   color: #8a6a3e;
 }
 
+/* Plain inline text for the copy-invite button. Explicit font size for the same strut reason
+ * as .status-line. */
 .ruleset-card-name-reset {
   display: inline;
   background: none;
@@ -1739,13 +1786,16 @@
   line-height: 1.25;
   letter-spacing: 0.06em;
   text-transform: uppercase;
+  /* Static cells are divs, so center wrapped names explicitly. */
   text-align: center;
 }
 
+/* One fixed width for every setup screen. */
 .setup-card--settings {
   width: min(460px, 92vw);
 }
 
+/* Wide enough for two settings columns. Doubled selector to outrank the later .info-card rule. */
 .info-card.info-card--settings {
   width: min(760px, 100%);
 }
@@ -1848,6 +1898,7 @@
   background: rgba(233, 197, 134, 0.16);
 }
 
+/* Single column on narrow screens; short landscape phones keep two. */
 @media (max-width: 840px) {
   .setup-config-columns {
     flex-direction: column;
@@ -1876,6 +1927,7 @@
   gap: 0.6rem;
   font-size: 0.95rem;
   color: #e9d8b8;
+  /* Long press opens the tooltip; suppress native selection and callout. */
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
@@ -1907,6 +1959,7 @@
   min-width: 0;
   display: flex;
   align-items: center;
+  /* Room for the ticks under the track. */
   margin-bottom: 8px;
 }
 
@@ -1930,6 +1983,7 @@
   transform: translateX(-50%);
 }
 
+/* Default step tick, taller and brighter. */
 .setup-slider-tick--default {
   height: 7px;
   background: #dcb173;
@@ -1984,6 +2038,7 @@
   padding: 0.25rem 0.5rem;
 }
 
+/* Highlights a required field left blank when Create or Join is clicked. */
 .setup-select--error {
   border-color: #e85d5d;
   box-shadow: 0 0 0 1px #e85d5d;
@@ -2031,6 +2086,7 @@
   cursor: not-allowed;
 }
 
+/* Greyed out when the setting it depends on is off. */
 .setup-field--slider:has(input:disabled) {
   color: #7a6448;
   cursor: not-allowed;
@@ -2046,6 +2102,7 @@
 .win-overlay {
   position: fixed;
   inset: 0;
+  /* Above claim popups (900), discard flashes (950) and the drag clone (1000). */
   z-index: 2000;
   background: rgba(8, 5, 3, 0.65);
   display: flex;
@@ -2054,6 +2111,7 @@
   padding: 1rem;
 }
 
+/* Desktop: nudge small confirms off the player's discard row. */
 @media (min-width: 841px) and (not ((max-height: 500px) and (pointer: coarse))) {
   .win-overlay:has(> .confirm-card) {
     align-items: flex-start;
@@ -2337,6 +2395,7 @@
   flex: none;
 }
 
+/* Mute and About move together across breakpoints. */
 .top-right-controls {
   position: absolute;
   right: calc(20px + var(--safe-right, 0px));
@@ -2442,6 +2501,7 @@
   margin-bottom: 0.7rem;
 }
 
+/* Payment breakdown heading, below .win-fan. */
 .win-subheading {
   font-size: 0.95rem;
   color: #9a7440;
@@ -2474,10 +2534,12 @@
   margin-top: 1.6rem;
 }
 
+/* .setup-card already spaces its children. */
 .setup-card > .win-actions {
   margin-top: 0;
 }
 
+/* The primary action fills the row; Back stays compact. */
 .setup-card > .win-actions > .btn-pixel--ghost {
   flex: none;
   font-size: 12px;
@@ -2629,6 +2691,7 @@
   gap: 4px;
 }
 
+/* Desktop and portrait icon row, flush to the top-right corner. */
 .corner-icon-row {
   display: flex;
   justify-content: flex-end;
@@ -2644,6 +2707,7 @@
   justify-content: center;
   border: 2px solid #6a4a2c;
   background: rgba(14, 9, 5, 0.92);
+  /* Pixel font except for CJK glyphs, which .zhong-glyph overrides. */
   font-family: "Silkscreen", monospace;
   font-size: 16px;
   color: #e9d8b8;
@@ -2656,6 +2720,7 @@
   color: #f4e0bb;
 }
 
+/* Auto-width text buttons in the icon row. */
 .ml-icon-btn--wide {
   width: auto;
   padding: 0 6px;
@@ -2870,6 +2935,7 @@
   height: 3em;
   line-height: 1.5;
   flex: none;
+  /* Names wrap rather than truncate. */
   max-width: 200px;
   font-size: 9px;
   letter-spacing: 0.1em;

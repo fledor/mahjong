@@ -6,6 +6,10 @@ import { Tile } from "./Tile";
 import { tileFace } from "./tileArt";
 const PATTERN_FILLER_STYLE: CSSProperties = { filter: "grayscale(1) brightness(0.6)", opacity: 0.7 };
 
+/* Below-placed tooltips portal to document.body at fixed coordinates so they can escape short
+ * containers such as the settings popup. The first, invisible render uses the CSS anchor classes
+ * to find the natural position; a layout effect measures it, flips above when it would overflow,
+ * clamps it to the viewport, and switches to the portaled render. */
 function usePortalPosition(
   ref: RefObject<HTMLDivElement | null>,
   enabled: boolean,
@@ -23,6 +27,7 @@ function usePortalPosition(
     const belowRect = el.getBoundingClientRect();
     let rect = belowRect;
     if (belowRect.bottom > window.innerHeight - margin) {
+      // Swap rather than add the class: both set top/bottom with equal specificity.
       el.classList.remove(currentClass);
       el.classList.add(flippedClass);
       rect = el.getBoundingClientRect();
@@ -36,7 +41,9 @@ function usePortalPosition(
     else if (rect.right > window.innerWidth - margin) left -= rect.right - (window.innerWidth - margin);
     if (top < margin) top = margin;
     else if (rect.bottom > window.innerHeight - margin) top -= rect.bottom - (window.innerHeight - margin);
+    // Reset the anchor classes' offsets and rise above every overlay.
     setStyle({ position: "fixed", left, top, right: "auto", margin: 0, transform: "none", zIndex: 10050 });
+    // Measure once, after the invisible first render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -227,6 +234,7 @@ export function MaxFanTooltip({
   wait: WaitInfo;
   handTiles: TileId[];
 }) {
+  // Dim one physical copy, not every copy of the tile.
   const discardIndex = discard === null ? -1 : handTiles.indexOf(discard);
   return (
     <div className="pattern-tooltip pattern-tooltip--above-center">

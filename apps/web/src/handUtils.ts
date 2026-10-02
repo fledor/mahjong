@@ -8,6 +8,7 @@ export function tilesFromCounts(counts: ArrayLike<number>): TileId[] {
   return tiles;
 }
 
+/* Sorted hand with the just-drawn tile last, so the draw is easy to find. */
 export function orderHand(
   counts: ArrayLike<number>,
   drawnTile: TileId | null,

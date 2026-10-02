@@ -4,43 +4,15 @@ import {
   canCompleteWenzhouHand,
   eightPairsUsesPhysicalWildcard,
   isWenzhouAllTriplets,
-  isWildcard,
   possibleWenzhouChis,
   possibleWenzhouChisFromWildcard,
   spendForIdentity,
   usesPhysicalWildcard,
   wenzhouUniformClaimTargets,
   wenzhouUniformMelds,
-  wildcardCount,
   WHITE_DRAGON,
 } from "./wenzhou.js";
 import { parseHand, parseTile } from "./tiles.js";
-
-describe("isWildcard", () => {
-  it("matches the joker tile itself", () => {
-    expect(isWildcard(parseTile("4t"), parseTile("4t"))).toBe(true);
-  });
-
-  it("does not match White Dragon — Caishen is not a wildcard", () => {
-    expect(isWildcard(WHITE_DRAGON, parseTile("4t"))).toBe(false);
-  });
-
-  it("rejects every other tile", () => {
-    expect(isWildcard(parseTile("5t"), parseTile("4t"))).toBe(false);
-  });
-});
-
-describe("wildcardCount", () => {
-  it("counts only the joker tile's own copies", () => {
-    const hand = parseHand("4t 4t zhong zhong bai bai bai");
-    expect(wildcardCount(hand, parseTile("4t"))).toBe(2);
-  });
-
-  it("counts White Dragon copies when the joker itself is White Dragon", () => {
-    const hand = parseHand("bai bai bai");
-    expect(wildcardCount(hand, WHITE_DRAGON)).toBe(3);
-  });
-});
 
 describe("canCompleteWenzhouHand", () => {
   const joker = parseTile("9o"); // a tile absent from every hand below, so it never accidentally appears as a "real" tile too.
@@ -202,6 +174,7 @@ describe("usesPhysicalWildcard", () => {
   });
 
   it("is false when White Dragon alone fills the joker's own identity — no physical joker copy present at all", () => {
+    // White Dragon proxies are not physical jokers.
     const hand = parseHand("bai bai bai 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan nan");
     expect(usesPhysicalWildcard(hand, 5, joker)).toBe(false);
   });
@@ -335,6 +308,7 @@ describe("spendForIdentity", () => {
       parseTile("1w"),
       WHITE_DRAGON,
     ]);
+    // White Dragon cannot fill another identity's shortfall.
     const short = parseHand("1w bai");
     expect(spendForIdentity(short, parseTile("1w"), 3, WHITE_DRAGON)).toBeNull();
   });

@@ -1,11 +1,14 @@
 import { TILE_TYPE_COUNT, TileId, canStartChi, isSuited, rankOf } from "./tiles.js";
 import { foldCaishen } from "./wenzhou.js";
 
-export function calculateShanten(counts: ArrayLike<number>, exposedMelds = 0): number {
+/* Hand distance: 0 is one tile from winning and -1 is complete. The concealed tiles complete the
+ * melds still needed beside `exposedMelds`. Thirteen Orphans, and Seven Pairs where the ruleset
+ * allows it, count only for a fully concealed hand. */
+export function calculateShanten(counts: ArrayLike<number>, exposedMelds: number, sevenPairs: boolean): number {
   const working = Uint8Array.from(counts);
   const standard = standardFormShanten(working, 4 - exposedMelds);
   if (exposedMelds > 0) return standard;
-  return Math.min(standard, sevenPairsShanten(working), thirteenOrphansShanten(working));
+  return Math.min(standard, thirteenOrphansShanten(working), sevenPairs ? sevenPairsShanten(working) : Infinity);
 }
 
 /* Estimate the standard Wenzhou shape with five melds and a pair. Remove physical jokers and

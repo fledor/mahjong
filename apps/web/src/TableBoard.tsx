@@ -89,6 +89,7 @@ export function TableBoard({
   const [lockedFanHovered, setLockedFanHovered] = useState(false);
   const [maxFanHovered, setMaxFanHovered] = useState(false);
   const [settingsSummaryHovered, setSettingsSummaryHovered] = useState(false);
+  // Memoized: it decomposes the hand once per candidate discard.
   const bestReachable = useMemo(
     () => (game.ruleset === "hongkong" ? bestReachableFan(game, mySeat) : null),
     [game, mySeat],
@@ -109,12 +110,17 @@ export function TableBoard({
   const [hoverIndex, setHoverIndex] = useState(-1);
   // Suppress synthetic hover after reordering until the pointer actually moves.
   const suppressHoverRef = useRef(false);
+  // Last pointer position over the hand row, to recompute hover after a reflow.
   const lastPointerPosRef = useRef<{ x: number; y: number } | null>(null);
+  // Matches the .hand-tile-wrap width and margin transition in App.css.
   const HAND_REFLOW_MS = 220;
+  // A re-sort slides tiles under a still cursor without firing pointer events, so track hover
+  // against the DOM for the whole reflow.
   useEffect(() => {
     if (isMobile) return;
     const pos = lastPointerPosRef.current;
     if (!pos) {
+      // The pointer has left the row, so nothing is hovered.
       setHoverIndex(-1);
       setHoveredTile(null);
       return;
@@ -138,6 +144,7 @@ export function TableBoard({
     };
     frame = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(frame);
+    // Keyed on the hand's contents so it fires once per reorder.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game.players[mySeat]?.concealed.join(",")]);
   const view = boardView(game, mySeat);
@@ -182,11 +189,13 @@ export function TableBoard({
         ? document.elementFromPoint(x, y)?.closest(".hand-row") == null
         : document.elementFromPoint(x, y)?.closest(".felt") != null;
       if (!droppedOnValidTarget) return false;
+      // DiscardFlash converts screen coordinates against its own measured target.
       discardTile(tile, { x, y });
       return true;
     },
     onDragStart: (tile, key) => {
       setHoveredTile(tile);
+      // Pointer capture stops further pointerleave events, so clear the hover lift now.
       setHoverIndex((h) => (h === key ? -1 : h));
       dragOriginIndexRef.current = key;
       handPositionsRef.current = captureHandPositions();
@@ -436,6 +445,7 @@ export function TableBoard({
               lastPointerPosRef.current = { x: e.clientX, y: e.clientY };
             }}
             onMouseLeave={() => {
+              // Forget the position so a later reflow cannot revive hover on a stale point.
               lastPointerPosRef.current = null;
               setHoverIndex(-1);
               setHoveredTile(null);
@@ -484,6 +494,8 @@ export function TableBoard({
               const canDiscardThis = legalDiscardTiles === null || legalDiscardTiles.has(tile);
               const carried = tileDrag.drag?.key === i;
               const isCollapsed = carried && tileDrag.collapsed;
+              // A spacer opens before the hover target as a drop preview. It stays mounted and animates its
+              // width so opening and closing are smooth.
               const isHoverTarget = !carried && tileDrag.hoverGapIndex === i;
               return (
                 <Fragment key={i}>

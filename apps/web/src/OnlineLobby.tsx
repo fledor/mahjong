@@ -33,6 +33,7 @@ export function RoomCodeDisplay({
 }: {
   roomCode: string;
   autoCopy: boolean;
+  /* Single-line variant for the setup screen's status cell. */
   inline?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
@@ -70,6 +71,7 @@ export function RoomCodeDisplay({
 /* Names persist across tabs and visits; room tokens remain scoped to a tab. */
 export const LAST_NAME_KEY = "mahjong-last-name";
 
+/* Also rendered beside the brand box in mobile landscape. */
 export function NameField({
   name,
   setNameChecked,
@@ -113,6 +115,7 @@ export function OnlineLobby({
   /* A page reload may resume an otherwise empty room; re-entering the lobby during a session
    * should not. */
   resumeEvenIfSolo: boolean;
+  /* Owned by SetupScreen, which shows the field beside the brand box in mobile landscape. */
   name: string;
   setNameChecked: (value: string) => void;
   nameError: boolean;
@@ -126,6 +129,7 @@ export function OnlineLobby({
   const { roomCode, mySeat, lobbySeats, hostSeat, joinOrder, error, config, setConfig, hasStoredSession, reconnect } =
     online;
 
+  // Try a stored-session reconnect once on mount.
   useEffect(() => {
     if (hasStoredSession) reconnect({ resumeEvenIfSolo });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -204,6 +208,7 @@ export function OnlineLobby({
   }
 
   const isHost = mySeat === hostSeat;
+  // Occupied seats in join order, then empty seats. Seats are assigned at random.
   const emptySeatOrder = ([0, 1, 2, 3] as Seat[]).filter((s) => !joinOrder.includes(s));
   const displaySeatOrder = [...joinOrder, ...emptySeatOrder];
   return (

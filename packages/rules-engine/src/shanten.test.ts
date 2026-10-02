@@ -5,24 +5,24 @@ import { parseHand, parseTile } from "./tiles.js";
 describe("calculateShanten", () => {
   it("is tenpai on a tanki (single-tile pair) wait: 4 melds + 1 floating tile", () => {
     const hand = parseHand("1w 2w 3w 4w 5w 6w 7w 8w 9w 1t 2t 3t 5o");
-    expect(calculateShanten(hand)).toBe(0);
+    expect(calculateShanten(hand, 0, true)).toBe(0);
   });
 
   it("is tenpai with 3 melds + a pair + a two-sided proto-run", () => {
     const hand = parseHand("1w 2w 3w 4w 5w 6w 7w 8w 9w dong dong 4t 5t");
-    expect(calculateShanten(hand)).toBe(0);
+    expect(calculateShanten(hand, 0, true)).toBe(0);
   });
 
   it("is 1-shanten with 3 melds + a pair + two unrelated isolated tiles", () => {
     const hand = parseHand("1w 2w 3w 4w 5w 6w 7w 8w 9w dong dong 1t 9o");
-    expect(calculateShanten(hand)).toBe(1);
+    expect(calculateShanten(hand, 0, true)).toBe(1);
   });
 
   it("is 1-shanten for the classic '5 blocks, no pair yet' shape", () => {
     // 3 melds + 2 proto-runs, no pair: 1-shanten, not 2 — completing one
     // proto-run and discarding the other's leftover reaches tanki tenpai.
     const hand = parseHand("1w 2w 3w 4w 5w 6w 7w 8w 9w 2o 3o 5t 6t");
-    expect(calculateShanten(hand)).toBe(1);
+    expect(calculateShanten(hand, 0, true)).toBe(1);
   });
 
   it("gets strictly better as a hand approaches completion", () => {
@@ -30,26 +30,31 @@ describe("calculateShanten", () => {
       "1w 4w 7w dong nan xi bei zhong fa bai 1t 5t 9o",
     );
     const closer = parseHand("1w 2w 3w 4w 5w 6w dong dong 1t 5t 9o 2o 4o");
-    expect(calculateShanten(farFromComplete)).toBeGreaterThan(calculateShanten(closer));
+    expect(calculateShanten(farFromComplete, 0, true)).toBeGreaterThan(calculateShanten(closer, 0, true));
   });
 
   it("is tenpai for a seven-pairs shape (6 pairs + 1 floating tile)", () => {
     const hand = parseHand("1w 1w 3w 3w 5w 5w 7t 7t 9t 9t dong dong zhong");
-    expect(calculateShanten(hand)).toBe(0);
+    expect(calculateShanten(hand, 0, true)).toBe(0);
+  });
+
+  it("ignores seven pairs where the ruleset does not allow it", () => {
+    const hand = parseHand("1w 1w 3w 3w 5w 5w 7t 7t 9t 9t dong dong zhong");
+    expect(calculateShanten(hand, 0, false)).toBeGreaterThan(0);
   });
 
   it("is tenpai for the thirteen-orphans 13-way wait (one of each, no duplicate)", () => {
     const hand = parseHand(
       "1w 9w 1t 9t 1o 9o dong nan xi bei zhong fa bai",
     );
-    expect(calculateShanten(hand)).toBe(0);
+    expect(calculateShanten(hand, 0, true)).toBe(0);
   });
 
   it("is tenpai for thirteen orphans with one duplicated pair", () => {
     const hand = parseHand(
       "1w 1w 9w 1t 9t 1o 9o dong nan xi bei zhong fa",
     );
-    expect(calculateShanten(hand)).toBe(0);
+    expect(calculateShanten(hand, 0, true)).toBe(0);
   });
 
   describe("oracle cases (MahjongRepository/mahjong)", () => {
@@ -66,7 +71,7 @@ describe("calculateShanten", () => {
     ];
 
     it.each(cases)("hand %s => shanten %d", (tokens, expected) => {
-      expect(calculateShanten(parseHand(tokens))).toBe(expected);
+      expect(calculateShanten(parseHand(tokens), 0, true)).toBe(expected);
     });
   });
 });

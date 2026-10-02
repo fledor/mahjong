@@ -42,7 +42,6 @@ async function waitUntil(check: () => boolean, timeoutMs: number, pollMs = 50): 
   return true;
 }
 
-
 /* Explanations prefer centre stage; during play and on the score card the card starts aside. The
  * coach moves further down the list when a position would cover what the step explains. */
 function tutorialPlacements(layout: TutorialLayout, won: boolean, aside: boolean): TutorialPlacement[] {
@@ -62,6 +61,7 @@ function App() {
   });
   // Distinguish restoring a page session from re-entering the lobby during the same visit.
   const isInitialOnlineResume = useRef(mode === "online");
+  // Mirrors sound.ts's persisted flag so toggling re-renders the mute control.
   const [muted, setMutedState] = useState(() => isMuted());
   const toggleMuted = () => {
     const next = !muted;
@@ -322,6 +322,7 @@ function App() {
     content: () => <ReferenceTopicContent topic={topic.key} game={game} isMobile={isMobile} />,
   }));
 
+  // The shared safe-area values are frozen at mount, so add portrait fullscreen clearance here.
   const portraitFullscreenNudge = isMobile && isPortrait && isFullscreen ? "14px" : "0px";
 
   return (

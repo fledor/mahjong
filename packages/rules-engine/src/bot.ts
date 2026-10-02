@@ -1,7 +1,6 @@
 import { bestMcrDiscard, mcrClaimHasQualifiedWait } from "./mcr-bot.js";
 import { TILE_TYPE_COUNT, TileId } from "./tiles.js";
 import { calculateShanten, calculateWenzhouShanten } from "./shanten.js";
-import { isWildcard } from "./wenzhou.js";
 import { actingSeats, getLegalActions } from "./actions.js";
 import { currentlyOfferedClaims } from "./claims.js";
 import type { Action, GameState, PlayerState, Ruleset, Seat } from "./state.js";
@@ -23,13 +22,13 @@ export function bestDiscard(
     const shanten =
       ruleset === "wenzhou"
         ? calculateWenzhouShanten(reduced, jokerTile!, exposedMelds)
-        : calculateShanten(reduced, exposedMelds);
+        : calculateShanten(reduced, exposedMelds, ruleset === "mcr");
     const tiesButPrefersNonWildcard =
       shanten === bestShanten &&
       ruleset === "wenzhou" &&
       best !== null &&
-      isWildcard(best, jokerTile!) &&
-      !isWildcard(tile, jokerTile!);
+      best === jokerTile &&
+      tile !== jokerTile;
     if (shanten < bestShanten || tiesButPrefersNonWildcard) {
       bestShanten = shanten;
       best = tile;

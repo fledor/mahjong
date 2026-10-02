@@ -35,6 +35,7 @@ const FLOWER_SVG: Record<string, string> = {
   竹: "Flower4",
 };
 
+// Non-component exports live in separate modules to keep Fast Refresh working.
 
 export function Tile({
   face,
@@ -54,6 +55,7 @@ export function Tile({
   faceDown?: boolean;
   dir?: "up" | "left" | "right";
   highlight?: boolean;
+  /* Greys out tiles that don't match the hovered one. */
   dimmed?: boolean;
   onMouseEnter?: () => void;
   onMouseLeave?: () => void;
@@ -78,6 +80,7 @@ export function Tile({
   const ring = highlight ? ", 0 0 0 3px #e8a33d, 0 0 26px rgba(232,163,61,.75)" : "";
   const faceBg = highlight ? "linear-gradient(#fffaf0, #f4e5c6)" : "linear-gradient(#fdf6e6, #edddbe)";
   const dimStyle: CSSProperties = dimmed ? { filter: "grayscale(.55) brightness(.82)", opacity: 0.72 } : {};
+  // Delay dimming so a passing cursor doesn't flash tiles grey; undimming is instant.
   const dimTransition = dimmed
     ? "box-shadow .1s steps(2, end), filter .5s ease .12s, opacity .5s ease .12s"
     : "box-shadow .1s steps(2, end), filter .1s ease, opacity .1s ease";
@@ -158,6 +161,7 @@ export function Tile({
                   <stop offset="1" stopColor={gradStops[1]} />
                 </linearGradient>
               </defs>
+              {/* Halo: the glyph outline, stroked in the face gradient. */}
               <text
                 x={w - 3}
                 y={fontSize * 0.82}

@@ -16,33 +16,25 @@ chosen action. Network callers validate actions before applying them.
 | `actions.ts` | Acting seats, legal actions and dispatch |
 | `hints.ts` | Waits and reachable fan |
 | `settlement.ts` | Payments and next-hand configuration |
+| `hongkong-scoring.ts`, `wenzhou.ts`, `mcr-*.ts` | Ruleset scoring and rules |
+| `bot.ts`, `mcr-bot.ts`, `shanten.ts` | Bot policies and hand distance |
+| `redact.ts` | Per-seat views for the server |
 
 A `GameState` describes one hand. Fields shared by every ruleset sit at the
 top level; Hong Kong settings live in `hongKong`, Wenzhou hand state in
 `wenzhou`, and the MCR rules version in `mcrRulesVersion`, keyed by
-`ruleset`. `win` records the winner and win conditions once a hand is won. `nextHandConfig` carries settlement,
-dealer succession, and round progress into the next hand. Seat wind is
-relative to the current dealer; physical seat identity stays fixed.
+`ruleset`. `win` records the winner and win conditions once a hand is won.
+`nextHandConfig` carries settlement, dealer succession, and round progress
+into the next hand. Seat wind is relative to the current dealer; physical
+seat identity stays fixed.
 
 `packages/protocol` shares match defaults, match-completion checks, pacing,
 wire types, and typed-array serialization. Match length is enforced after
 a hand ends; zero rounds means endless play.
 
-Claims are prioritized by hu, then gang/peng, then chi, with nearest-seat
-priority within a tier. The first undecided claimant in each tier can act
-simultaneously. A submitted lower-priority claim remains provisional while
-a higher-priority claimant can override it; undecided claims it already
-outranks are withdrawn. Drivers recheck current state
-before a delayed automatic action.
-
-Normal draws consume the head of the wall. Flowers, including those dealt,
-and gangs draw replacements from its tail. Hong Kong and MCR use the whole
-wall; Wenzhou keeps its joker indicator out of play and can reserve its last
-16 tiles. Every ruleset requires a replacement tile for a gang, offers peng
-as well as gang to a seat holding three copies of a discard, and allows a
-concealed or added gang only on a turn that began with a draw. Hong Kong's
-seven-flower win scores three fan and is offered only when that meets the
-table minimum.
+Game rules, including claim priority, walls and gangs, are described in
+[rules.md](rules.md). Drivers recheck current state before a delayed
+automatic action.
 
 ## Solo and multiplayer
 
@@ -60,18 +52,13 @@ messages and configuration are validated before handling. Messages are
 limited to 8 KiB and 100 per connection per 10 seconds; the server caps
 rooms at 1,000. Heartbeats detect lost connections.
 
-Room seats are assigned randomly, both at creation and on each join — seat
-number (and so turn/dealer order once the game starts) must not trace back
-to who happened to create or join first. Host identity is tracked
-separately as `hostSeat`. When the host leaves, or disconnects before the
-game starts, hosting passes to the earliest connected joiner and stays
-there after a reconnect. Server
-authorization (`startGame`) and the client's `isHost` check both key off
-`hostSeat`, not seat 0. `joinOrder` is a second, independent list of occupied seats in the
-order their current occupant joined (creator first) — it exists purely so
-the lobby can still display players in join order; a deliberate leave
-removes a seat from it, but a disconnect or reconnect does not, since the
-seat's occupant hasn't changed.
+Seats are assigned at random on creation and on each join, so turn and
+dealer order do not follow join order. `hostSeat` identifies the host for
+both server authorization and the client. When the host leaves, or
+disconnects before the game starts, hosting passes to the earliest connected
+joiner and stays there after a reconnect. `joinOrder` lists occupied seats
+in join order for the lobby display; a leave removes a seat from it, a
+disconnect does not.
 
 After a hand ends, the next hand starts once every connected player has
 asked for it; bots and disconnected seats do not hold it up, and each
@@ -110,7 +97,8 @@ An expired room returns the client to the lobby with an explanation.
 ## Completion hints and winning results
 
 `currentWaits` and `waitsAfterDiscard` return completing tile identities and
-remaining unseen copies. Hong Kong hints include fan; Wenzhou hints use
+remaining unseen copies. Hong Kong hints include fan and MCR hints include
+discard-win and self-draw points. Wenzhou hints use
 its five-meld completion rules, joker substitution, and White Dragon proxy
 without fan values. The desktop `READY` hover lists Wenzhou discard options
 and their waits, or the current waits between turns. Hovering a legal
@@ -162,25 +150,19 @@ places opponents beside the felt.
 
 Board scaling uses untransformed dimensions. On mobile portrait the hand
 receives its own nested scale within its width and height budget. Mobile
-landscape renders a fixed-design card scaled to fit the viewport. Measurements must run when the board subtree mounts,
+landscape renders a fixed-design card scaled to fit the viewport.
+Measurements must run when the board subtree mounts,
 including after the menu's despawn phase. Content changes and viewport
 changes both require measurement.
 
-The setup flow (mode picker, solo, online lobby) renders as one flowing
-column on desktop and portrait; `.setup-shell-stack` defaults to `display:
-contents`, so grouping the ruleset picker with the brand box or with the
-action card below it changes nothing there. Mobile landscape turns the same
-markup into a two-column row instead, purely through the `(max-height: 500px)
-and (pointer: coarse)` query — no layout branching in JS. Past the mode-pick
-screen, the ruleset-name-and-status bar matches the mode-pick screen's own
-three-tab bar exactly (same width, same wrap behavior) by reusing its grid
-track template (three name-sized tracks, two fixed-width divider tracks)
-rather than approximating the width with a flex ratio, which cannot
-reproduce the same rounding at every viewport width. Online's name field
-moves into the space below the brand box on mobile landscape specifically
-(lifted out of `OnlineLobby`, which only renders it when there's room);
-menus must never need to scroll to reach their own content — a popup, or
-moving content elsewhere, if it doesn't fit.
+The setup flow renders as one column on desktop and portrait, where
+`.setup-shell-stack` is `display: contents`. Mobile landscape turns the same
+markup into two columns through the `(max-height: 500px) and (pointer:
+coarse)` query, without layout branching in JS; the online name field moves
+below the brand box there. Past the mode picker, the ruleset and status bar
+reuses the picker's grid tracks so both bars have the same width at every
+viewport size. Menus must not scroll to reach their own content; use a popup
+or move content instead.
 
 Keep CSS declaration order and responsive specificity intact when moving
 styles. Several JS reservations correspond to CSS padding, gaps, and

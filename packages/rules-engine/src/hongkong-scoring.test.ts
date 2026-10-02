@@ -130,6 +130,7 @@ describe("scoreHongKongHand", () => {
   });
 
   it("stacks seat wind and prevalent wind as two separate bonuses when they coincide", () => {
+    // Two independent one-fan entries, matching the reference implementation.
     const hand = parseHand("dong dong dong 1w 2w 3w 4t 5t 6t 7o 8o 9o 5o 5o");
     const score = scoreHongKongHand(hand, { ...silent, seatWind: "dong", prevalentWind: "dong" });
     expect(score?.fan).toBe(2);

@@ -1,12 +1,13 @@
 import { TileId, canStartChi, isSuited } from "./tiles.js";
 
+/* Wenzhou rules: docs/rules.md. White Dragon (bai) is Caishen, a proxy for the joker's
+ * own identity rather than a wildcard. A held joker can stand in for any tile; claims of a
+ * discarded joker need a real tile in hand to anchor the meld's identity. */
 
 export const WHITE_DRAGON: TileId = 33;
 
-export function isWildcard(tile: TileId, jokerTile: TileId): boolean {
-  return tile === jokerTile;
-}
-
+/* A discarded joker can complete any real-anchored meld; a discarded Caishen counts as bai or as
+ * the joker's identity. */
 export type WenzhouDiscardKind = "real" | "joker" | "caishen";
 
 export function wenzhouDiscardKind(tile: TileId, jokerTile: TileId): WenzhouDiscardKind {
@@ -15,10 +16,8 @@ export function wenzhouDiscardKind(tile: TileId, jokerTile: TileId): WenzhouDisc
   return "real";
 }
 
-export function wildcardCount(counts: ArrayLike<number>, jokerTile: TileId): number {
-  return counts[jokerTile]!;
-}
-
+/* Split physical jokers out as wildcards and count White Dragons as the joker's identity. When the
+ * joker is bai itself there is no separate proxy. */
 export function foldCaishen(
   counts: ArrayLike<number>,
   jokerTile: TileId,
@@ -33,6 +32,8 @@ export function foldCaishen(
   return { working, wildcards };
 }
 
+/* Whether the concealed tiles complete `meldsNeeded` melds and a pair. Without
+ * `allowWildcardPair` (Niu), the pair must be two real tiles. Declared melds are excluded. */
 export function canCompleteWenzhouHand(
   counts: ArrayLike<number>,
   meldsNeeded: number,
@@ -43,11 +44,14 @@ export function canCompleteWenzhouHand(
   return search(working, wildcards, meldsNeeded, true, allowWildcardPair);
 }
 
+/* For a complete hand: whether it needs a physical joker. White Dragon proxies do not count. */
 export function usesPhysicalWildcard(counts: ArrayLike<number>, meldsNeeded: number, jokerTile: TileId): boolean {
   const { working } = foldCaishen(counts, jokerTile);
   return !search(Uint8Array.from(working), 0, meldsNeeded, true);
 }
 
+/* The physical tiles covering `count` copies of `tile`'s identity: real copies first, then
+ * proxies. Null if the hand cannot cover them, or if `restrictToReal` and real copies fall short. */
 export function spendForIdentity(
   concealed: ArrayLike<number>,
   tile: TileId,
@@ -61,6 +65,7 @@ export function spendForIdentity(
   return [...new Array<TileId>(real).fill(tile), ...wildcards];
 }
 
+/* The joker's own identity can only be filled by White Dragon; any other identity by jokers. */
 function wildcardTiles(
   concealed: ArrayLike<number>,
   count: number,
@@ -77,8 +82,7 @@ function wildcardTiles(
     for (let i = 0; i < fromWhite; i++) tiles.push(WHITE_DRAGON);
     return fromWhite === count ? tiles : null;
   }
-  const jokerAvailable = excludeTile === jokerTile ? 0 : concealed[jokerTile]!;
-  const fromJoker = Math.min(count, jokerAvailable);
+  const fromJoker = Math.min(count, concealed[jokerTile]!);
   for (let i = 0; i < fromJoker; i++) tiles.push(jokerTile);
   return fromJoker === count ? tiles : null;
 }
@@ -122,6 +126,7 @@ function fillChi(
   return meld;
 }
 
+/* Chis around a discarded real tile, one per window, with wildcards filling missing slots. */
 export function possibleWenzhouChis(
   concealed: ArrayLike<number>,
   tile: TileId,
@@ -138,6 +143,8 @@ export function possibleWenzhouChis(
   return melds;
 }
 
+/* Identities a discarded joker can complete into a `count`-tile meld. Each needs a real copy in
+ * hand to anchor it; otherwise wildcards could form a meld of any tile. */
 export function wenzhouUniformClaimTargets(
   concealed: ArrayLike<number>,
   count: number,
@@ -152,6 +159,9 @@ export function wenzhouUniformClaimTargets(
   return targets;
 }
 
+/* Every peng and gang the hand can form on the discard, gangs first. A real discard anchors its
+ * own identity and is placed first; a discarded wildcard is placed last. With `restrictToReal`
+ * (noWildcardClaims) only the discard may be a wildcard. */
 export function wenzhouUniformMelds(
   concealed: ArrayLike<number>,
   tile: TileId,
@@ -184,6 +194,8 @@ export function wenzhouUniformMelds(
   return melds;
 }
 
+/* Chis using a discarded joker or Caishen in one slot, in any window with a real tile among the
+ * other two. Caishen (`onlyJokerSlot`) can only take the joker's own rank. */
 export function possibleWenzhouChisFromWildcard(
   concealed: ArrayLike<number>,
   discardedWildcard: TileId,
@@ -205,6 +217,8 @@ export function possibleWenzhouChisFromWildcard(
   return melds;
 }
 
+/* Place the lowest remaining real tile in a pair, peng or chi, covering shortfalls with
+ * wildcards. Every branch consumes that tile, so the search terminates. */
 function search(
   counts: Uint8Array,
   wildcards: number,
@@ -215,6 +229,7 @@ function search(
   const next = counts.findIndex((count) => count > 0);
 
   if (next === -1) {
+    // Only wildcards remain to fill what is still needed.
     if (needPair && !allowWildcardPair) return false;
     return wildcards >= meldsNeeded * 3 + (needPair ? 2 : 0);
   }
@@ -244,6 +259,7 @@ function search(
       if (ok) return true;
     }
 
+    // `next` is the lowest real tile, so run slots below it can only be wildcards.
     for (const offset of [0, -1, -2]) {
       const start = offset + next;
       if (start < 0 || !canStartChi(start)) continue;
@@ -261,11 +277,13 @@ function search(
   return false;
 }
 
+/* Eight Pairs: seven pairs and one triplet account for all 17 concealed tiles. */
 export function canCompleteWenzhouEightPairs(counts: ArrayLike<number>, jokerTile: TileId): boolean {
   const { working, wildcards } = foldCaishen(counts, jokerTile);
   return searchEightPairs(working, wildcards, 8, false);
 }
 
+/* For a complete Eight Pairs hand: whether it needs a physical joker. */
 export function eightPairsUsesPhysicalWildcard(counts: ArrayLike<number>, jokerTile: TileId): boolean {
   const { working } = foldCaishen(counts, jokerTile);
   return !searchEightPairs(Uint8Array.from(working), 0, 8, false);

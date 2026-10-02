@@ -72,15 +72,21 @@ export function DiscardFlash({
 }: {
   zone: Side;
   tile: TileId;
+  /* The discard's slot, used to place an invisible probe at its resting position. */
   index: number;
+  /* Grid geometry; defaults to the desktop and portrait grid. */
   geometry?: DiscardGeometry;
+  /* Drop point in screen pixels; omitted for a tap, which pops in place. */
   startX?: number;
   startY?: number;
   flashW: number;
   flashH: number;
+  /* Felt-grid anchor; mobile landscape passes its own compact felt. */
   anchorClassName?: string;
   anchorStyle?: CSSProperties;
 }) {
+  // The felt's tilt and the side zones' rotation make computed offsets inexact, so measure an
+  // invisible probe laid out like the real tile.
   const anchorRef = useRef<HTMLDivElement>(null);
   const probeRef = useRef<HTMLDivElement>(null);
   const [targetRect, setTargetRect] = useState<{ left: number; top: number; width: number; height: number } | null>(
@@ -121,6 +127,8 @@ export function DiscardFlash({
       </Rotated>
       {targetRect &&
         (() => {
+          // Portal to body because .felt-inner clips flashes that start near its edge. The wrapper sits
+          // on the target, so only the drag origin needs converting, using the tile's rendered scale.
           const uniformScale = (targetRect.width / geometry.tileW + targetRect.height / geometry.tileH) / 2;
           const targetCenterX = targetRect.left + targetRect.width / 2;
           const targetCenterY = targetRect.top + targetRect.height / 2;
