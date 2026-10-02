@@ -3,7 +3,39 @@ export * from "./decomposition.js";
 export * from "./hongkong-scoring.js";
 export * from "./shanten.js";
 export * from "./wenzhou.js";
-export * from "./game.js";
+export {
+  CANONICAL_WENZHOU_RULES,
+  SEATS,
+  SIMPLIFIED_WENZHOU_RULES,
+  WENZHOU_DEAD_WALL_SIZE,
+  fullHandCounts,
+  nextSeat,
+  seatWindOf,
+  type Action,
+  type Claim,
+  type ClaimType,
+  type GameConfig,
+  type GameState,
+  type HongKongSettings,
+  type MeldKind,
+  type MeldedSet,
+  type Phase,
+  type PlayerState,
+  type Ruleset,
+  type Seat,
+  type WenzhouGameState,
+  type WenzhouHand,
+  type WenzhouRules,
+  type WinRecord,
+} from "./state.js";
+export { createGame } from "./setup.js";
+export { tilesRemaining } from "./wall.js";
+export { currentHandFan, hasHongKongWinShape, scoreWinner } from "./win.js";
+export { bestReachableFan, currentWaits, waitsAfterDiscard, type ReachableFan, type WaitInfo } from "./hints.js";
+export { currentlyOfferedClaims, possibleChis } from "./claims.js";
+export { gangTiles } from "./gang.js";
+export { actingSeats, applyAction, getLegalActions } from "./actions.js";
+export { fanToPoints, nextHandConfig, settleScore, type Settlement, type SettlementPayment } from "./settlement.js";
 export * from "./bot.js";
 export * from "./redact.js";
 export * from "./hand-structure.js";

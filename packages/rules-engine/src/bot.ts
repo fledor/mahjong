@@ -2,7 +2,9 @@ import { bestMcrDiscard, mcrClaimHasQualifiedWait } from "./mcr-bot.js";
 import { TILE_TYPE_COUNT, TileId } from "./tiles.js";
 import { calculateShanten, calculateWenzhouShanten } from "./shanten.js";
 import { isWildcard } from "./wenzhou.js";
-import { Action, GameState, PlayerState, Ruleset, Seat, currentlyOfferedClaims, getLegalActions } from "./game.js";
+import { actingSeats, getLegalActions } from "./actions.js";
+import { currentlyOfferedClaims } from "./claims.js";
+import type { Action, GameState, PlayerState, Ruleset, Seat } from "./state.js";
 
 export function bestDiscard(
   player: PlayerState,
@@ -38,26 +40,9 @@ export function bestDiscard(
 
 const BOT_CLAIM_CHANCE = 0.5;
 
+/* Draws are automatic for every seat; other decisions are automatic for bot seats. */
 export function autoActingSeats(state: GameState, isBotSeat: (seat: Seat) => boolean): Seat[] {
-  switch (state.phase) {
-    case "maidi":
-      if (state.maidiActive === null) {
-        return isBotSeat(state.dealer) ? [state.dealer] : [];
-      }
-      return state.dingdiPending.filter(isBotSeat);
-    case "draw":
-      return [state.current];
-    case "flower":
-    case "discard":
-      return isBotSeat(state.current) ? [state.current] : [];
-    case "claim":
-      return currentlyOfferedClaims(state.openClaims)
-        .map((c) => c.seat)
-        .filter(isBotSeat);
-    case "won":
-    case "draw-game":
-      return [];
-  }
+  return actingSeats(state).filter((seat) => state.phase === "draw" || isBotSeat(seat));
 }
 
 const BOT_MAIDI_CHANCE = 0.3;
@@ -68,7 +53,7 @@ export function autoAction(state: GameState, seat: Seat): Action {
   if (state.phase === "flower") return legal.find(action => action.type === "replace-flower") ?? legal[0]!;
 
   if (state.phase === "maidi") {
-    if (state.maidiActive === null) {
+    if (state.ruleset === "wenzhou" && state.wenzhou.maidiActive === null) {
       return Math.random() < BOT_MAIDI_CHANCE ? { type: "maidi" } : { type: "skip-maidi" };
     }
     return Math.random() < BOT_DINGDI_CHANCE ? { type: "dingdi" } : { type: "skip-dingdi" };
@@ -105,7 +90,9 @@ export function autoAction(state: GameState, seat: Seat): Action {
   if (draw) return draw;
 
   const discardTiles = legal.filter((a) => a.type === "discard").map((a) => a.tile);
-  const best = state.ruleset === "mcr" ? bestMcrDiscard(state, seat, discardTiles) : bestDiscard(state.players[state.current]!, state.ruleset, state.jokerTile, discardTiles);
+  const best = state.ruleset === "mcr"
+    ? bestMcrDiscard(state, seat, discardTiles)
+    : bestDiscard(state.players[state.current]!, state.ruleset, state.ruleset === "wenzhou" ? state.wenzhou.jokerTile : null, discardTiles);
   if (best !== null) return { type: "discard", tile: best };
 
   return { type: "discard", tile: discardTiles[Math.floor(Math.random() * discardTiles.length)]! };

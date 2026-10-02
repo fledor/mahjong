@@ -2,7 +2,7 @@ import { MahjongSlots } from "./MahjongSlots";
 import { titleClickWindow } from "./slotMachine";
 import { mcrPatternInfo } from "./mcrReferenceData";
 import { McrReference } from "./McrReference";
-import { winningPatternIndices } from "./winningPattern";
+import { evidenceIndices } from "./winningPattern";
 import { AboutOverlay, ConfirmLeaveOverlay, RotateFullscreenOverlay, InfoOverlay } from "./Overlays";
 import { AmbientTileLayer } from "./AmbientTileLayer";
 import { isMuted, playClickSound, playDiscardSound, setMuted } from "./sound";
@@ -58,7 +58,7 @@ import {
   seatWindOf,
   settleScore,
   SIMPLIFIED_WENZHOU_RULES,
-  spendForIdentity,
+  gangTiles,
   tilesRemaining,
   waitsAfterDiscard,
   type Action,
@@ -555,25 +555,6 @@ function DiscardZone({
   );
 }
 
-export function gangActionTiles(
-  action: Extract<Action, { type: "gang" }>,
-  human: PlayerState,
-  game: GameState,
-): TileId[] {
-  if (game.ruleset !== "wenzhou" || game.jokerTile === null) {
-    return [action.tile, action.tile, action.tile, action.tile];
-  }
-  if (action.added) {
-    const peng = human.melds.find((m) => m.kind === "peng" && m.tiles[0] === action.tile);
-    const existing = peng?.tiles ?? [action.tile, action.tile, action.tile];
-    const restrictToReal = (game.wenzhouRules?.noWildcardClaims ?? false) || !game.wenzhouRules?.allowWildcardGangUpgrade;
-    const added = spendForIdentity(human.concealed, action.tile, 1, game.jokerTile, restrictToReal)?.[0];
-    return [...existing, added ?? action.tile];
-  }
-  const spent = spendForIdentity(human.concealed, action.tile, 4, game.jokerTile);
-  return spent ?? [action.tile, action.tile, action.tile, action.tile];
-}
-
 /* Place action choices over the player's discard zone to leave room for multiple legal melds. */
 function ActionOverlay({
   canZimo,
@@ -583,7 +564,7 @@ function ActionOverlay({
   pendingFlower,
   unqualifiedPoints,
   gangActions,
-  gangTiles,
+  gangMelds,
   myClaim,
   claimActions,
   claimButtonLabel,
@@ -601,7 +582,7 @@ function ActionOverlay({
   pendingFlower: TileId | null;
   unqualifiedPoints: number | null;
   gangActions: Action[];
-  gangTiles: TileId[][];
+  gangMelds: TileId[][];
   myClaim: boolean;
   claimActions: Action[];
   claimButtonLabel: string;
@@ -704,7 +685,7 @@ function ActionOverlay({
                 action.type === "gang" ? (
                   <button type="button" className="btn-pixel claim-option" key={i} onClick={() => dispatch(action)}>
                     {action.added && <span className="claim-option-label">+</span>}
-                    {(gangTiles[i] ?? [action.tile, action.tile, action.tile, action.tile]).map((tile, j) => (
+                    {gangMelds[i]!.map((tile, j) => (
                       <Tile face={tileFace(tile)} w={34} h={46} key={j} />
                     ))}
                   </button>
@@ -1157,15 +1138,17 @@ function WinBanner({
       </div>
     );
   }
-  if (game.phase !== "won" || game.winner === null || game.winnerType === null) return null;
+  const { win } = game;
+  if (game.phase !== "won" || !win) return null;
+  const hongKong = game.ruleset === "hongkong" ? game.hongKong : null;
   const score = scoreWinner(game);
   const mcrScore = scoreMcrWinner(game);
-  const counts = fullHandCounts(game.players[game.winner]!);
-  if (game.winnerType === "hu" && game.winningTile !== null) counts[game.winningTile]!++;
-  const winHandTiles = [...(mcrScore ? mcrScore.decomposition.groups.flatMap(group => group.tiles) : tilesFromCounts(counts)), ...game.players[game.winner]!.flowers];
-  const winningTileIndex = game.winningTile === null ? -1 : mcrScore
-    ? mcrScore.decomposition.groups.slice(0, mcrScore.winningGroup).reduce((sum, group) => sum + group.tiles.length, 0) + mcrScore.decomposition.groups[mcrScore.winningGroup]!.tiles.indexOf(game.winningTile)
-    : winHandTiles.indexOf(game.winningTile);
+  const counts = fullHandCounts(game.players[win.seat]!);
+  if (win.type === "hu" && win.tile !== null) counts[win.tile]!++;
+  const winHandTiles = [...(mcrScore ? mcrScore.decomposition.groups.flatMap(group => group.tiles) : tilesFromCounts(counts)), ...game.players[win.seat]!.flowers];
+  const winningTileIndex = win.tile === null ? -1 : mcrScore
+    ? mcrScore.decomposition.groups.slice(0, mcrScore.winningGroup).reduce((sum, group) => sum + group.tiles.length, 0) + mcrScore.decomposition.groups[mcrScore.winningGroup]!.tiles.indexOf(win.tile)
+    : winHandTiles.indexOf(win.tile);
   const activeEntry = activeFan === null ? null : score?.entries[activeFan];
   const activeMcrFan = activeFan ?? hoveredMcrFan;
   const mcrEntry = activeMcrFan === null ? null : mcrScore?.entries[activeMcrFan];
@@ -1179,9 +1162,9 @@ function WinBanner({
     if (mcrEntry.id === "flower-tiles") for (let i = offset; i < winHandTiles.length; i++) indices.add(i);
     else if (!mcrEntry.groups.length && mcrEntry.tiles.length) indices.add(winningTileIndex);
     return indices;
-  })() : activeEntry ? winningPatternIndices(game, activeEntry.name, winHandTiles) : null;
+  })() : activeEntry ? evidenceIndices(winHandTiles, activeEntry.tiles) : null;
   // Simplified Wenzhou displays win counts; scoring tiers use point totals.
-  const scoringTiers = game.wenzhouRules?.scoringTiers ?? false;
+  const scoringTiers = game.ruleset === "wenzhou" && game.wenzhou.rules.scoringTiers;
   const wenzhouTally = game.ruleset === "wenzhou" && (
     <div className="win-score">
       <div className="win-fan">{scoringTiers ? "Score" : "Wins so far"}</div>
@@ -1201,7 +1184,7 @@ function WinBanner({
     <div className="win-overlay">
       <div className="win-card win-card--won" ref={cardRef}>
         <h2>
-          {seatDisplayName(game.winner, mySeat, lobbySeats)} won!{game.winnerType === "zimo" ? " (self-draw)" : ""}
+          {seatDisplayName(win.seat, mySeat, lobbySeats)} won!{win.type === "zimo" ? " (self-draw)" : ""}
         </h2>
         <div className="win-hand">
           {winHandTiles.map((tile, i) => (
@@ -1210,7 +1193,7 @@ function WinBanner({
               style={relevantTiles && !relevantTiles.has(i) ? { filter: "grayscale(1) brightness(.6)", opacity: .6 } : undefined} />
           ))}
         </div>
-        {score && (
+        {score && hongKong && (
           <div className="win-score">
             <div className="win-fan">
               {score.fan === "limit" ? "Limit hand" : `${score.fan} fan`}
@@ -1239,35 +1222,35 @@ function WinBanner({
                     <span>
                       {score.fan === "limit" ? "Limit hand" : (
                         <>
-                          {score.fan} fan · {game.halfSpicy ? "half spicy" : "full spicy"}: {game.halfSpicy && score.fan > 4 ? (
+                          {score.fan} fan · {hongKong.halfSpicy ? "half spicy" : "full spicy"}: {hongKong.halfSpicy && score.fan > 4 ? (
                             <>16 × 2<sup>{Math.floor((score.fan - 4) / 2)}</sup>{score.fan % 2 === 0 ? "" : " × 1.5"}</>
                           ) : <>2<sup>{score.fan}</sup></>}
                         </>
                       )}
-                      {settlement.base === 2 ** game.fanCap ? " (capped)" : ""}
+                      {settlement.base === 2 ** hongKong.fanCap ? " (capped)" : ""}
                     </span>
                     <span className="win-val">= {settlement.base} points</span>
                   </li>
-                  {settlement.base === 2 ** game.fanCap && <li>
-                    <span>{game.fanCap}-fan cap</span>
-                    <span className="win-val">{2 ** game.fanCap} points</span>
+                  {settlement.base === 2 ** hongKong.fanCap && <li>
+                    <span>{hongKong.fanCap}-fan cap</span>
+                    <span className="win-val">{2 ** hongKong.fanCap} points</span>
                   </li>}
                 </ul>
-                <div className="win-subheading">Payments to {seatDisplayName(game.winner, mySeat, lobbySeats)}</div>
+                <div className="win-subheading">Payments to {seatDisplayName(win.seat, mySeat, lobbySeats)}</div>
                 <ul>
                   {settlement.payments.map((p) => (
                     <li key={p.seat} className="win-payment">
                       <div className="win-payment-line">
                         <span>
                           {seatDisplayName(p.seat, mySeat, lobbySeats)}
-                          {game.winnerType === "hu" && <small> · discard</small>}
+                          {win.type === "hu" && <small> · discard</small>}
                         </span>
                         <span className="win-val">-{settlement.base} points</span>
                       </div>
                       {p.dealerDoubled && (
                         <>
                           <div className="win-payment-line">
-                            <small>{game.winner === game.dealer ? "Winner is dealer" : "Dealer"}</small>
+                            <small>{win.seat === game.dealer ? "Winner is dealer" : "Dealer"}</small>
                             <span className="win-val">×2</span>
                           </div>
                           <div className="win-payment-line">
@@ -1279,7 +1262,7 @@ function WinBanner({
                     </li>
                   ))}
                   <li className="win-payment-total">
-                    <span>{game.winner === mySeat ? "You receive" : `${seatDisplayName(game.winner, mySeat, lobbySeats)} receives`}</span>
+                    <span>{win.seat === mySeat ? "You receive" : `${seatDisplayName(win.seat, mySeat, lobbySeats)} receives`}</span>
                     <span className="win-val">+{settlement.points} points</span>
                   </li>
                 </ul>
@@ -1295,11 +1278,11 @@ function WinBanner({
             </button>
             {activeMcrFan === index && <WinningPatternTooltip {...mcrPatternInfo(entry.id)} />}
           </li>)}</ul>
-          {settlement && <><div className="win-subheading">Payments to {seatDisplayName(game.winner, mySeat, lobbySeats)}</div>
+          {settlement && <><div className="win-subheading">Payments to {seatDisplayName(win.seat, mySeat, lobbySeats)}</div>
             <ul>{settlement.payments.map(payment => <li key={payment.seat} className="win-payment">
-              <div className="win-payment-line"><span>{seatDisplayName(payment.seat, mySeat, lobbySeats)}{game.winnerType === "hu" && payment.seat === game.discarderSeat ? " · winning discard" : ""}</span><span className="win-val">−{payment.points}</span></div>
+              <div className="win-payment-line"><span>{seatDisplayName(payment.seat, mySeat, lobbySeats)}{win.type === "hu" && payment.seat === win.discarder ? " · winning discard" : ""}</span><span className="win-val">−{payment.points}</span></div>
               <div className="win-payment-line"><small>8 base{payment.points > 8 ? ` + ${mcrScore.totalPoints} hand` : ""}</small></div>
-            </li>)}<li><span>{game.winner === mySeat ? "You receive" : `${seatDisplayName(game.winner, mySeat, lobbySeats)} receives`}</span><span className="win-val">+{settlement.points}</span></li></ul>
+            </li>)}<li><span>{win.seat === mySeat ? "You receive" : `${seatDisplayName(win.seat, mySeat, lobbySeats)} receives`}</span><span className="win-val">+{settlement.points}</span></li></ul>
           </>}
         </div>}
         {!gameOver && wenzhouTally}
@@ -2556,9 +2539,11 @@ function App() {
   }
 
   const human = game.players[mySeat]!;
+  const wenzhou = game.ruleset === "wenzhou" ? game.wenzhou : null;
+  const hongKong = game.ruleset === "hongkong" ? game.hongKong : null;
 
   const justDrawnTile =
-    game.phase === "discard" && game.current === mySeat && game.allowSelfDrawWin ? game.lastDraw : null;
+    game.phase === "discard" && game.current === mySeat && game.drewThisTurn ? game.lastDraw : null;
   const { tiles: handTiles, drawnIndex } = orderHand(human.concealed, justDrawnTile);
 
   const myOfferedClaim =
@@ -2567,9 +2552,9 @@ function App() {
       : undefined;
   const myClaim = myOfferedClaim !== undefined;
 
-  const isMyMaidiTurn = game.phase === "maidi" && game.maidiActive === null && mySeat === game.dealer;
+  const isMyMaidiTurn = game.phase === "maidi" && wenzhou?.maidiActive === null && mySeat === game.dealer;
   const isMyDingdiTurn =
-    game.phase === "maidi" && game.maidiActive === true && game.dingdiPending.includes(mySeat);
+    game.phase === "maidi" && wenzhou?.maidiActive === true && wenzhou.dingdiPending.includes(mySeat);
   const showTurnTimer = deadlineAt !== null && (isMyDiscardTurn || (game.phase === "flower" && game.current === mySeat) || myClaim || isMyMaidiTurn || isMyDingdiTurn);
   const cornerVisibility = startPhase === "sweeping" ? " corner--hidden" : "";
 
@@ -2580,12 +2565,12 @@ function App() {
   const canMaidi = isMyMaidiTurn && legalActions.some((a) => a.type === "maidi");
   const canDingdi = isMyDingdiTurn && legalActions.some((a) => a.type === "dingdi");
   const canZimo = isMyDiscardTurn && legalActions.some((a) => a.type === "zimo");
-  const mcrCurrentScore = game.ruleset === "mcr" && isMyDiscardTurn && game.allowSelfDrawWin ? prospectiveMcrScore(game, mySeat, human, true, game.lastDraw) : null;
+  const mcrCurrentScore = game.ruleset === "mcr" && isMyDiscardTurn && game.drewThisTurn ? prospectiveMcrScore(game, mySeat, human, true, game.lastDraw) : null;
   const unqualifiedPoints = mcrCurrentScore && !mcrCurrentScore.canWin ? mcrCurrentScore.qualifyingPoints : null;
   const zimoFan = canZimo ? game.ruleset === "mcr" ? mcrCurrentScore?.qualifyingPoints ?? null : currentHandFan(game, mySeat, true) : null;
   const canFlowerWin = isMyDiscardTurn && legalActions.some((a) => a.type === "flower-win");
   const gangActions = isMyDiscardTurn ? legalActions.filter((a) => a.type === "gang") : [];
-  const gangTiles = gangActions.map((a) => (a.type === "gang" ? gangActionTiles(a, human, game) : []));
+  const gangMelds = gangActions.map((a) => (a.type === "gang" ? gangTiles(game, mySeat, a) : []));
   const claimActions = myClaim ? legalActions.filter((a) => a.type === "claim") : [];
   const passAction = myClaim ? legalActions.find((a) => a.type === "pass") : undefined;
   const claimType = myOfferedClaim?.type;
@@ -2605,7 +2590,7 @@ function App() {
   else if (game.phase === "draw-game") status = "DRAW GAME";
   else if (game.phase === "maidi") {
     status =
-      game.maidiActive === null
+      wenzhou?.maidiActive === null
         ? `${seatLabel(game.dealer, game.dealer).toUpperCase()} MAIDI?`
         : "DINGDI?";
   } else if (myClaim) status = "CLAIM?";
@@ -2636,7 +2621,7 @@ function App() {
   const renderFanValuesContent = () => game.ruleset === "mcr" ? <McrReference isMobile={isMobile} /> : (
     <>
       <ul className="rules-list">
-        {FAN_VALUES_SORTED.filter((entry) => entry.name !== "No Flowers" || game.noFlowersBonus).map((entry) => (
+        {FAN_VALUES_SORTED.filter((entry) => entry.name !== "No Flowers" || hongKong?.noFlowersBonus).map((entry) => (
           <Fragment key={entry.name}>
             <li
               className="rules-row"
@@ -2684,14 +2669,14 @@ function App() {
   const renderJokerCaishenContent = () => (
     <ul className="rules-list rules-list--text">
       <li className="rules-row rules-row--wildcard">
-        <Tile face={tileFace(game.jokerTile!)} w={22} h={30} style={{ flex: "none" }} />
+        {wenzhou && <Tile face={tileFace(wenzhou.jokerTile)} w={22} h={30} style={{ flex: "none" }} />}
         <span className="rules-wildcard-text">
           <span className="rules-wildcard-name">Joker</span>: the revealed wildcard. It fills in for any tile in any
           meld or the pair. You can hold more than one.
-          {game.wenzhouRules?.noDiscardingWildcards
+          {wenzhou?.rules.noDiscardingWildcards
             ? " It can't be discarded — unless it's the only tile left in your hand."
             : " It can be discarded like any other tile."}
-          {game.wenzhouRules?.noWildcardClaims &&
+          {wenzhou?.rules.noWildcardClaims &&
             " A held joker can't fund a claimed peng/chi/gang or an upgrade from peng to gang — only your own concealed hand or the final win."}
         </span>
       </li>
@@ -2700,10 +2685,10 @@ function App() {
         <span className="rules-wildcard-text">
           <span className="rules-wildcard-name">Caishen</span> (White Dragon): also wild, but only in place of the
           joker tile specifically, whatever that is this hand.
-          {game.wenzhouRules?.noDiscardingWildcards
+          {wenzhou?.rules.noDiscardingWildcards
             ? " Standing in for the joker, the same discard restriction applies to it."
             : " It can be discarded like any other tile."}
-          {game.wenzhouRules?.noWildcardClaims &&
+          {wenzhou?.rules.noWildcardClaims &&
             " The same claim restriction applies to it as to the joker — no funding an exposed meld."}
         </span>
       </li>
@@ -2725,22 +2710,22 @@ function App() {
         A round is four dealer terms, each seat dealing once. Holding the deal still counts as one term, so a round
         can run past four hands. Wind moves on after each round; a full game is four rounds.
       </li>
-      {game.consecutiveDealerBonus && (
+      {hongKong?.consecutiveDealerBonus && (
         <li className="rules-row rules-row--text">
           With the consecutive-dealer bonus on, each extra hand a dealer holds the deal adds +1 fan to the winner.
         </li>
       )}
       {game.ruleset === "wenzhou" ? (
         <li className="rules-row rules-row--text">
-          {game.wenzhouRules?.scoringTiers
+          {wenzhou?.rules.scoringTiers
             ? "Scoring tiers on: wins score Soft/Hard/Double-Limit multipliers on a rising dealer-progression stake — see Scoring Tiers below."
             : "No fan or points here — each win just adds one to that seat's tally."}
         </li>
-      ) : (
+      ) : hongKong && (
         <li className="rules-row rules-row--text">
-          {game.halfSpicy
-            ? `Fan converts to points as 2^fan through 4 fan, then doubles every two fan (half spicy), capped at ${2 ** game.fanCap} points. Limit hands pay that maximum.`
-            : `Fan converts to points as 2^fan, capped at ${2 ** game.fanCap} (${game.fanCap}+ fan or a limit hand).`}{" "}
+          {hongKong.halfSpicy
+            ? `Fan converts to points as 2^fan through 4 fan, then doubles every two fan (half spicy), capped at ${2 ** hongKong.fanCap} points. Limit hands pay that maximum.`
+            : `Fan converts to points as 2^fan, capped at ${2 ** hongKong.fanCap} (${hongKong.fanCap}+ fan or a limit hand).`}{" "}
           A self-draw is paid by all three opponents; a discard win is paid by the discarder alone. Either way, the
           dealer pays or collects double.
         </li>
@@ -2749,7 +2734,7 @@ function App() {
   );
 
   const renderRuleGroupContent = (group: (typeof WENZHOU_RULE_GROUPS)[number]) => {
-    const active = group.rules.filter((rule) => game.wenzhouRules?.[rule.key]);
+    const active = group.rules.filter((rule) => wenzhou?.rules[rule.key]);
     return (
       <ul className="rules-list rules-list--text">
         {active.map((rule) => (
@@ -2762,7 +2747,7 @@ function App() {
   };
 
   const activeRuleGroups =
-    game.ruleset === "wenzhou" ? WENZHOU_RULE_GROUPS.filter((g) => g.rules.some((r) => game.wenzhouRules?.[r.key])) : [];
+    game.ruleset === "wenzhou" ? WENZHOU_RULE_GROUPS.filter((g) => g.rules.some((r) => wenzhou?.rules[r.key])) : [];
   const fanTopicKey = game.ruleset === "wenzhou" ? "joker" : "fan";
 
   const infoTopics: { key: string; title: string; content: () => ReactNode }[] = [
@@ -2826,12 +2811,12 @@ function App() {
                 {game.ruleset === "wenzhou" ? "WENZHOU" : game.ruleset === "mcr" ? "MCR" : "HONG KONG"}
               </span>
               <span className="portrait-title-box-meta">
-                WALL {tilesRemaining(game)} · RND {game.roundNumber}
+                WALL {tilesRemaining(game)} · RND {game.handNumber}
               </span>
             </div>
-            {game.ruleset === "wenzhou" && game.jokerTile !== null && (
+            {wenzhou && (
               <div className="portrait-joker-badge">
-                <Tile face={tileFace(game.jokerTile)} w={18} h={25} />
+                <Tile face={tileFace(wenzhou.jokerTile)} w={18} h={25} />
               </div>
             )}
             <button
@@ -2887,13 +2872,13 @@ function App() {
             </div>
             <div className="stat-box">
               <span className="stat-label">RND</span>
-              <span className="stat-value">{game.roundNumber}</span>
+              <span className="stat-value">{game.handNumber}</span>
             </div>
           </div>
-          {game.ruleset === "wenzhou" && game.jokerTile !== null && (
+          {wenzhou && (
             <div className="joker-box">
               <span className="stat-label">JOKER</span>
-              <Tile face={tileFace(game.jokerTile)} w={26} h={36} />
+              <Tile face={tileFace(wenzhou.jokerTile)} w={26} h={36} />
             </div>
           )}
           {(() => {
@@ -3051,7 +3036,7 @@ function App() {
                     zimoFan={zimoFan}
                     canFlowerWin={canFlowerWin}
                     gangActions={gangActions}
-                    gangTiles={gangTiles}
+                    gangMelds={gangMelds}
                     myClaim={myClaim}
                     claimActions={claimActions}
                     claimButtonLabel={claimButtonLabel}

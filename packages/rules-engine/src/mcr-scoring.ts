@@ -24,13 +24,13 @@ function detect(hand: McrHand, decomposition: McrDecomposition, winningGroup: nu
   const physical = physicalHandCounts(hand)!;
   const tiles = Array.from(physical).flatMap((n, tile) => Array<TileId>(n).fill(tile));
   const candidates: McrCandidate[] = [];
-  const add = (id: McrPatternId, indices = all, relation?: "chi" | "peng", points = MCR_PATTERN_BY_ID[id].points) => {
-    candidates.push({ id, name: MCR_PATTERN_BY_ID[id].name, points, groups: indices, tiles: indices.flatMap(i => groups[i]!.tiles), ...(relation ? { relation } : {}) });
+  type Override = Partial<Pick<McrCandidate, "relation" | "points" | "name" | "tiles">>;
+  const add = (id: McrPatternId, indices = all, override: Override = {}) => {
+    const pattern = MCR_PATTERN_BY_ID[id];
+    candidates.push({ id, name: pattern.name, points: pattern.points, groups: indices, tiles: indices.flatMap(i => groups[i]!.tiles), ...override });
   };
-  const event = (id: McrPatternId) => {
-    add(id, []);
-    candidates[candidates.length - 1]!.tiles = [context.winningTile];
-  };
+  const related = (id: McrPatternId, indices: number[], relation: "chi" | "peng") => add(id, indices, { relation });
+  const event = (id: McrPatternId) => add(id, [], { tiles: [context.winningTile] });
   const chis = all.filter(i => groups[i]!.type === "chi");
   const pengs = all.filter(i => groups[i]!.type === "peng" || groups[i]!.type === "gang");
   const gangs = pengs.filter(i => groups[i]!.type === "gang");
@@ -118,70 +118,66 @@ function detect(hand: McrHand, decomposition: McrDecomposition, winningGroup: nu
   if (concealedPengs.length >= 2) add(concealedPengs.length === 4 ? "four-concealed-pengs" : concealedPengs.length === 3 ? "three-concealed-pengs" : "two-concealed-pengs", concealedPengs);
   if (gangs.length === 4) add("four-gangs", gangs);
   else if (gangs.length === 3) add("three-gangs", gangs);
-  {
+  if (gangs.length === 2 && concealedGangs.length === 1) {
+    // Pattern 57's note values one concealed and one melded gang at six points as a variant of it.
+    add("two-melded-gangs", gangs, { points: 6, name: "Concealed and Melded Gang" });
+  } else {
     for (let i = 0; i < concealedGangs.length; i += 2) {
       const indices = concealedGangs.slice(i, i + 2);
       add(indices.length === 2 ? "two-concealed-gangs" : "concealed-gang", indices);
     }
     if (exposedGangs.length === 2 && gangs.length === 2) add("two-melded-gangs", exposedGangs);
     else if (exposedGangs.length === 1 && gangs.length === 1) add("melded-gang", exposedGangs);
-    if (gangs.length === 2 && concealedGangs.length === 1) {
-      const prior = candidates.findIndex(entry => entry.id === "concealed-gang");
-      if (prior >= 0) candidates.splice(prior, 1);
-      add("two-melded-gangs", gangs, undefined, 6);
-      candidates[candidates.length - 1]!.name = "Concealed and Melded Gang";
-    }
   }
   for (let tile = 0; tile < physical.length; tile++) {
     if (physical[tile] === 4 && !gangs.some(i => groups[i]!.tile === tile)) {
-      add("tile-hog", all.filter(i => groups[i]!.tiles.includes(tile)));
-      candidates[candidates.length - 1]!.tiles = Array<TileId>(4).fill(tile);
+      add("tile-hog", all.filter(i => groups[i]!.tiles.includes(tile)), { tiles: Array<TileId>(4).fill(tile) });
     }
   }
 
   for (const indices of subsets(chis, 4)) {
     const starts = indices.map(i => groups[i]!.tile).sort((a, b) => a - b);
-    if (same(starts)) add("quadruple-chi", indices, "chi");
-    if (same(starts.map(suit)) && (consecutive(starts, 1) || consecutive(starts, 2))) add("four-pure-shifted-chis", indices, "chi");
+    if (same(starts)) related("quadruple-chi", indices, "chi");
+    if (same(starts.map(suit)) && (consecutive(starts, 1) || consecutive(starts, 2))) related("four-pure-shifted-chis", indices, "chi");
   }
   for (const indices of subsets(chis, 3)) {
     const starts = indices.map(i => groups[i]!.tile).sort((a, b) => a - b);
     const ranks = starts.map(rank).sort((a, b) => a - b);
     if (same(starts.map(suit))) {
-      if (same(starts)) add("pure-triple-chi", indices, "chi");
-      if (consecutive(starts, 1) || consecutive(starts, 2)) add("pure-shifted-chis", indices, "chi");
-      if (ranks.join(",") === "1,4,7") add("pure-straight", indices, "chi");
+      if (same(starts)) related("pure-triple-chi", indices, "chi");
+      if (consecutive(starts, 1) || consecutive(starts, 2)) related("pure-shifted-chis", indices, "chi");
+      if (ranks.join(",") === "1,4,7") related("pure-straight", indices, "chi");
     } else if (new Set(starts.map(suit)).size === 3) {
-      if (same(ranks)) add("mixed-triple-chi", indices, "chi");
-      if (consecutive(ranks, 1)) add("mixed-shifted-chis", indices, "chi");
-      if (ranks.join(",") === "1,4,7") add("mixed-straight", indices, "chi");
+      if (same(ranks)) related("mixed-triple-chi", indices, "chi");
+      if (consecutive(ranks, 1)) related("mixed-shifted-chis", indices, "chi");
+      if (ranks.join(",") === "1,4,7") related("mixed-straight", indices, "chi");
     }
   }
   for (const indices of subsets(chis, 2)) {
     const [a, b] = indices.map(i => groups[i]!.tile) as [number, number];
-    if (a === b) add("pure-double-chi", indices, "chi");
-    else if (suit(a) !== suit(b) && rank(a) === rank(b)) add("mixed-double-chi", indices, "chi");
+    if (a === b) related("pure-double-chi", indices, "chi");
+    else if (suit(a) !== suit(b) && rank(a) === rank(b)) related("mixed-double-chi", indices, "chi");
     else if (suit(a) === suit(b)) {
-      if (Math.abs(a - b) === 3) add("short-straight", indices, "chi");
-      if (Math.min(rank(a), rank(b)) === 1 && Math.max(rank(a), rank(b)) === 7) add("two-terminal-chis", indices, "chi");
+      if (Math.abs(a - b) === 3) related("short-straight", indices, "chi");
+      if (Math.min(rank(a), rank(b)) === 1 && Math.max(rank(a), rank(b)) === 7) related("two-terminal-chis", indices, "chi");
     }
   }
   const suitedPengs = pengs.filter(i => groups[i]!.tile < 27);
   for (const indices of subsets(suitedPengs, 4)) {
     const starts = indices.map(i => groups[i]!.tile).sort((a, b) => a - b);
-    if (same(starts.map(suit)) && consecutive(starts, 1)) add("four-pure-shifted-pengs", indices, "peng");
+    if (same(starts.map(suit)) && consecutive(starts, 1)) related("four-pure-shifted-pengs", indices, "peng");
   }
   for (const indices of subsets(suitedPengs, 3)) {
     const starts = indices.map(i => groups[i]!.tile).sort((a, b) => a - b);
     const ranks = starts.map(rank).sort((a, b) => a - b);
-    if (same(starts.map(suit)) && consecutive(starts, 1)) add("pure-shifted-pengs", indices, "peng");
+    if (same(starts.map(suit)) && consecutive(starts, 1)) related("pure-shifted-pengs", indices, "peng");
     if (new Set(starts.map(suit)).size === 3) {
-      if (same(ranks)) add("triple-peng", indices, "peng");
-      if (consecutive(ranks, 1)) add("mixed-shifted-pengs", indices, "peng");
+      if (same(ranks)) related("triple-peng", indices, "peng");
+      if (consecutive(ranks, 1)) related("mixed-shifted-pengs", indices, "peng");
     }
   }
   for (const indices of subsets(suitedPengs, 2)) {
-    if (same(indices.map(i => rank(groups[i]!.tile)))) add("double-peng", indices, "peng");
+    if (same(indices.map(i => rank(groups[i]!.tile)))) related("double-peng", indices, "peng");
   }
 
   if (hand.melds.length === 0 && usedSuits.size === 1 && !honors) {

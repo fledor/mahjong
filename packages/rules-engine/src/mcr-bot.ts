@@ -2,7 +2,7 @@ import { calculateShanten } from "./shanten.js";
 import { KNITTED_SEQUENCES, mcrStructuralWaits } from "./mcr-decomposition.js";
 import { scoreMcrHand } from "./mcr-scoring.js";
 import { publicCopies } from "./mcr-game.js";
-import { seatWindOf, type GameState, type PlayerState, type Seat } from "./game.js";
+import { seatWindOf, type GameState, type PlayerState, type Seat } from "./state.js";
 import type { TileId } from "./tiles.js";
 
 export function mcrShanten(player: PlayerState): number {

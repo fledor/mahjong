@@ -1,9 +1,9 @@
 import { TILE_TYPE_COUNT, TileId } from "./tiles.js";
-import { GameState, PlayerState, Seat } from "./game.js";
+import type { GameState, PlayerState, Seat } from "./state.js";
 
 export function redactGameStateFor(state: GameState, viewer: Seat): GameState {
   const revealAll = state.phase === "draw-game";
-  const revealWinner = state.phase === "won" && state.winner !== null ? state.winner : null;
+  const revealWinner = state.win?.seat ?? null;
   return {
     ...state,
     wall: state.wall.map(() => 0 as TileId),

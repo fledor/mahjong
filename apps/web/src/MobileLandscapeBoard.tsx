@@ -4,6 +4,7 @@ import {
   currentHandFan,
   prospectiveMcrScore,
   currentlyOfferedClaims,
+  gangTiles,
   getLegalActions,
   type Action,
   type GameState,
@@ -25,7 +26,6 @@ import {
   TurnTimer,
   WindBadge,
   concealedCount,
-  gangActionTiles,
   seatDisplayName,
   seatForSide,
   sideForSeat,
@@ -170,11 +170,11 @@ export function MobileLandscapeBoard({
   tutorial,
 }: MobileLandscapeBoardProps) {
   const scale = useCardScale();
-  const wenzhou = game.ruleset === "wenzhou";
+  const wenzhou = game.ruleset === "wenzhou" ? game.wenzhou : null;
 
   const human = game.players[mySeat]!;
   const justDrawnTile =
-    game.phase === "discard" && game.current === mySeat && game.allowSelfDrawWin ? game.lastDraw : null;
+    game.phase === "discard" && game.current === mySeat && game.drewThisTurn ? game.lastDraw : null;
   const { tiles: handTiles, drawnIndex } = orderHand(human.concealed, justDrawnTile);
 
   const myOfferedClaim =
@@ -183,8 +183,8 @@ export function MobileLandscapeBoard({
   const isMyFlowerTurn = game.phase === "flower" && game.current === mySeat;
   const isMyDiscardTurn = game.phase === "discard" && game.current === mySeat;
   const isMyTurn = game.current === mySeat && (game.phase === "discard" || game.phase === "draw");
-  const isMyMaidiTurn = game.phase === "maidi" && game.maidiActive === null && mySeat === game.dealer;
-  const isMyDingdiTurn = game.phase === "maidi" && game.maidiActive === true && game.dingdiPending.includes(mySeat);
+  const isMyMaidiTurn = game.phase === "maidi" && wenzhou?.maidiActive === null && mySeat === game.dealer;
+  const isMyDingdiTurn = game.phase === "maidi" && wenzhou?.maidiActive === true && wenzhou.dingdiPending.includes(mySeat);
   const showTurnTimer = deadlineAt !== null && (isMyFlowerTurn || isMyDiscardTurn || myClaim || isMyMaidiTurn || isMyDingdiTurn);
 
   const legalActions =
@@ -193,12 +193,12 @@ export function MobileLandscapeBoard({
   const canMaidi = isMyMaidiTurn && legalActions.some((a) => a.type === "maidi");
   const canDingdi = isMyDingdiTurn && legalActions.some((a) => a.type === "dingdi");
   const canZimo = isMyDiscardTurn && legalActions.some((a) => a.type === "zimo");
-  const mcrCurrentScore = game.ruleset === "mcr" && isMyDiscardTurn && game.allowSelfDrawWin ? prospectiveMcrScore(game, mySeat, human, true, game.lastDraw) : null;
+  const mcrCurrentScore = game.ruleset === "mcr" && isMyDiscardTurn && game.drewThisTurn ? prospectiveMcrScore(game, mySeat, human, true, game.lastDraw) : null;
   const unqualifiedPoints = mcrCurrentScore && !mcrCurrentScore.canWin ? mcrCurrentScore.qualifyingPoints : null;
   const zimoFan = canZimo ? game.ruleset === "mcr" ? mcrCurrentScore?.qualifyingPoints ?? null : currentHandFan(game, mySeat, true) : null;
   const canFlowerWin = isMyDiscardTurn && legalActions.some((a) => a.type === "flower-win");
   const gangActions = isMyDiscardTurn ? legalActions.filter((a) => a.type === "gang") : [];
-  const gangTiles = gangActions.map((a) => (a.type === "gang" ? gangActionTiles(a, human, game) : []));
+  const gangMelds = gangActions.map((a) => (a.type === "gang" ? gangTiles(game, mySeat, a) : []));
   const claimActions = myClaim ? legalActions.filter((a) => a.type === "claim") : [];
   const passAction = myClaim && !tutorial ? legalActions.find((a) => a.type === "pass") : undefined;
   const claimType = myOfferedClaim?.type;
@@ -301,7 +301,7 @@ export function MobileLandscapeBoard({
   else if (game.phase === "draw-game") banner = "DRAW GAME — WALL EXHAUSTED";
   else if (game.phase === "maidi") {
     banner =
-      game.maidiActive === null
+      wenzhou?.maidiActive === null
         ? `${seatLabel(game.dealer, game.dealer).toUpperCase()} MAIDI? — RAISE OR SKIP`
         : "DINGDI? — COUNTER OR SKIP";
   } else if (myClaim) {
@@ -313,7 +313,7 @@ export function MobileLandscapeBoard({
   let shortStatus: string;
   if (game.phase === "won") shortStatus = "HAND OVER";
   else if (game.phase === "draw-game") shortStatus = "DRAW GAME";
-  else if (game.phase === "maidi") shortStatus = game.maidiActive === null ? "MAIDI?" : "DINGDI?";
+  else if (game.phase === "maidi") shortStatus = wenzhou?.maidiActive === null ? "MAIDI?" : "DINGDI?";
   else if (myClaim) shortStatus = "CLAIM?";
   else if (game.phase === "claim") shortStatus = turnAnnouncement(game.lastDiscard!.seat, mySeat, onlineLobbySeats);
   else if (isMyDiscardTurn) shortStatus = "DISCARD?";
@@ -345,7 +345,7 @@ export function MobileLandscapeBoard({
               <span className="ml-header-divider" />
               <span className="ml-stat">
                 <span className="ml-stat-label">RND</span>
-                <span className="ml-stat-value">{game.roundNumber}</span>
+                <span className="ml-stat-value">{game.handNumber}</span>
               </span>
               <span className="ml-header-divider" />
               <span className="ml-stat">
@@ -353,10 +353,10 @@ export function MobileLandscapeBoard({
                 <span className="ml-wind-glyph">{WIND_GLYPH_ML[game.prevalentWind]}</span>
               </span>
             </div>
-            {wenzhou && game.jokerTile !== null && (
+            {wenzhou && (
               <div className="ml-header-box ml-header-joker">
                 <span className="ml-stat-label">JOKER</span>
-                <Tile face={tileFace(game.jokerTile)} w={17} h={23} />
+                <Tile face={tileFace(wenzhou.jokerTile)} w={17} h={23} />
               </div>
             )}
             <div className="ml-header-box ml-header-banner">
@@ -542,7 +542,7 @@ export function MobileLandscapeBoard({
                       action.type === "gang" ? (
                         <button type="button" className="ml-claim-option" key={i} onClick={() => dispatch(action)}>
                           <span className="ml-claim-option-label">{action.added ? "+GANG" : "GANG"}</span>
-                          {(gangTiles[i] ?? [action.tile, action.tile, action.tile, action.tile]).map((tile, j) => (
+                          {gangMelds[i]!.map((tile, j) => (
                             <Tile face={tileFace(tile)} w={CLAIM_TILE.w} h={CLAIM_TILE.h} key={j} />
                           ))}
                         </button>

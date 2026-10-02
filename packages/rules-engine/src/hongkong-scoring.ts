@@ -1,11 +1,9 @@
-import { decomposeHand, physicalHandCounts, isThirteenOrphans, type FixedMeld } from "./hand-structure.js";
-import { Meld, STANDARD_HAND_SIZE } from "./decomposition.js";
+import { STANDARD_HAND_SIZE } from "./decomposition.js";
+import { decomposeHand, groupTiles, isThirteenOrphans, physicalHandCounts, type FixedMeld, type HandGroup } from "./hand-structure.js";
 import {
   FLOWER_START,
   TILE_TYPE_COUNT,
-  DragonName,
-  TileId,
-  WindName,
+  Wind,
   dragonOf,
   isDragon,
   isTerminal,
@@ -13,6 +11,9 @@ import {
   isWind,
   totalTileCount,
   windOf,
+  type DragonName,
+  type TileId,
+  type WindName,
 } from "./tiles.js";
 
 
@@ -20,17 +21,27 @@ export interface ScoringContext {
   seatWind: WindName;
   prevalentWind: WindName;
   selfDrawn: boolean;
+  /* Null for a win without a winning tile, such as a flower win. */
+  winningTile?: TileId | null;
+  /* No meld was exposed. */
   fullyConcealed: boolean;
   gangCount?: number;
+  /* 槓上自摸: self-draw on a gang replacement. */
   winByGang?: boolean;
+  /* 搶槓 */
   robbingGang?: boolean;
+  /* Self-draw on the replacement of a second consecutive gang. */
   winByDoubleGang?: boolean;
+  /* 海底撈月 / 河底撈魚: the wall's last tile. */
   winByLastCatch?: boolean;
+  /* 天糊 */
   heavenlyHand?: boolean;
+  /* 地糊 */
   earthlyHand?: boolean;
-  flowers?: number[];
+  flowers?: readonly TileId[];
   noFlowersBonus?: boolean;
   consecutiveDealerBonus?: boolean;
+  /* Consecutive hands the dealer has held the deal, including this one. */
   dealerStreak?: number;
 }
 
@@ -39,6 +50,8 @@ export type FanValue = number | "limit";
 export interface FanEntry {
   name: string;
   fan: FanValue;
+  /* The physical tiles that earn the entry. */
+  tiles: TileId[];
 }
 
 export interface HongKongScore {
@@ -50,7 +63,7 @@ const FAN = {
   allOneSuit: { name: "All One Suit", fan: 7 },
   mixedOneSuit: { name: "Mixed One Suit", fan: 3 },
   winByGang: { name: "Win by Gang", fan: 2 },
-  selfPick: { name: "Zimo (self-draw)", fan: 1 },
+  selfDraw: { name: "Zimo (self-draw)", fan: 1 },
   robbingGang: { name: "Robbing the Gang", fan: 1 },
   winByLastCatch: { name: "Win by Last Catch", fan: 1 },
   fullyConcealed: { name: "Fully Concealed Hand", fan: 1 },
@@ -66,6 +79,7 @@ const FAN = {
   prevalentWind: { name: "Prevalent Wind", fan: 1 },
 } as const satisfies Record<string, { name: string; fan: number }>;
 
+/* Fixed fan values shared with the reference table. */
 export const FAN_VALUES: readonly { name: string; fan: number }[] = Object.values(FAN);
 
 /* A seven-flower win, offered when its fan meets the table minimum. */
@@ -88,6 +102,50 @@ const LIMIT = {
 
 export const LIMIT_HAND_NAMES: readonly string[] = Object.values(LIMIT);
 
+const DRAGON_LABEL: Record<DragonName, string> = { zhong: "Red", fa: "Green", bai: "White" };
+
+const SEASONS = [0, 1, 2, 3].map((i) => FLOWER_START + i);
+const BLOOMS = [4, 5, 6, 7].map((i) => FLOWER_START + i);
+
+function entry(def: { name: string; fan: number }, tiles: TileId[]): FanEntry {
+  return { name: def.name, fan: def.fan, tiles };
+}
+
+function limit(name: string, tiles: TileId[]): HongKongScore {
+  return { fan: "limit", entries: [{ name, fan: "limit", tiles }] };
+}
+
+function tilesOf(counts: ArrayLike<number>): TileId[] {
+  const tiles: TileId[] = [];
+  for (let tile = 0; tile < TILE_TYPE_COUNT; tile++) for (let n = 0; n < counts[tile]!; n++) tiles.push(tile);
+  return tiles;
+}
+
+const isTriplet = (group: HandGroup) => group.type === "peng" || group.type === "gang";
+const setTiles = (groups: HandGroup[]) => groups.filter((g) => g.type !== "pair").flatMap(groupTiles);
+
+/* A seat flower scores one fan unless its whole set is complete, which scores two. */
+function flowerEntries(flowers: readonly TileId[] | undefined, seatWind: WindName): FanEntry[] {
+  if (!flowers?.length) return [];
+  const entries: FanEntry[] = [];
+  const seatIndex = Wind.indexOf(seatWind);
+  for (const [set, complete] of [[SEASONS, FAN.completeSeasons], [BLOOMS, FAN.completeFlowers]] as const) {
+    if (set.every((f) => flowers.includes(f))) entries.push(entry(complete, [...set]));
+    else if (flowers.includes(set[seatIndex]!)) entries.push(entry(FAN.flower, [set[seatIndex]!]));
+  }
+  return entries;
+}
+
+/* One fan for a dragon peng, and one each for a peng of the seat or prevalent wind. */
+function honorPengEntries(tile: TileId, tiles: TileId[], context: Pick<ScoringContext, "seatWind" | "prevalentWind">): FanEntry[] {
+  if (isDragon(tile)) return [{ name: `${DRAGON_LABEL[dragonOf(tile)]} Dragon`, fan: 1, tiles }];
+  if (!isWind(tile)) return [];
+  const entries: FanEntry[] = [];
+  if (windOf(tile) === context.seatWind) entries.push(entry(FAN.seatWind, tiles));
+  if (windOf(tile) === context.prevalentWind) entries.push(entry(FAN.prevalentWind, tiles));
+  return entries;
+}
+
 export function scoreHongKongHand(
   counts: ArrayLike<number>,
   context: ScoringContext,
@@ -95,303 +153,120 @@ export function scoreHongKongHand(
 ): HongKongScore | null {
   const physical = physicalHandCounts({ concealed: counts, melds: fixedMelds });
   if (!physical || totalTileCount(counts) !== STANDARD_HAND_SIZE - 3 * fixedMelds.length) return null;
-  const decompositions = decomposeHand({ concealed: counts, melds: fixedMelds }).map(groups =>
-    groups.map(group => ({ type: group.type === "gang" ? "peng" as const : group.type, tile: group.tile })),
-  );
-  const special = fixedMelds.length === 0 ? scoreSpecialShape(counts) : null;
-  if (decompositions.length === 0 && !special) return null;
-  if (fixedMelds.length > 0) context = {
-    ...context,
-    fullyConcealed: fixedMelds.every(meld => !meld.exposed),
-    gangCount: fixedMelds.filter(meld => meld.kind === "gang").length,
-  };
-  counts = physical;
+  const decompositions = decomposeHand({ concealed: counts, melds: fixedMelds });
+  const thirteenOrphans = fixedMelds.length === 0 && isThirteenOrphans(counts);
+  if (decompositions.length === 0 && !thirteenOrphans) return null;
+  if (fixedMelds.length > 0) {
+    context = {
+      ...context,
+      fullyConcealed: fixedMelds.every((meld) => !meld.exposed),
+      gangCount: fixedMelds.filter((meld) => meld.kind === "gang").length,
+    };
+  }
+  const allTiles = tilesOf(physical);
+  const winningTiles = context.winningTile == null ? [] : [context.winningTile];
 
-  if (context.heavenlyHand) {
-    return { fan: "limit", entries: [{ name: LIMIT.heavenlyHand, fan: "limit" }] };
-  }
-  if (context.earthlyHand) {
-    return { fan: "limit", entries: [{ name: LIMIT.earthlyHand, fan: "limit" }] };
-  }
-  if (context.winByDoubleGang) {
-    return { fan: "limit", entries: [{ name: LIMIT.winByDoubleGang, fan: "limit" }] };
-  }
+  if (context.heavenlyHand) return limit(LIMIT.heavenlyHand, allTiles);
+  if (context.earthlyHand) return limit(LIMIT.earthlyHand, allTiles);
+  if (context.winByDoubleGang) return limit(LIMIT.winByDoubleGang, winningTiles);
+  if (thirteenOrphans) return limit(LIMIT.thirteenOrphans, allTiles);
+  if (context.gangCount === 4) return limit(LIMIT.allGangs, setTiles(decompositions[0]!));
+  if (allTiles.every(isTerminal)) return limit(LIMIT.allTerminals, allTiles);
+  if (fixedMelds.length === 0 && isNineGates(physical)) return limit(LIMIT.nineGates, allTiles);
+  if (allTiles.every((tile) => tile >= 27)) return limit(LIMIT.allHonors, allTiles);
 
-  if (special) return special;
-
-  if (context.gangCount === 4) {
-    return { fan: "limit", entries: [{ name: LIMIT.allGangs, fan: "limit" }] };
+  for (const groups of decompositions) {
+    const dragonWind = dragonWindLimit(groups);
+    if (dragonWind) return dragonWind;
   }
-
-  if (isAllTerminals(counts)) {
-    return { fan: "limit", entries: [{ name: LIMIT.allTerminals, fan: "limit" }] };
-  }
-  if (fixedMelds.length === 0 && isNineGates(counts)) {
-    return { fan: "limit", entries: [{ name: LIMIT.nineGates, fan: "limit" }] };
-  }
-  if (isAllHonors(counts)) {
-    return { fan: "limit", entries: [{ name: LIMIT.allHonors, fan: "limit" }] };
+  if (context.selfDrawn && context.fullyConcealed && (context.gangCount ?? 0) === 0) {
+    const allPengs = decompositions.find((groups) => groups.every((g) => g.type === "pair" || g.type === "peng"));
+    if (allPengs) return limit(LIMIT.fourConcealedPengs, setTiles(allPengs));
   }
 
-
-  for (const melds of decompositions) {
-    const limitName = scoreDragonWindLimit(melds);
-    if (limitName) {
-      return { fan: "limit", entries: [{ name: limitName, fan: "limit" }] };
-    }
-  }
-
-  if (context.selfDrawn && context.fullyConcealed && (context.gangCount ?? 0) === 0 && isAllPengs(counts)) {
-    return { fan: "limit", entries: [{ name: LIMIT.fourConcealedPengs, fan: "limit" }] };
-  }
-
-  const handLevelEntries = scoreHandLevel(counts, context);
-
+  const handLevel = handLevelEntries(allTiles, winningTiles, context);
   let best: { fan: number; entries: FanEntry[] } | null = null;
-  for (const melds of decompositions) {
-    const entries = [...handLevelEntries, ...scoreDecomposition(melds, context)];
-    const fan = entries.reduce((sum, entry) => sum + (entry.fan as number), 0);
+  for (const groups of decompositions) {
+    const entries = [...handLevel, ...decompositionEntries(groups, context)];
+    const fan = entries.reduce((sum, e) => sum + (e.fan as number), 0);
     if (!best || fan > best.fan) best = { fan, entries };
   }
   return best;
 }
 
-function scoreHandLevel(counts: ArrayLike<number>, context: ScoringContext): FanEntry[] {
+function handLevelEntries(allTiles: TileId[], winningTiles: TileId[], context: ScoringContext): FanEntry[] {
   const entries: FanEntry[] = [];
-
-  const suitsPresent = new Set<string>();
-  let hasHonors = false;
-  for (let tile = 0; tile < TILE_TYPE_COUNT; tile++) {
-    if (counts[tile]! === 0) continue;
-    if (tile < 27) suitsPresent.add(tile < 9 ? "w" : tile < 18 ? "t" : "o");
-    else hasHonors = true;
-  }
-  if (suitsPresent.size === 1 && !hasHonors) {
-    entries.push(FAN.allOneSuit);
-  } else if (suitsPresent.size === 1 && hasHonors) {
-    entries.push(FAN.mixedOneSuit);
-  }
-
-  if (context.selfDrawn) {
-    if (context.winByGang) entries.push(FAN.winByGang);
-    else entries.push(FAN.selfPick);
-  }
-  if (context.robbingGang) entries.push(FAN.robbingGang);
-  else if (context.winByLastCatch) entries.push(FAN.winByLastCatch);
-  if (context.fullyConcealed) entries.push(FAN.fullyConcealed);
-
-  entries.push(...scoreFlowers(context.flowers, context.seatWind));
-  if (context.noFlowersBonus && (!context.flowers || context.flowers.length === 0)) {
-    entries.push(FAN.noFlowers);
-  }
+  const suits = new Set(allTiles.filter((tile) => tile < 27).map((tile) => Math.floor(tile / 9)));
+  const hasHonors = allTiles.some((tile) => tile >= 27);
+  if (suits.size === 1) entries.push(entry(hasHonors ? FAN.mixedOneSuit : FAN.allOneSuit, allTiles));
+  if (context.selfDrawn) entries.push(entry(context.winByGang ? FAN.winByGang : FAN.selfDraw, winningTiles));
+  if (context.robbingGang) entries.push(entry(FAN.robbingGang, winningTiles));
+  else if (context.winByLastCatch) entries.push(entry(FAN.winByLastCatch, winningTiles));
+  if (context.fullyConcealed) entries.push(entry(FAN.fullyConcealed, allTiles));
+  entries.push(...flowerEntries(context.flowers, context.seatWind));
+  if (context.noFlowersBonus && !context.flowers?.length) entries.push(entry(FAN.noFlowers, []));
   if (context.consecutiveDealerBonus && (context.dealerStreak ?? 1) > 1) {
-    entries.push({ name: "Consecutive Dealer", fan: context.dealerStreak! - 1 });
-  }
-
-  return entries;
-}
-
-const SEAT_ORDER: WindName[] = ["dong", "nan", "xi", "bei"];
-
-function scoreFlowers(flowers: number[] | undefined, seatWind: WindName): FanEntry[] {
-  if (!flowers || flowers.length === 0) return [];
-  const entries: FanEntry[] = [];
-  const has = (f: number) => flowers.includes(f);
-  const seasons = [0, 1, 2, 3].map((i) => FLOWER_START + i);
-  const blooms = [4, 5, 6, 7].map((i) => FLOWER_START + i);
-  const hasAllSeasons = seasons.every(has);
-  const hasAllFlowers = blooms.every(has);
-  if (hasAllSeasons) entries.push(FAN.completeSeasons);
-  if (hasAllFlowers) entries.push(FAN.completeFlowers);
-  const seatIndex = SEAT_ORDER.indexOf(seatWind);
-  for (let i = 0; i < seasons.length; i++) {
-    if (has(seasons[i]!) && !hasAllSeasons && i === seatIndex) {
-      entries.push(FAN.flower);
-    }
-  }
-  for (let i = 0; i < blooms.length; i++) {
-    if (has(blooms[i]!) && !hasAllFlowers && i === seatIndex) {
-      entries.push(FAN.flower);
-    }
+    entries.push({ name: "Consecutive Dealer", fan: context.dealerStreak! - 1, tiles: [] });
   }
   return entries;
 }
 
-function scoreDragonWindLimit(melds: Meld[]): string | null {
-  const groups = melds.filter((meld) => meld.type !== "pair");
-  const dragonPengs = groups.filter((meld) => meld.type === "peng" && isDragon(meld.tile));
-  const windPengs = groups.filter((meld) => meld.type === "peng" && isWind(meld.tile));
-
-  if (dragonPengs.length === 3) return LIMIT.greatThreeDragons;
-  if (windPengs.length === 4) return LIMIT.greatFourWinds;
-
-  const isSmallFourWinds =
-    windPengs.length === 3 &&
-    melds.some(
-      (meld) =>
-        meld.type === "pair" &&
-        isWind(meld.tile) &&
-        !windPengs.some((peng) => peng.tile === meld.tile),
-    );
-  if (isSmallFourWinds) return LIMIT.smallFourWinds;
-
+function dragonWindLimit(groups: HandGroup[]): HongKongScore | null {
+  const dragonPengs = groups.filter((g) => isTriplet(g) && isDragon(g.tile));
+  const windPengs = groups.filter((g) => isTriplet(g) && isWind(g.tile));
+  const pair = groups.find((g) => g.type === "pair")!;
+  if (dragonPengs.length === 3) return limit(LIMIT.greatThreeDragons, dragonPengs.flatMap(groupTiles));
+  if (windPengs.length === 4) return limit(LIMIT.greatFourWinds, windPengs.flatMap(groupTiles));
+  if (windPengs.length === 3 && isWind(pair.tile)) return limit(LIMIT.smallFourWinds, [...windPengs, pair].flatMap(groupTiles));
   return null;
 }
 
-function scoreDecomposition(melds: Meld[], context: ScoringContext): FanEntry[] {
-  const groups = melds.filter((meld) => meld.type !== "pair");
-  const dragonPengs = groups.filter((meld) => meld.type === "peng" && isDragon(meld.tile));
-  const windPengs = groups.filter((meld) => meld.type === "peng" && isWind(meld.tile));
-
-  const isSmallThreeDragons =
-    dragonPengs.length === 2 &&
-    melds.some(
-      (meld) =>
-        meld.type === "pair" &&
-        isDragon(meld.tile) &&
-        !dragonPengs.some((peng) => peng.tile === meld.tile),
-    );
-
+function decompositionEntries(groups: HandGroup[], context: ScoringContext): FanEntry[] {
+  const sets = groups.filter((g) => g.type !== "pair");
+  const pair = groups.find((g) => g.type === "pair")!;
+  const dragonPengs = sets.filter((g) => isTriplet(g) && isDragon(g.tile));
   const entries: FanEntry[] = [];
-
-  if (groups.every((meld) => meld.type === "chi")) {
-    entries.push(FAN.allChi);
+  if (sets.every((g) => g.type === "chi")) entries.push(entry(FAN.allChi, setTiles(groups)));
+  if (sets.every(isTriplet)) entries.push(entry(FAN.allPengs, setTiles(groups)));
+  // A chi's `tile` is its lowest rank, so chis are excluded rather than tested for terminals.
+  if (groups.every((g) => g.type !== "chi" && isTerminalOrHonor(g.tile))) entries.push(entry(FAN.mixedOrphans, groups.flatMap(groupTiles)));
+  const smallThreeDragons = dragonPengs.length === 2 && isDragon(pair.tile);
+  if (smallThreeDragons) entries.push(entry(FAN.smallThreeDragons, [...dragonPengs, pair].flatMap(groupTiles)));
+  for (const group of sets.filter(isTriplet)) {
+    if (smallThreeDragons && isDragon(group.tile)) continue;
+    entries.push(...honorPengEntries(group.tile, groupTiles(group), context));
   }
-  if (groups.every((meld) => meld.type === "peng")) {
-    entries.push(FAN.allPengs);
-  }
-  if (melds.every((meld) => meld.type !== "chi" && isTerminalOrHonor(meld.tile))) {
-    entries.push(FAN.mixedOrphans);
-  }
-
-  if (isSmallThreeDragons) {
-    entries.push(FAN.smallThreeDragons);
-  } else {
-    for (const meld of dragonPengs) {
-      entries.push({ name: `${DRAGON_LABEL[dragonOf(meld.tile)]} Dragon`, fan: 1 });
-    }
-  }
-
-  for (const meld of windPengs) {
-    const wind = windOf(meld.tile);
-    if (wind === context.seatWind) entries.push(FAN.seatWind);
-    if (wind === context.prevalentWind) entries.push(FAN.prevalentWind);
-  }
-
   return entries;
 }
 
+/* 1112345678999 in one suit plus any single extra tile of the same suit. */
 function isNineGates(counts: ArrayLike<number>): boolean {
   const base = [3, 1, 1, 1, 1, 1, 1, 1, 3];
   for (let start = 0; start < 27; start += 9) {
     let extra = 0;
     let match = true;
-    for (let tile = 0; tile < TILE_TYPE_COUNT; tile++) {
+    for (let tile = 0; tile < TILE_TYPE_COUNT && match; tile++) {
       const count = counts[tile]!;
       if (tile >= start && tile < start + 9) {
         const b = base[tile - start]!;
-        if (count < b || count > b + 1) {
-          match = false;
-          break;
-        }
-        if (count === b + 1) extra++;
-      } else if (count !== 0) {
-        match = false;
-        break;
-      }
+        if (count < b || count > b + 1) match = false;
+        else if (count === b + 1) extra++;
+      } else if (count !== 0) match = false;
     }
     if (match && extra === 1) return true;
   }
   return false;
 }
 
-function isAllHonors(counts: ArrayLike<number>): boolean {
-  for (let tile = 0; tile < 27; tile++) {
-    if (counts[tile]! > 0) return false;
-  }
-  return true;
-}
-
-function isAllTerminals(counts: ArrayLike<number>): boolean {
-  for (let tile = 0; tile < TILE_TYPE_COUNT; tile++) {
-    if (counts[tile]! === 0) continue;
-    if (!isTerminal(tile)) return false;
-  }
-  return true;
-}
-
-function isAllPengs(counts: ArrayLike<number>): boolean {
-  let pengs = 0;
-  let pairs = 0;
-  for (let tile = 0; tile < TILE_TYPE_COUNT; tile++) {
-    const count = counts[tile]!;
-    if (count === 0) continue;
-    if (count === 3) pengs++;
-    else if (count === 2) pairs++;
-    else return false;
-  }
-  return pengs === 4 && pairs === 1;
-}
-
-function scoreSpecialShape(counts: ArrayLike<number>): HongKongScore | null {
-  return isThirteenOrphans(counts)
-    ? { fan: "limit", entries: [{ name: LIMIT.thirteenOrphans, fan: "limit" }] }
-    : null;
-}
-
-const DRAGON_LABEL: Record<DragonName, string> = {
-  zhong: "Red",
-  fa: "Green",
-  bai: "White",
-};
-
-export interface LockedInEntry {
-  name: string;
-  fan: number;
-  tiles: TileId[];
-}
-
 export function lockedInFan(
-  melds: { kind: "chi" | "peng" | "gang"; tiles: TileId[] }[],
-  flowers: TileId[],
+  melds: readonly Pick<FixedMeld, "kind" | "tiles">[],
+  flowers: readonly TileId[],
   seatWind: WindName,
   prevalentWind: WindName,
-): { fan: number; entries: LockedInEntry[] } {
-  const entries: LockedInEntry[] = [];
-
-  for (const meld of melds) {
-    if (meld.kind === "chi") continue;
-    const tile = meld.tiles[0]!;
-    if (isDragon(tile)) {
-      entries.push({ name: `${DRAGON_LABEL[dragonOf(tile)]} Dragon`, fan: 1, tiles: meld.tiles });
-    } else if (isWind(tile)) {
-      const wind = windOf(tile);
-      if (wind === seatWind) entries.push({ name: FAN.seatWind.name, fan: FAN.seatWind.fan, tiles: meld.tiles });
-      if (wind === prevalentWind) {
-        entries.push({ name: FAN.prevalentWind.name, fan: FAN.prevalentWind.fan, tiles: meld.tiles });
-      }
-    }
-  }
-
-  const has = (f: number) => flowers.includes(f);
-  const seasons = [0, 1, 2, 3].map((i) => FLOWER_START + i);
-  const blooms = [4, 5, 6, 7].map((i) => FLOWER_START + i);
-  const hasAllSeasons = seasons.every(has);
-  const hasAllFlowers = blooms.every(has);
-  if (hasAllSeasons) entries.push({ name: FAN.completeSeasons.name, fan: FAN.completeSeasons.fan, tiles: seasons });
-  if (hasAllFlowers) entries.push({ name: FAN.completeFlowers.name, fan: FAN.completeFlowers.fan, tiles: blooms });
-  const seatIndex = SEAT_ORDER.indexOf(seatWind);
-  for (let i = 0; i < seasons.length; i++) {
-    if (has(seasons[i]!) && !hasAllSeasons && i === seatIndex) {
-      entries.push({ name: FAN.flower.name, fan: FAN.flower.fan, tiles: [seasons[i]!] });
-    }
-  }
-  for (let i = 0; i < blooms.length; i++) {
-    if (has(blooms[i]!) && !hasAllFlowers && i === seatIndex) {
-      entries.push({ name: FAN.flower.name, fan: FAN.flower.fan, tiles: [blooms[i]!] });
-    }
-  }
-
-  const fan = entries.reduce((sum, e) => sum + e.fan, 0);
-  return { fan, entries };
+): { fan: number; entries: FanEntry[] } {
+  const entries = [
+    ...melds.filter((m) => m.kind !== "chi").flatMap((m) => honorPengEntries(m.tiles[0]!, [...m.tiles], { seatWind, prevalentWind })),
+    ...flowerEntries(flowers, seatWind),
+  ];
+  return { fan: entries.reduce((sum, e) => sum + (e.fan as number), 0), entries };
 }

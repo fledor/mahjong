@@ -7,11 +7,25 @@ export function jsonReplacer(_key: string, value: unknown): unknown {
   return value;
 }
 
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+
+/* Reject states from another engine version instead of reinterpreting them. */
+function hasRulesetState(raw: Record<string, unknown>): boolean {
+  switch (raw.ruleset) {
+    case "hongkong":
+      return isObject(raw.hongKong);
+    case "wenzhou":
+      return isObject(raw.wenzhou);
+    case "mcr":
+      return raw.mcrRulesVersion === MCR_RULES_VERSION;
+    default:
+      return false;
+  }
+}
+
 export function reviveGameState(raw: GameState): GameState {
-  if (!["hongkong", "wenzhou", "mcr"].includes(raw.ruleset)) throw new Error("Unsupported ruleset");
-  if (raw.ruleset === "mcr" && raw.mcrRulesVersion !== MCR_RULES_VERSION) throw new Error("Unsupported MCR rules version");
-  return {
-    ...raw,
-    players: raw.players.map((p) => ({ ...p, concealed: Uint8Array.from(p.concealed) })),
-  };
+  if (!isObject(raw) || !hasRulesetState(raw) || !("win" in raw) || typeof raw.drewThisTurn !== "boolean" || !Array.isArray(raw.players)) {
+    throw new Error("Unsupported game state");
+  }
+  return { ...raw, players: raw.players.map((p) => ({ ...p, concealed: Uint8Array.from(p.concealed) })) };
 }

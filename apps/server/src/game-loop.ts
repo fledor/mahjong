@@ -3,10 +3,10 @@ import {
   GameState,
   SEATS,
   Seat,
+  actingSeats,
   applyAction,
   autoAction,
   createGame,
-  currentlyOfferedClaims,
   getLegalActions,
   nextHandConfig,
   redactGameStateFor,
@@ -19,22 +19,6 @@ import {
   type ServerMessage,
 } from "@mahjong/protocol";
 import { Room, broadcast, isBotSeat } from "./rooms.js";
-
-function actingSeats(game: GameState): Seat[] {
-  switch (game.phase) {
-    case "maidi":
-      return game.maidiActive === null ? [game.dealer] : game.dingdiPending;
-    case "draw":
-    case "discard":
-    case "flower":
-      return [game.current];
-    case "claim":
-      return currentlyOfferedClaims(game.openClaims).map((c) => c.seat);
-    case "won":
-    case "draw-game":
-      return [];
-  }
-}
 
 function roomMatchIsOver(room: Room): boolean {
   if (!room.game || !room.config) return false;

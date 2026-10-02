@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseHand, parseTile } from "./tiles.js";
 import { bestDiscard } from "./bot.js";
-import { PlayerState } from "./game.js";
+import { PlayerState } from "./index.js";
 
 function player(concealed: string, melds: PlayerState["melds"] = []): PlayerState {
   return { concealed: parseHand(concealed), melds, discards: [], flowers: [] };

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { createGame, getLegalActions, applyAction, type GameState } from "./game.js";
+import { createGame, getLegalActions, applyAction, type GameState } from "./index.js";
 import { autoAction, autoActingSeats } from "./bot.js";
 import { scoreMcrWinner } from "./mcr-game.js";
 import { mcrShanten } from "./mcr-bot.js";

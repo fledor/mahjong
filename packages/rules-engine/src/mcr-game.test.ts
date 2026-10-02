@@ -1,20 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { applyAction, createGame, getLegalActions, nextHandConfig, settleScore, type GameState } from "./game.js";
+import { applyAction, createGame, getLegalActions, nextHandConfig, settleScore, type GameState, type Seat, type WinRecord } from "./index.js";
 import { prospectiveMcrScore, scoreMcrWinner } from "./mcr-game.js";
-import { parseHand, parseTile } from "./tiles.js";
+import { parseHand, parseTile, type TileId } from "./tiles.js";
 import { redactGameStateFor } from "./redact.js";
 
 function ready(tiles: string, win = "bei"): GameState {
-  const state = createGame({ ruleset: "mcr", seed: 5, minFan: 0 });
+  const state = createGame({ ruleset: "mcr", seed: 5 });
   state.players.forEach(player => { player.concealed.fill(0); player.flowers = []; });
   state.players[0]!.concealed = parseHand(tiles);
-  return { ...state, phase: "discard", allowSelfDrawWin: true, lastDraw: parseTile(win), discards: 10 };
+  return { ...state, phase: "discard", drewThisTurn: true, lastDraw: parseTile(win), discards: 10 };
+}
+function winRecord(seat: Seat, tile: TileId, discarder: Seat): WinRecord {
+  return { seat, type: "hu", tile, discarder, robbingGang: false, byGang: false, byDoubleGang: false, lastCatch: false, heavenly: false, earthly: false, flowerHand: false, eightImmortals: false };
 }
 const low = "2w 3w 4w 4t 5t 6t 7o 8o 9o 1t 2t 3t bei bei";
 const high = "1w 2w 3w 4w 5w 6w 7w 8w 9w 2t 3t 4t bei bei";
 
 describe("MCR gameplay", () => {
-  it("enforces eight non-flower points even with minFan zero", () => {
+  it("enforces eight non-flower points regardless of flowers", () => {
     const state = ready(low);
     state.players[0]!.flowers = [34, 35, 36, 37, 38, 39, 40, 41];
     expect(getLegalActions(state, 0).some(action => action.type === "zimo")).toBe(false);
@@ -26,7 +29,7 @@ describe("MCR gameplay", () => {
     expect(getLegalActions(state, 0)).toContainEqual({ type: "zimo" });
     const won = applyAction(state, 0, { type: "zimo" });
     expect(scoreMcrWinner(won)).toEqual(prospective);
-    expect(won.mcrRulesVersion).toBe("wmo-2014");
+    expect(won).toMatchObject({ ruleset: "mcr", mcrRulesVersion: "wmo-2014" });
   });
   it("pays eight plus the hand value from each opponent on self-draw, without dealer doubling", () => {
     const won = applyAction(ready(high), 0, { type: "zimo" });
@@ -41,7 +44,7 @@ describe("MCR gameplay", () => {
     const state = ready(high);
     state.players[0]!.concealed[parseTile("bei")]!--;
     state.players[2]!.discards.push(parseTile("bei"));
-    const won: GameState = { ...state, phase: "won", winner: 0, winnerType: "hu", winningTile: parseTile("bei"), discarderSeat: 2 };
+    const won: GameState = { ...state, phase: "won", win: winRecord(0, parseTile("bei"), 2) };
     const result = settleScore(won)!;
     const value = scoreMcrWinner(won)!.totalPoints;
     expect(result.deltas).toEqual([24 + value, -8, -8 - value, -8]);
@@ -84,7 +87,7 @@ describe("MCR gameplay", () => {
   it("forbids self gangs after a claim or without a replacement", () => {
     const state = ready("1w 1w 1w 1w 2t 3t 4t 5o 6o 7o dong dong dong bei", "1w");
     expect(getLegalActions(state, 0).some(action => action.type === "gang")).toBe(true);
-    expect(getLegalActions({ ...state, allowSelfDrawWin: false }, 0).some(action => action.type === "gang")).toBe(false);
+    expect(getLegalActions({ ...state, drewThisTurn: false }, 0).some(action => action.type === "gang")).toBe(false);
     expect(getLegalActions({ ...state, wallIndex: state.wall.length }, 0).some(action => action.type === "gang")).toBe(false);
   });
   it("redacts concealed-gang identities and excludes them from public last-copy counts", () => {
@@ -120,6 +123,6 @@ it("counts public copies before the incoming discard, consistently with final sc
   const prospective = prospectiveMcrScore(state, 0, state.players[0]!, false, tile)!;
   expect(prospective.entries.map(entry => entry.id)).toContain("last-tile");
   state.players[1]!.discards = [tile];
-  const finished: GameState = { ...state, phase: "won", winner: 0, winnerType: "hu", winningTile: tile, discarderSeat: 1 };
+  const finished: GameState = { ...state, phase: "won", win: winRecord(0, tile, 1) };
   expect(scoreMcrWinner(finished)).toEqual(prospective);
 });

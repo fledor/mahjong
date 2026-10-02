@@ -65,7 +65,7 @@ describe("scoreHongKongHand", () => {
       "1w 9w 1t 9t 1o 9o dong nan xi bei zhong fa bai 1w",
     );
     const score = scoreHongKongHand(hand, silent);
-    expect(score).toEqual({
+    expect(score).toMatchObject({
       fan: "limit",
       entries: [{ name: "Thirteen Orphans", fan: "limit" }],
     });
@@ -100,7 +100,7 @@ describe("scoreHongKongHand", () => {
       selfDrawn: true,
       fullyConcealed: true,
     });
-    expect(score).toEqual({
+    expect(score).toMatchObject({
       fan: "limit",
       entries: [{ name: "Great Three Dragons", fan: "limit" }],
     });
@@ -112,7 +112,7 @@ describe("scoreHongKongHand", () => {
       "dong dong dong nan nan nan xi xi xi 1w 1w 1w bei bei",
     );
     const score = scoreHongKongHand(hand, { ...silent, seatWind: "bei" });
-    expect(score).toEqual({
+    expect(score).toMatchObject({
       fan: "limit",
       entries: [{ name: "Small Four Winds", fan: "limit" }],
     });
@@ -123,7 +123,7 @@ describe("scoreHongKongHand", () => {
       "dong dong dong nan nan nan xi xi xi bei bei bei 5w 5w",
     );
     const score = scoreHongKongHand(hand, { ...silent, seatWind: "dong", prevalentWind: "dong" });
-    expect(score).toEqual({
+    expect(score).toMatchObject({
       fan: "limit",
       entries: [{ name: "Great Four Winds", fan: "limit" }],
     });
@@ -418,7 +418,7 @@ describe("fixed meld scoring", () => {
   it("does not award All Pengs by rearranging an exposed chi", () => {
     const meld = { kind: "chi" as const, tiles: ["3w", "4w", "5w"].map(parseTile), exposed: true };
     const result = scoreHongKongHand(parseHand("3w 4w 5w 3w 4w 5w dong dong dong bei bei"), silent, [meld]);
-    expect(result).toEqual({ fan: 3, entries: [{ name: "Mixed One Suit", fan: 3 }] });
+    expect(result).toMatchObject({ fan: 3, entries: [{ name: "Mixed One Suit", fan: 3 }] });
   });
 
   it.each(["peng", "gang"] as const)("does not rearrange a fixed %s into chis", kind => {
@@ -431,5 +431,28 @@ describe("fixed meld scoring", () => {
     const meld = { kind: "peng" as const, tiles: Array(3).fill(parseTile("1w")), exposed: true };
     const result = scoreHongKongHand(parseHand("1w 2w 3w 4w 5w 6w 7w 8w 9w 9w 9w"), silent, [meld]);
     expect(result?.fan).toBe(7);
+  });
+});
+
+describe("entry evidence", () => {
+  it("attaches the meld tiles to a dragon peng and the winning tile to self-draw", () => {
+    const hand = parseHand("zhong zhong zhong 2w 3w 4w 5t 6t 7t 7o 8o 9o 1t 1t");
+    const score = scoreHongKongHand(hand, { ...silent, selfDrawn: true, winningTile: parseTile("4w") })!;
+    expect(score.entries.find((e) => e.name === "Red Dragon")!.tiles).toEqual(Array(3).fill(parseTile("zhong")));
+    expect(score.entries.find((e) => e.name === "Zimo (self-draw)")!.tiles).toEqual([parseTile("4w")]);
+  });
+
+  it("attaches the sets but not the pair to All Pengs", () => {
+    const hand = parseHand("1w 1w 1w 2w 2w 2w 3w 3w 3w zhong zhong zhong 9o 9o");
+    const score = scoreHongKongHand(hand, silent)!;
+    const tiles = score.entries.find((e) => e.name === "All Pengs")!.tiles;
+    expect(tiles).toHaveLength(12);
+    expect(tiles).not.toContain(parseTile("9o"));
+  });
+
+  it("distinguishes pair copies from the same tile in a chi", () => {
+    const hand = parseHand("1w 2w 3w 1w 1w 4t 5t 6t 1o 2o 3o 7o 8o 9o");
+    const tiles = scoreHongKongHand(hand, silent)!.entries.find((e) => e.name === "All Chi")!.tiles;
+    expect(tiles.filter((t) => t === parseTile("1w"))).toHaveLength(1);
   });
 });

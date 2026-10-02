@@ -25,8 +25,7 @@ it('restores the pinned MCR version without applying Hong Kong settings', () => 
   const saved = JSON.stringify({ config: { ...DEFAULT_MATCH_CONFIG, ruleset: 'mcr' }, game, started: true }, jsonReplacer);
   vi.stubGlobal('sessionStorage', { getItem: () => saved });
   const restored = loadStoredSolo()!;
-  expect(restored.game.ruleset).toBe('mcr');
-  expect(restored.game.mcrRulesVersion).toBe('wmo-2014');
+  expect(restored.game).toMatchObject({ ruleset: 'mcr', mcrRulesVersion: 'wmo-2014' });
   expect(restored.config.minFan).toBe(8);
 });
 

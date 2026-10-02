@@ -1,16 +1,11 @@
 import { decomposeStandardHand } from "./decomposition.js";
-import { decomposeHand, isThirteenOrphans, physicalHandCounts, type HandGroup, type StructuredHand } from "./hand-structure.js";
+import { decomposeHand, groupTiles, isThirteenOrphans, physicalHandCounts, type HandGroup, type StructuredHand } from "./hand-structure.js";
 import type { McrDecomposition, McrGroup } from "./mcr-types.js";
 import { TILE_TYPE_COUNT, type TileId } from "./tiles.js";
 
 export const KNITTED_SEQUENCES: readonly TileId[][] = [
   [0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0],
 ].map(suits => suits.flatMap((suit, offset) => [0, 3, 6].map(rank => suit * 9 + rank + offset)));
-
-export function groupTiles(group: Pick<HandGroup, "type" | "tile">): TileId[] {
-  if (group.type === "chi") return [group.tile, group.tile + 1, group.tile + 2];
-  return Array<TileId>(group.type === "pair" ? 2 : group.type === "gang" ? 4 : 3).fill(group.tile);
-}
 
 const withTiles = (group: HandGroup): McrGroup => ({ ...group, tiles: groupTiles(group) });
 

@@ -1,5 +1,6 @@
 import { scoreMcrHand } from "./mcr-scoring.js";
-import { seatWindOf, SEATS, type GameState, type PlayerState, type Seat, type SettlementPayment } from "./game.js";
+import { seatWindOf, SEATS, type GameState, type PlayerState, type Seat } from "./state.js";
+import type { SettlementPayment } from "./settlement.js";
 import type { McrScore } from "./mcr-types.js";
 import type { TileId } from "./tiles.js";
 
@@ -27,13 +28,13 @@ export function prospectiveMcrScore(
 }
 
 export function scoreMcrWinner(state: GameState): McrScore | null {
-  if (state.ruleset !== "mcr" || state.phase !== "won" || state.winner === null) return null;
-  return prospectiveMcrScore(state, state.winner, state.players[state.winner]!, state.winnerType === "zimo", state.winningTile, state.robbingGang, state.winnerType === "hu");
+  const { win } = state;
+  if (state.ruleset !== "mcr" || !win) return null;
+  return prospectiveMcrScore(state, win.seat, state.players[win.seat]!, win.type === "zimo", win.tile, win.robbingGang, win.type === "hu");
 }
 
 export interface McrSettlement {
   ruleset: "mcr";
-  fan?: never;
   winner: Seat;
   winnerType: "hu" | "zimo";
   points: number;
@@ -42,18 +43,20 @@ export interface McrSettlement {
   payments: SettlementPayment[];
 }
 
+/* Every opponent pays eight; the hand value is paid by the discarder, or by everyone on a
+ * self-draw. */
 export function settleMcrScore(state: GameState): McrSettlement | null {
   const score = scoreMcrWinner(state);
-  if (!score?.canWin || state.winner === null || state.winnerType === null) return null;
-  if (state.winnerType === "hu" && state.discarderSeat === null) return null;
+  const { win } = state;
+  if (!score?.canWin || !win || (win.type === "hu" && win.discarder === null)) return null;
   const deltas = [0, 0, 0, 0];
   const payments: SettlementPayment[] = [];
   for (const seat of SEATS) {
-    if (seat === state.winner) continue;
-    const points = 8 + (state.winnerType === "zimo" || seat === state.discarderSeat ? score.totalPoints : 0);
+    if (seat === win.seat) continue;
+    const points = 8 + (win.type === "zimo" || seat === win.discarder ? score.totalPoints : 0);
     deltas[seat] = -points;
-    deltas[state.winner]! += points;
+    deltas[win.seat]! += points;
     payments.push({ seat, points, dealerDoubled: false });
   }
-  return { ruleset: "mcr", winner: state.winner, winnerType: state.winnerType, base: score.totalPoints, points: deltas[state.winner]!, deltas, payments };
+  return { ruleset: "mcr", winner: win.seat, winnerType: win.type, base: score.totalPoints, points: deltas[win.seat]!, deltas, payments };
 }

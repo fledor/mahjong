@@ -231,7 +231,8 @@ test('MCR starts with its own rules and validates flower decisions', async () =>
   const { game } = await c.take('state');
   assert.equal(game.ruleset, 'mcr');
   assert.equal(game.mcrRulesVersion, 'wmo-2014');
-  assert.equal(game.minFan, 8);
+  assert.equal(c.room.config.minFan, 8);
+  assert.equal(game.hongKong, undefined);
   const seat = c.session.seat;
   c.room.game.current = seat;
   c.room.game.phase = 'flower';

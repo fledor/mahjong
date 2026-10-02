@@ -42,9 +42,8 @@ test(`MCR ${winnerType} results explain payments and preserve mobile tile propor
   game.players[0]!.flowers = [34, 35, 36, 37, 38, 39, 40, 41];
   game = applyAction(game, 0, { type: 'zimo' });
   if (winnerType === 'hu') {
-    game.winnerType = 'hu';
-    game.discarderSeat = 1;
-    game.players[0]!.concealed[game.winningTile!]!--;
+    game.win = { ...game.win!, type: 'hu', discarder: 1 };
+    game.players[0]!.concealed[game.win.tile!]!--;
   }
   const score = scoreMcrWinner(game)!;
   await restore(page, game);

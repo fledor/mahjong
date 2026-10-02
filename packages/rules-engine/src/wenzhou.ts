@@ -306,16 +306,16 @@ function searchEightPairs(counts: Uint8Array, wildcards: number, groupsLeft: num
   return false;
 }
 
+/* All Triplets (碰碰胡): five pengs or gangs and a pair with no chi and no physical joker in any
+ * meld or the concealed tiles, which include the winning tile. */
 export function isWenzhouAllTriplets(
   concealedMelds: number,
   melds: readonly { kind: "chi" | "peng" | "gang"; tiles: readonly TileId[] }[],
   concealed: ArrayLike<number>,
-  winningTile: TileId | null,
   jokerTile: TileId,
 ): boolean {
   if (melds.some((m) => m.kind === "chi" || m.tiles.includes(jokerTile))) return false;
   const counts = Uint8Array.from(concealed);
-  if (winningTile !== null) counts[winningTile]!++;
   if (counts[jokerTile]! > 0) return false;
   return searchAllTriplets(counts, concealedMelds, true);
 }

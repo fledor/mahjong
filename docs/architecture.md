@@ -6,7 +6,21 @@
 state. `getLegalActions` describes legal choices; `applyAction` applies a
 chosen action. Network callers validate actions before applying them.
 
-A `GameState` describes one hand. `nextHandConfig` carries settlement,
+| Module | Responsibility |
+| --- | --- |
+| `state.ts` | Game state types, presets and seat helpers |
+| `setup.ts` | Shuffling and dealing |
+| `wall.ts` | Draws, replacements and flowers |
+| `win.ts` | Win shapes, qualification and the win record |
+| `claims.ts`, `gang.ts` | Claim priority and resolution, gangs |
+| `actions.ts` | Acting seats, legal actions and dispatch |
+| `hints.ts` | Waits and reachable fan |
+| `settlement.ts` | Payments and next-hand configuration |
+
+A `GameState` describes one hand. Fields shared by every ruleset sit at the
+top level; Hong Kong settings live in `hongKong`, Wenzhou hand state in
+`wenzhou`, and the MCR rules version in `mcrRulesVersion`, keyed by
+`ruleset`. `win` records the winner and win conditions once a hand is won. `nextHandConfig` carries settlement,
 dealer succession, and round progress into the next hand. Seat wind is
 relative to the current dealer; physical seat identity stays fixed.
 

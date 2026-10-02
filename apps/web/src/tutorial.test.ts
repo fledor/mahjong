@@ -30,8 +30,7 @@ describe("tutorial script", () => {
       game = applyAction(game, 0, matching[0]!);
     }
     expect(game.phase).toBe("won");
-    expect(game.winner).toBe(0);
-    expect(game.winnerType).toBe("hu");
+    expect(game.win).toMatchObject({ seat: 0, type: "hu" });
     const score = scoreWinner(game)!;
     expect(score.fan).toBeGreaterThanOrEqual(TUTORIAL_MIN_FAN);
     expect(score.entries.map((entry) => entry.name)).toEqual(expect.arrayContaining(["Mixed One Suit", "Flower"]));

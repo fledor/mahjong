@@ -23,9 +23,7 @@ for (const claim of ['peng', 'hu'] as const) {
 test('winning tiles retain their proportions and stay inside the result card', async ({ page }) => {
   const game = createGame({ seed: 1 });
   game.phase = 'won';
-  game.winner = 0;
-  game.winnerType = 'zimo';
-  game.winningTile = parseTile('dong');
+  game.win = { seat: 0, type: 'zimo', tile: parseTile('dong'), discarder: null, robbingGang: false, byGang: false, byDoubleGang: false, lastCatch: false, heavenly: false, earthly: false, flowerHand: false, eightImmortals: false };
   game.players[0]!.concealed = parseHand('1w 2w 3w 4w 5w 6w 7w 8w 9w 1t 2t 3t dong dong');
   game.players[0]!.flowers = [34, 35, 36, 37, 38, 39, 40, 41];
   const saved = JSON.stringify({ config: DEFAULT_MATCH_CONFIG, game, started: true }, jsonReplacer);
@@ -56,8 +54,7 @@ for (const { fanCap, halfSpicy, limit, points, capped } of [
   test(`score explains ${fanCap}-fan cap, half spicy ${halfSpicy}, limit ${limit}`, async ({ page }) => {
     const game = createGame({ seed: 1, fanCap, halfSpicy });
     game.phase = 'won';
-    game.winner = 0;
-    game.winnerType = 'zimo';
+    game.win = { seat: 0, type: 'zimo', tile: null, discarder: null, robbingGang: false, byGang: false, byDoubleGang: false, lastCatch: false, heavenly: false, earthly: false, flowerHand: false, eightImmortals: false };
     game.players[0]!.concealed = parseHand(limit
       ? '1w 9w 1t 9t 1o 9o dong dong nan xi bei zhong fa bai'
       : '1w 2w 3w 4w 5w 6w 7w 8w 9w 2w 3w 4w dong dong');

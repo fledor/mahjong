@@ -255,39 +255,35 @@ describe("isWenzhouAllTriplets", () => {
 
   it("accepts 5 real triplets plus a real pair, fully concealed", () => {
     const concealed = parseHand("1w 1w 1w 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan nan");
-    expect(isWenzhouAllTriplets(5, [], concealed, null, joker)).toBe(true);
+    expect(isWenzhouAllTriplets(5, [], concealed, joker)).toBe(true);
   });
 
-  it("accepts with the winning tile completing the pair", () => {
-    const concealed = parseHand("1w 1w 1w 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan");
-    expect(isWenzhouAllTriplets(5, [], concealed, parseTile("nan"), joker)).toBe(true);
-  });
 
   it("rejects any chi among the exposed melds", () => {
     const concealed = parseHand("2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan nan");
     const chi = { kind: "chi" as const, tiles: [parseTile("1w"), parseTile("2w"), parseTile("3w")] };
-    expect(isWenzhouAllTriplets(4, [chi], concealed, null, joker)).toBe(false);
+    expect(isWenzhouAllTriplets(4, [chi], concealed, joker)).toBe(false);
   });
 
   it("rejects a physical joker spent in an exposed peng", () => {
     const concealed = parseHand("2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan nan");
     const peng = { kind: "peng" as const, tiles: [parseTile("1w"), parseTile("1w"), joker] };
-    expect(isWenzhouAllTriplets(4, [peng], concealed, null, joker)).toBe(false);
+    expect(isWenzhouAllTriplets(4, [peng], concealed, joker)).toBe(false);
   });
 
   it("rejects a hand that needs a chi to complete (not all triplets)", () => {
     const concealed = parseHand("1w 2w 3w dong dong dong 5o 5o 5o zhong zhong zhong nan nan");
-    expect(isWenzhouAllTriplets(5, [], concealed, null, joker)).toBe(false);
+    expect(isWenzhouAllTriplets(5, [], concealed, joker)).toBe(false);
   });
 
   it("rejects if any physical joker tile is present, even if a natural decomposition exists elsewhere", () => {
     const concealed = parseHand("1w 1w 1w 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong nan nan 9o");
-    expect(isWenzhouAllTriplets(5, [], concealed, null, joker)).toBe(false);
+    expect(isWenzhouAllTriplets(5, [], concealed, joker)).toBe(false);
   });
 
   it("allows White Dragon to form its own natural triplet, unrelated to substituting for the joker", () => {
     const concealed = parseHand("1w 1w 1w 2t 2t 2t dong dong dong 5o 5o 5o bai bai bai nan nan");
-    expect(isWenzhouAllTriplets(5, [], concealed, null, joker)).toBe(true);
+    expect(isWenzhouAllTriplets(5, [], concealed, joker)).toBe(true);
   });
 });
 

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import type { LockedInEntry, TileId, WaitInfo } from "@mahjong/rules-engine";
+import type { FanEntry, TileId, WaitInfo } from "@mahjong/rules-engine";
 import type { PatternInfo } from "./referenceData";
 import { Tile } from "./Tile";
 import { tileFace } from "./tileArt";
@@ -197,7 +197,7 @@ export function WaitsTooltip({ waits, showFan = true }: { waits: WaitInfo[]; sho
   );
 }
 
-export function LockedFanTooltip({ entries }: { entries: LockedInEntry[] }) {
+export function LockedFanTooltip({ entries }: { entries: FanEntry[] }) {
   return (
     <div className="pattern-tooltip pattern-tooltip--below">
       <p className="pattern-tooltip-desc waits-tooltip-title">Fan locked in</p>

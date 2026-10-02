@@ -19,6 +19,11 @@ export interface StructuredHand {
   melds: readonly FixedMeld[];
 }
 
+export function groupTiles(group: Pick<HandGroup, "type" | "tile">): TileId[] {
+  if (group.type === "chi") return [group.tile, group.tile + 1, group.tile + 2];
+  return Array<TileId>(group.type === "pair" ? 2 : group.type === "gang" ? 4 : 3).fill(group.tile);
+}
+
 export function physicalHandCounts(hand: StructuredHand): Uint8Array | null {
   if (hand.concealed.length !== TILE_TYPE_COUNT || hand.melds.length > 4) return null;
   const counts = new Uint8Array(TILE_TYPE_COUNT);
