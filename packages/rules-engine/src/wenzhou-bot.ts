@@ -233,6 +233,18 @@ function best(ranked: RankedDiscard[]): RankedDiscard | null {
   return top;
 }
 
+/* Every legal discard with its value under the plan evaluation, for tools that compare policies. */
+export function rankWenzhouDiscards(
+  state: GameState,
+  seat: Seat,
+  legalTiles: readonly TileId[],
+  style: WenzhouStyle = DEFAULT_WENZHOU_STYLE,
+): { tile: TileId; value: number }[] {
+  if (state.ruleset !== "wenzhou") return [];
+  const player = state.players[seat]!;
+  return rankDiscards(state, seat, player.concealed, player.melds, legalTiles, style);
+}
+
 export function bestWenzhouDiscard(
   state: GameState,
   seat: Seat,

@@ -3,7 +3,7 @@ import { currentWaits, waitsAfterDiscard, type WaitInfo } from "./hints.js";
 import { dealInRisk } from "./bot-defense.js";
 import { EXPERT_SCALES, EXPERT_WEIGHTS } from "./hongkong-expert-weights.js";
 import type { BotLevel, BotNoise } from "./bot-levels.js";
-import { atLeast, chooseRanked, isRelevant, shapedDistance, visibleTileCounts } from "./bot-support.js";
+import { atLeast, chooseRanked, handShape, isRelevant, shapedDistance, visibleTileCounts } from "./bot-support.js";
 import type { MeldShapes } from "./shanten.js";
 import { seatWindOf, type Action, type GameState, type MeldedSet, type Seat } from "./state.js";
 import { COPIES_PER_TILE, TILE_TYPE_COUNT, isDragon, isHonor, isSuited, isTerminal, isWind, rankOf, windOf, type TileId } from "./tiles.js";
@@ -316,38 +316,6 @@ export const DISCARD_FEATURES = [
 const LEARNED_CANDIDATES = 6;
 const MAX_FEATURE_DISTANCE = 6;
 const MAX_FEATURE_COPIES = 40;
-
-function handShape(after: Uint8Array): { isolated: number; pairs: number; suitShare: number; honors: number; dominantSuit: number } {
-  let isolated = 0;
-  let pairs = 0;
-  let honors = 0;
-  const suitTiles = [0, 0, 0];
-  for (let tile = 0; tile < TILE_TYPE_COUNT; tile++) {
-    const count = after[tile]!;
-    if (count === 0) continue;
-    if (count >= 2) pairs++;
-    if (!isSuited(tile)) {
-      honors += count;
-      if (count === 1) isolated++;
-      continue;
-    }
-    suitTiles[Math.floor(tile / 9)]! += count;
-    if (count === 1 && !isRelevantNeighbor(after, tile)) isolated++;
-  }
-  const suited = suitTiles[0]! + suitTiles[1]! + suitTiles[2]!;
-  const dominantSuit = suitTiles.indexOf(Math.max(...suitTiles));
-  return { isolated, pairs, suitShare: suited === 0 ? 0 : Math.max(...suitTiles) / suited, honors, dominantSuit };
-}
-
-/* Whether a suited tile has a neighbor within two ranks. */
-function isRelevantNeighbor(counts: ArrayLike<number>, tile: TileId): boolean {
-  const rank = tile % 9;
-  for (let offset = -2; offset <= 2; offset++) {
-    const rankAt = rank + offset;
-    if (offset !== 0 && rankAt >= 0 && rankAt < 9 && counts[tile + offset]! > 0) return true;
-  }
-  return false;
-}
 
 export function hongKongDiscardFeatures(
   state: GameState,

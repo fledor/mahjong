@@ -51,3 +51,11 @@ it('keeps a saved bot level and rejects an unknown one', () => {
   vi.stubGlobal('sessionStorage', { getItem: () => save('godlike') });
   expect(loadStoredSolo()).toBeNull();
 });
+
+it('limits a saved expert level to the rulesets that offer it', () => {
+  const save = (ruleset: string) => JSON.stringify({ config: { ...DEFAULT_MATCH_CONFIG, ruleset, botLevel: 'expert' }, game: createGame({ ruleset: ruleset as 'hongkong' | 'wenzhou', seed: 4 }), started: true }, jsonReplacer);
+  vi.stubGlobal('sessionStorage', { getItem: () => save('hongkong') });
+  expect(loadStoredSolo()!.config.botLevel).toBe('expert');
+  vi.stubGlobal('sessionStorage', { getItem: () => save('wenzhou') });
+  expect(loadStoredSolo()!.config.botLevel).toBe('hard');
+});

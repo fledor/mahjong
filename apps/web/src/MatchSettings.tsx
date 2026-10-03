@@ -1,9 +1,9 @@
 import { PatternTooltip, PortalTooltip } from "./PatternTooltip";
 import { SETTING_INFO, WENZHOU_OPTIONS, WENZHOU_RULE_ROWS_LEFT, WENZHOU_RULE_ROWS_RIGHT, type WenzhouOption } from "./referenceData";
 import { useIsMobile } from "./useViewport";
-import { BOT_LEVELS, CANONICAL_WENZHOU_RULES, SIMPLIFIED_WENZHOU_RULES } from "@mahjong/rules-engine";
+import { CANONICAL_WENZHOU_RULES, SIMPLIFIED_WENZHOU_RULES, botLevelsFor } from "@mahjong/rules-engine";
 import { DEFAULT_MATCH_CONFIG, defaultMatchConfig, type MatchConfig } from "@mahjong/protocol";
-import { BOT_LEVEL_LABELS, GAME_LENGTH_OPTIONS, botLevelIndex, gameLengthIndex, summarizeConfig, type ConfigSummaryEntry } from "./configSummary";
+import { BOT_LEVEL_LABELS, GAME_LENGTH_OPTIONS, gameLengthIndex, summarizeConfig, type ConfigSummaryEntry } from "./configSummary";
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 
@@ -11,7 +11,6 @@ const MIN_FAN_MAX = 5;
 
 const GAME_LENGTH_DEFAULT_INDEX = gameLengthIndex(DEFAULT_MATCH_CONFIG.gameLengthRounds);
 
-const BOT_LEVEL_DEFAULT_INDEX = botLevelIndex(DEFAULT_MATCH_CONFIG.botLevel);
 
 // The slider selects discrete table limits.
 const FAN_CAP_OPTIONS = [5, 8, 10, 13];
@@ -106,6 +105,7 @@ export function MatchConfigFields({
   const isMobile = useIsMobile();
   // Reset editable settings while preserving the ruleset selected on the previous screen.
   const defaults = defaultMatchConfig(config.ruleset);
+  const botLevels = botLevelsFor(config.ruleset);
   const isWenzhou = config.ruleset === "wenzhou";
   const resetToDefaults = () => setConfig(defaults);
   // Use the summary's defaults so inert settings do not enable Reset.
@@ -320,12 +320,12 @@ export function MatchConfigFields({
                   type="range"
                   className="setup-slider"
                   min={0}
-                  max={BOT_LEVELS.length - 1}
+                  max={botLevels.length - 1}
                   step={1}
-                  value={botLevelIndex(config.botLevel)}
-                  onChange={(e) => setConfig({ ...config, botLevel: BOT_LEVELS[Number(e.target.value)]! })}
+                  value={botLevels.indexOf(config.botLevel)}
+                  onChange={(e) => setConfig({ ...config, botLevel: botLevels[Number(e.target.value)]! })}
                 />
-                <SliderTicks count={BOT_LEVELS.length} defaultIndex={BOT_LEVEL_DEFAULT_INDEX} />
+                <SliderTicks count={botLevels.length} defaultIndex={botLevels.indexOf(DEFAULT_MATCH_CONFIG.botLevel)} />
               </span>
               <span className="setup-slider-value" style={{ width: SLIDER_VALUE_WIDTH }}>
                 {BOT_LEVEL_LABELS[config.botLevel]}

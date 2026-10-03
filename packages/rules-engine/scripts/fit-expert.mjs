@@ -2,11 +2,28 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 
+/* Fits the Hong Kong expert discard model from label-discards.mjs output.
+ *
+ *   node fit-expert.mjs <hongkong> <labels.jsonl ...>            holds out every fifth position
+ *   node fit-expert.mjs <ruleset> --all <labels.jsonl ...>                   fits on everything, prints weights
+ *   node fit-expert.mjs <ruleset> --test test.jsonl <labels.jsonl ...>       fits on the labels, reports on test.jsonl
+ *
+ * Features are centred within each position, so only differences between candidate discards
+ * matter. ENGINE_DIST points at the built engine and defaults to ../dist. */
 const dist = resolve(process.env.ENGINE_DIST ?? new URL('../dist', import.meta.url).pathname);
 const engine = await import(pathToFileURL(`${dist}/index.js`).href);
-const { hongKongDiscardFeatures, DISCARD_FEATURES, HONGKONG_LEVEL_STYLES } = engine;
+const {
+  hongKongDiscardFeatures, DISCARD_FEATURES, HONGKONG_LEVEL_STYLES,
+} = engine;
 
-const args = process.argv.slice(2);
+const ADAPTERS = {
+  hongkong: { names: DISCARD_FEATURES, features: (state, me, tiles) => hongKongDiscardFeatures(state, me, tiles, HONGKONG_LEVEL_STYLES.hard), prefix: 'EXPERT' },
+};
+const adapter = ADAPTERS[process.argv[2]];
+if (!adapter) throw new Error('Usage: fit-expert.mjs <hongkong> [--all | --test test.jsonl] <labels.jsonl ...>');
+const FEATURE_NAMES = adapter.names;
+
+const args = process.argv.slice(3);
 const fitAll = args[0] === '--all';
 const testFile = args[0] === '--test' ? args[1] : null;
 const files = args.slice(fitAll ? 1 : testFile ? 2 : 0);
@@ -17,7 +34,7 @@ function load(path) {
     const row = JSON.parse(line);
     const state = { ...row.state, players: row.state.players.map((p) => ({ ...p, concealed: Uint8Array.from(p.concealed) })) };
     const tiles = Object.keys(row.values).map(Number);
-    const features = hongKongDiscardFeatures(state, row.me, tiles, HONGKONG_LEVEL_STYLES.hard);
+    const features = adapter.features(state, row.me, tiles);
     return { seed: row.seed, rows: features.map((f) => ({ tile: f.tile, x: f.features, y: row.values[f.tile] })) };
   });
 }
@@ -46,7 +63,7 @@ function solve(matrix, vector) {
 const positions = files.flatMap(load).filter((p) => p.rows.length >= 2);
 const test = testFile ? load(testFile).filter((p) => p.rows.length >= 2) : fitAll ? [] : positions.filter((_, i) => i % 5 === 4);
 const train = testFile || fitAll ? positions : positions.filter((_, i) => i % 5 !== 4);
-const d = DISCARD_FEATURES.length;
+const d = FEATURE_NAMES.length;
 
 function centred(position) {
   const mean = new Array(d).fill(0);
@@ -83,6 +100,6 @@ function evaluate(label, set) {
 }
 evaluate('train', train);
 evaluate('held out', test);
-DISCARD_FEATURES.forEach((name, i) => console.error(`  ${name.padEnd(18)} ${w[i].toFixed(3)}  (scale ${scale[i].toFixed(3)})`));
-console.log(`export const EXPERT_SCALES: readonly number[] = [${scale.map((v) => v.toFixed(4)).join(', ')}];`);
-console.log(`export const EXPERT_WEIGHTS: readonly number[] = [${w.map((v) => v.toFixed(4)).join(', ')}];`);
+FEATURE_NAMES.forEach((name, i) => console.error(`  ${name.padEnd(18)} ${w[i].toFixed(3)}  (scale ${scale[i].toFixed(3)})`));
+console.log(`export const ${adapter.prefix}_SCALES: readonly number[] = [${scale.map((v) => v.toFixed(4)).join(', ')}];`);
+console.log(`export const ${adapter.prefix}_WEIGHTS: readonly number[] = [${w.map((v) => v.toFixed(4)).join(', ')}];`);

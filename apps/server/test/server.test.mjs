@@ -54,6 +54,9 @@ test('a room keeps the chosen bot level and defaults it for older clients', asyn
   const older = await host();
   older.send({type:'startGame', config:legacy}); await older.take('state');
   assert.equal(older.room.config.botLevel, DEFAULT_MATCH_CONFIG.botLevel);
+  const wenzhou = await host();
+  wenzhou.send({type:'startGame', config:{...DEFAULT_MATCH_CONFIG, ruleset:'wenzhou', botLevel:'expert'}}); await wenzhou.take('state');
+  assert.equal(wenzhou.room.config.botLevel, 'hard');
 });
 
 test('malformed input is rejected without killing the server or mutating a room', async () => {

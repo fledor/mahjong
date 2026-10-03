@@ -3,7 +3,7 @@ import {
   tilesRemaining, CANONICAL_WENZHOU_RULES, SIMPLIFIED_WENZHOU_RULES, applyAction, autoAction, autoActingSeats, createGame, currentWaits,
   getLegalActions, settleScore, wenzhouSettlement,
 } from '../dist/index.js';
-import { baselineAction } from './baseline-bot.mjs';
+import { baselineAction, structuralAction } from './baseline-bot.mjs';
 
 function passiveAction(state, seat) {
   const legal = getLegalActions(state, seat);
@@ -24,6 +24,7 @@ if (!['hongkong', 'wenzhou', 'mcr'].includes(ruleset) || !Number.isInteger(deals
 function parsePolicy(spec) {
   const [name, params = ''] = spec.split(':');
   if (name === 'baseline') return baselineAction;
+  if (name === 'structural') return structuralAction;
   // Never wins or claims and discards what it drew, so the other seat's hand-building is measured alone.
   if (name === 'dummy') return passiveAction;
   if (name !== 'current') throw new Error(`Unknown policy ${name}. Known: baseline, current`);

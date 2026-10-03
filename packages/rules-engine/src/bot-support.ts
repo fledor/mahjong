@@ -1,7 +1,9 @@
 import type { BotNoise } from "./bot-levels.js";
 import { calculateShapedShanten, type MeldShapes } from "./shanten.js";
 import { knownConcealedGangTiles, type GameState, type MeldedSet, type Seat } from "./state.js";
-import { TILE_TYPE_COUNT } from "./tiles.js";
+import { TILE_TYPE_COUNT, type TileId } from "./tiles.js";
+
+const isSuitedTile = (tile: number) => tile < 27;
 
 /* The same hand recurs across discards and plans, so restricted distances are memoized. */
 const distanceCache = new Map<string, number>();
@@ -71,3 +73,38 @@ export function visibleTileCounts(state: GameState, viewer: Seat, ownMelds: read
   }
   return seen;
 }
+
+/* Shape of a hand as a learned discard model sees it: tiles with no partner, pairs, the share of
+ * suited tiles in the largest suit, honors held, and that suit. */
+export function handShape(after: Uint8Array): { isolated: number; pairs: number; suitShare: number; honors: number; dominantSuit: number } {
+  let isolated = 0;
+  let pairs = 0;
+  let honors = 0;
+  const suitTiles = [0, 0, 0];
+  for (let tile = 0; tile < TILE_TYPE_COUNT; tile++) {
+    const count = after[tile]!;
+    if (count === 0) continue;
+    if (count >= 2) pairs++;
+    if (tile >= 27) {
+      honors += count;
+      if (count === 1) isolated++;
+      continue;
+    }
+    suitTiles[Math.floor(tile / 9)]! += count;
+    if (count === 1 && !isRelevantNeighbor(after, tile)) isolated++;
+  }
+  const suited = suitTiles[0]! + suitTiles[1]! + suitTiles[2]!;
+  const dominantSuit = suitTiles.indexOf(Math.max(...suitTiles));
+  return { isolated, pairs, suitShare: suited === 0 ? 0 : Math.max(...suitTiles) / suited, honors, dominantSuit };
+}
+
+/* Whether a suited tile has a neighbor within two ranks. */
+function isRelevantNeighbor(counts: ArrayLike<number>, tile: TileId): boolean {
+  const rank = tile % 9;
+  for (let offset = -2; offset <= 2; offset++) {
+    const rankAt = rank + offset;
+    if (offset !== 0 && rankAt >= 0 && rankAt < 9 && counts[tile + offset]! > 0) return true;
+  }
+  return false;
+}
+

@@ -103,6 +103,7 @@ Physical-device checks use the [manual matrix](docs/device-checks.md).
 
 - [Architecture and UI constraints](docs/architecture.md)
 - [Rules for Hong Kong, Wenzhou, and MCR](docs/rules.md)
+- [Bots: policies, levels, measurements and open work](docs/bots.md)
 - [Manual device checks](docs/device-checks.md)
 - [Contributor guidelines](AGENTS.md)
 

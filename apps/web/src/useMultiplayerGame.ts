@@ -4,6 +4,7 @@ import {
   type Action,
   type GameState,
   type Seat,
+  clampBotLevel,
 } from "@mahjong/rules-engine";
 import {
   DEFAULT_MATCH_CONFIG,
@@ -93,7 +94,7 @@ export function useMultiplayerGame() {
     setDeadlineAt(null);
     setNextHandReadiness(null);
     // Reset room settings while preserving the ruleset and bot level chosen before entering the lobby.
-    setConfig((c) => ({ ...defaultMatchConfig(c.ruleset), botLevel: c.botLevel }));
+    setConfig((c) => ({ ...defaultMatchConfig(c.ruleset), botLevel: clampBotLevel(c.ruleset, c.botLevel) }));
   }, []);
 
   const handleMessage = useCallback((message: ServerMessage) => {

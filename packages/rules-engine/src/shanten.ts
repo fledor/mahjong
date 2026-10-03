@@ -126,73 +126,8 @@ function groupStates(counts: ArrayLike<number>, start: number, size: number, sui
   return kept;
 }
 
-function standardFormShanten(counts: Uint8Array, targetMelds: number, shapes: MeldShapes = { sequences: true, triplets: true }): number {
-  let best = Infinity;
-
-  function formula(melds: number, partials: number, hasPair: boolean): number {
-    const usefulPartials = Math.min(partials, targetMelds - melds);
-    return 2 * targetMelds - 2 * melds - usefulPartials - (hasPair ? 1 : 0);
-  }
-
-  function search(melds: number, partials: number, hasPair: boolean): void {
-    if (melds + partials >= targetMelds + 1) {
-      best = Math.min(best, formula(melds, partials, hasPair));
-      return;
-    }
-
-    const next = counts.findIndex((count) => count > 0);
-    if (next === -1) {
-      best = Math.min(best, formula(melds, partials, hasPair));
-      return;
-    }
-
-    if (shapes.triplets && counts[next]! >= 3) {
-      counts[next]! -= 3;
-      search(melds + 1, partials, hasPair);
-      counts[next]! += 3;
-    }
-
-    if (shapes.sequences && canStartChi(next) && counts[next + 1]! > 0 && counts[next + 2]! > 0) {
-      counts[next]!--;
-      counts[next + 1]!--;
-      counts[next + 2]!--;
-      search(melds + 1, partials, hasPair);
-      counts[next]!++;
-      counts[next + 1]!++;
-      counts[next + 2]!++;
-    }
-
-    if (counts[next]! >= 2) {
-      counts[next]! -= 2;
-      if (!hasPair) search(melds, partials, true); // reserve as the pair
-      if (shapes.triplets) search(melds, partials + 1, hasPair); // or as a proto-triplet
-      counts[next]! += 2;
-    }
-
-    if (shapes.sequences && isSuited(next) && rankOf(next) <= 8 && counts[next + 1]! > 0) {
-      counts[next]!--;
-      counts[next + 1]!--;
-      search(melds, partials + 1, hasPair);
-      counts[next]!++;
-      counts[next + 1]!++;
-    }
-
-    if (shapes.sequences && isSuited(next) && rankOf(next) <= 7 && counts[next + 2]! > 0) {
-      counts[next]!--;
-      counts[next + 2]!--;
-      search(melds, partials + 1, hasPair);
-      counts[next]!++;
-      counts[next + 2]!++;
-    }
-
-    // Treat one copy of this tile as isolated dead weight and move on.
-    counts[next]!--;
-    search(melds, partials, hasPair);
-    counts[next]!++;
-  }
-
-  search(0, 0, false);
-  return best;
+function standardFormShanten(counts: Uint8Array, targetMelds: number): number {
+  return calculateShapedShanten(counts, targetMelds, { sequences: true, triplets: true });
 }
 
 function sevenPairsShanten(counts: ArrayLike<number>): number {

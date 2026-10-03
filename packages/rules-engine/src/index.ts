@@ -47,9 +47,9 @@ export {
   type WenzhouTier,
 } from "./settlement.js";
 export * from "./bot.js";
-export { BOT_LEVELS, DEFAULT_BOT_LEVEL, isBotLevel, type BotLevel } from "./bot-levels.js";
+export { BOT_LEVELS, DEFAULT_BOT_LEVEL, botLevelsFor, clampBotLevel, isBotLevel, type BotLevel } from "./bot-levels.js";
 export { DEFAULT_HONGKONG_STYLE, HONGKONG_LEVEL_STYLES, DISCARD_FEATURES, hongKongDiscardFeatures, rankHongKongDiscards, type HongKongStyle } from "./hongkong-bot.js";
-export { DEFAULT_WENZHOU_STYLE, WENZHOU_LEVEL_STYLES, type WenzhouStyle } from "./wenzhou-bot.js";
+export { DEFAULT_WENZHOU_STYLE, WENZHOU_LEVEL_STYLES, rankWenzhouDiscards, type WenzhouStyle } from "./wenzhou-bot.js";
 export * from "./redact.js";
 export * from "./hand-structure.js";
 export * from "./mcr-patterns.js";
@@ -57,5 +57,6 @@ export * from "./mcr-types.js";
 export * from "./mcr-decomposition.js";
 export * from "./mcr-scoring.js";
 export * from "./mcr-game.js";
+export { rankMcrDiscards } from "./mcr-bot.js";
 export * from "./mcr-examples.js";
 export * from "./mcr-descriptions.js";

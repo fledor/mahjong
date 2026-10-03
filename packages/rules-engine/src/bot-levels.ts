@@ -1,6 +1,22 @@
+import type { Ruleset } from "./state.js";
+
 export const BOT_LEVELS = ["easy", "medium", "hard", "expert"] as const;
 export type BotLevel = (typeof BOT_LEVELS)[number];
 export const DEFAULT_BOT_LEVEL: BotLevel = "hard";
+
+/* Rulesets with an expert level. */
+const EXPERT_RULESETS: readonly Ruleset[] = ["hongkong"];
+
+/* The levels a match of `ruleset` offers, weakest first. */
+export function botLevelsFor(ruleset: Ruleset): readonly BotLevel[] {
+  return EXPERT_RULESETS.includes(ruleset) ? BOT_LEVELS : BOT_LEVELS.filter((level) => level !== "expert");
+}
+
+/* `level` if the ruleset offers it, else the strongest level it does. */
+export function clampBotLevel(ruleset: Ruleset, level: BotLevel): BotLevel {
+  const levels = botLevelsFor(ruleset);
+  return levels.includes(level) ? level : levels[levels.length - 1]!;
+}
 
 export function isBotLevel(value: unknown): value is BotLevel {
   return (BOT_LEVELS as readonly unknown[]).includes(value);

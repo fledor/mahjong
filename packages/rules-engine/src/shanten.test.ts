@@ -1,6 +1,79 @@
 import { describe, expect, it } from "vitest";
 import { calculateShanten, calculateShapedShanten, calculateWenzhouShanten } from "./shanten.js";
-import { parseHand, parseTile } from "./tiles.js";
+import { canStartChi, isSuited, parseHand, parseTile, rankOf } from "./tiles.js";
+
+/* The plain recursive search the cached per-suit one replaced; kept as an oracle. */
+function referenceStandardShanten(counts: Uint8Array, targetMelds: number): number {
+  const shapes = { sequences: true, triplets: true };
+  let best = Infinity;
+
+  function formula(melds: number, partials: number, hasPair: boolean): number {
+    const usefulPartials = Math.min(partials, targetMelds - melds);
+    return 2 * targetMelds - 2 * melds - usefulPartials - (hasPair ? 1 : 0);
+  }
+
+  function search(melds: number, partials: number, hasPair: boolean): void {
+    if (melds + partials >= targetMelds + 1) {
+      best = Math.min(best, formula(melds, partials, hasPair));
+      return;
+    }
+
+    const next = counts.findIndex((count) => count > 0);
+    if (next === -1) {
+      best = Math.min(best, formula(melds, partials, hasPair));
+      return;
+    }
+
+    if (shapes.triplets && counts[next]! >= 3) {
+      counts[next]! -= 3;
+      search(melds + 1, partials, hasPair);
+      counts[next]! += 3;
+    }
+
+    if (shapes.sequences && canStartChi(next) && counts[next + 1]! > 0 && counts[next + 2]! > 0) {
+      counts[next]!--;
+      counts[next + 1]!--;
+      counts[next + 2]!--;
+      search(melds + 1, partials, hasPair);
+      counts[next]!++;
+      counts[next + 1]!++;
+      counts[next + 2]!++;
+    }
+
+    if (counts[next]! >= 2) {
+      counts[next]! -= 2;
+      if (!hasPair) search(melds, partials, true); // reserve as the pair
+      if (shapes.triplets) search(melds, partials + 1, hasPair); // or as a proto-triplet
+      counts[next]! += 2;
+    }
+
+    if (shapes.sequences && isSuited(next) && rankOf(next) <= 8 && counts[next + 1]! > 0) {
+      counts[next]!--;
+      counts[next + 1]!--;
+      search(melds, partials + 1, hasPair);
+      counts[next]!++;
+      counts[next + 1]!++;
+    }
+
+    if (shapes.sequences && isSuited(next) && rankOf(next) <= 7 && counts[next + 2]! > 0) {
+      counts[next]!--;
+      counts[next + 2]!--;
+      search(melds, partials + 1, hasPair);
+      counts[next]!++;
+      counts[next + 2]!++;
+    }
+
+    // Treat one copy of this tile as isolated dead weight and move on.
+    counts[next]!--;
+    search(melds, partials, hasPair);
+    counts[next]!++;
+  }
+
+  search(0, 0, false);
+  return best;
+}
+
+
 
 describe("calculateShanten", () => {
   it("is tenpai on a tanki (single-tile pair) wait: 4 melds + 1 floating tile", () => {
@@ -157,7 +230,7 @@ describe("calculateShapedShanten", () => {
     { sequences: false, triplets: true },
   ];
 
-  it("matches the standard-form distance and never beats it when restricted", () => {
+  it("matches the reference search and never beats it when restricted", () => {
     let seed = 12345;
     const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
     for (let trial = 0; trial < 400; trial++) {
@@ -175,7 +248,7 @@ describe("calculateShapedShanten", () => {
       const orphanKinds = [0, 8, 9, 17, 18, 26, 27, 28, 29, 30, 31, 32, 33].filter((tile) => hand[tile]! > 0).length;
       if (orphanKinds >= 8) continue;
       const standard = calculateShapedShanten(hand, target, { sequences: true, triplets: true });
-      expect(standard).toBe(calculateShanten(hand, melds, false));
+      expect(standard).toBe(referenceStandardShanten(Uint8Array.from(hand), target));
       for (const shapes of shapesList) expect(calculateShapedShanten(hand, target, shapes)).toBeGreaterThanOrEqual(standard);
     }
   });

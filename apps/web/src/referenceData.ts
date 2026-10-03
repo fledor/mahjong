@@ -220,7 +220,7 @@ const GENERAL_SETTING_INFO: Record<string, PatternInfo> = {
   botLevel: {
     tiles: [],
     description:
-      "How well the bots play. Easy bots make frequent mistakes, pass on many useful claims and settle for cheap hands. Medium bots make occasional mistakes. Hard bots play a strong, consistent game and go for higher-scoring hands when they can. Expert bots choose discards with a model fitted on simulated games against hard bots, and play differently: more discard wins and bigger hands. Hong Kong only for now; elsewhere expert plays like hard. Online, the level applies to empty and disconnected seats.",
+      "How well the bots play. Easy bots make frequent mistakes, pass on many useful claims and settle for cheap hands. Medium bots make occasional mistakes. Hard bots play a strong, consistent game and go for higher-scoring hands when they can. Expert bots choose discards with a model fitted on simulated games against hard bots, and play differently: more discard wins and bigger hands. Online, the level applies to empty and disconnected seats.",
   },
   consecutiveDealerBonus: {
     tiles: t("dong", "dong", "dong"),

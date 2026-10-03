@@ -1,4 +1,4 @@
-import { DEFAULT_BOT_LEVEL, isBotLevel, nextHandConfig, SIMPLIFIED_WENZHOU_RULES, type BotLevel, type GameState, type Ruleset, type WenzhouRules } from "@mahjong/rules-engine";
+import { DEFAULT_BOT_LEVEL, clampBotLevel, isBotLevel, nextHandConfig, SIMPLIFIED_WENZHOU_RULES, type BotLevel, type GameState, type Ruleset, type WenzhouRules } from "@mahjong/rules-engine";
 
 /* Shared match settings. gameLengthRounds is enforced by the solo client or multiplayer server
  * after a hand ends. */
@@ -79,7 +79,7 @@ export function matchIsOver(
 }
 
 export function normalizeMatchConfig(input: MatchConfig): MatchConfig {
-  const config = isBotLevel(input.botLevel) ? input : { ...input, botLevel: DEFAULT_BOT_LEVEL };
+  const config = { ...input, botLevel: clampBotLevel(input.ruleset, isBotLevel(input.botLevel) ? input.botLevel : DEFAULT_BOT_LEVEL) };
   switch (config.ruleset) {
     case "mcr":
       return { ...config, minFan: 8, useFlowers: true, noFlowersBonus: false, halfSpicy: false, consecutiveDealerBonus: false };
