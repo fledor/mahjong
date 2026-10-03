@@ -1,7 +1,7 @@
 import type { FanValue } from "./hongkong-scoring.js";
 import { settleMcrScore, type McrSettlement } from "./mcr-game.js";
-import { SEATS, nextSeat, type GameConfig, type GameState, type Seat, type WenzhouGameState, type WinRecord } from "./state.js";
-import { Wind, totalTileCount } from "./tiles.js";
+import { SEATS, nextSeat, type GameConfig, type GameState, type PlayerState, type Seat, type WenzhouGameState, type WinRecord } from "./state.js";
+import { Wind, totalTileCount, type TileId } from "./tiles.js";
 import {
   canCompleteWenzhouEightPairs,
   canCompleteWenzhouHand,
@@ -9,7 +9,7 @@ import {
   isWenzhouAllTriplets,
   usesPhysicalWildcard,
 } from "./wenzhou.js";
-import { scoreWinner } from "./win.js";
+import { finishWin, scoreWinner } from "./win.js";
 
 export interface SettlementPayment {
   seat: Seat;
@@ -63,18 +63,20 @@ function wenzhouBaseStake(state: WenzhouGameState): number {
   return state.wenzhou.maidiActive ? progression + WENZHOU_STAKE_STEP : progression;
 }
 
-function wenzhouDingdiDeltas(state: WenzhouGameState): number[] {
-  const deltas = [0, 0, 0, 0];
-  if (!state.win || state.win.seat === state.dealer) return deltas;
-  for (const seat of state.wenzhou.dingdiSeats) {
-    deltas[seat]! += WENZHOU_STAKE_STEP;
-    deltas[state.dealer]! -= WENZHOU_STAKE_STEP;
-  }
-  return deltas;
+/* Soft 1x, Hard 2x, Double-Limit 4x, with the shape or condition that set it. Double-Limit shapes
+ * are checked before the self-draw and robbed-gang minimum of Hard. */
+export interface WenzhouTier {
+  name: "Soft" | "Hard" | "Double-Limit";
+  multiplier: 1 | 2 | 4;
+  reason: string;
 }
 
-function wenzhouHandMultiplier(state: WenzhouGameState, win: WinRecord): 1 | 2 | 4 {
-  if (win.heavenly || win.earthly) return 4;
+const tier = (multiplier: 1 | 2 | 4, reason: string): WenzhouTier =>
+  ({ name: multiplier === 4 ? "Double-Limit" : multiplier === 2 ? "Hard" : "Soft", multiplier, reason });
+
+function wenzhouHandTier(state: WenzhouGameState, win: WinRecord): WenzhouTier {
+  if (win.heavenly) return tier(4, "Heavenly Hand");
+  if (win.earthly) return tier(4, "Earthly Hand");
   const { jokerTile } = state.wenzhou;
   const winner = state.players[win.seat]!;
   const meldsNeeded = 5 - winner.melds.length;
@@ -84,8 +86,8 @@ function wenzhouHandMultiplier(state: WenzhouGameState, win: WinRecord): 1 | 2 |
   const eightPairs = winner.melds.length === 0 && !canCompleteWenzhouHand(counts, meldsNeeded, jokerTile) &&
     canCompleteWenzhouEightPairs(counts, jokerTile);
   if (eightPairs) {
-    if (!eightPairsUsesPhysicalWildcard(counts, jokerTile)) return 4;
-    return win.type === "zimo" ? 2 : 1;
+    if (!eightPairsUsesPhysicalWildcard(counts, jokerTile)) return tier(4, "Eight Pairs without a joker");
+    return win.type === "zimo" ? tier(2, "Eight Pairs, self-drawn") : tier(1, "Eight Pairs with a joker");
   }
   // Single Wait All Melded: five exposed melds and a real single tile waiting on its pair.
   if (
@@ -95,54 +97,110 @@ function wenzhouHandMultiplier(state: WenzhouGameState, win: WinRecord): 1 | 2 |
     totalTileCount(winner.concealed) === 1 &&
     winner.concealed[jokerTile] !== 1
   ) {
-    return 4;
+    return tier(4, "Single Wait All Melded");
   }
-  if (isWenzhouAllTriplets(meldsNeeded, winner.melds, counts, jokerTile)) return 4;
-  if (win.type === "zimo" || win.robbingGang) return 2;
+  if (isWenzhouAllTriplets(meldsNeeded, winner.melds, counts, jokerTile)) return tier(4, "All Triplets");
+  if (win.type === "zimo") return tier(2, "Self-draw");
+  if (win.robbingGang) return tier(2, "Robbing the Gang");
   const meldJoker = winner.melds.some((m) => m.tiles.includes(jokerTile));
-  return !meldJoker && !usesPhysicalWildcard(counts, meldsNeeded, jokerTile) ? 2 : 1;
+  return !meldJoker && !usesPhysicalWildcard(counts, meldsNeeded, jokerTile) ? tier(2, "No joker used") : tier(1, "A joker completes the hand");
 }
 
-function wenzhouHandDeltas(state: WenzhouGameState, win: WinRecord, amount: number): number[] {
-  const deltas = [0, 0, 0, 0];
-  const total = win.type === "zimo" ? amount * 3 : amount;
-  const liable = win.seat === state.dealer && state.wenzhou.rules.sanBei
-    ? SEATS.filter((s) => s !== state.dealer && state.wenzhou.sanBeiPoints[s]! >= 3)
-    : [];
-  const payers = liable.length > 0 ? liable : win.type === "zimo" ? SEATS.filter((s) => s !== win.seat) : win.discarder === null ? [] : [win.discarder];
-  for (const seat of payers) deltas[seat]! -= total / payers.length;
-  if (payers.length > 0) deltas[win.seat]! += total;
-  return deltas;
+export interface WenzhouSettlement {
+  ruleset: "wenzhou";
+  /* The dealer-progression stake, plus one step when Maidi is on. */
+  stake: number;
+  maidi: boolean;
+  /* Null after an exhaustive draw. */
+  tier: WenzhouTier | null;
+  /* The hand's payments; liable San Bei seats replace the ordinary payers. */
+  payments: SettlementPayment[];
+  sanBeiSeats: Seat[];
+  /* Physical jokers each seat held, and what one joker collects from each other seat. */
+  caishen: { seat: Seat; jokers: number }[] | null;
+  caishenPerJoker: number;
+  /* Seats that countered Maidi, each collecting one stake step from a losing dealer. */
+  dingdi: SettlementPayment[];
+  deltas: number[];
 }
 
-function wenzhouCaishenDeltas(state: WenzhouGameState, multiplier: number, stake: number): number[] {
-  const { jokerTile } = state.wenzhou;
-  const perJoker = stake * (multiplier === 4 ? 2 : 1);
+/* The scoring-tier settlement of a finished Wenzhou hand; null without scoring tiers, where a win
+ * simply counts once. */
+export function wenzhouSettlement(state: GameState): WenzhouSettlement | null {
+  if (state.ruleset !== "wenzhou" || !state.wenzhou.rules.scoringTiers) return null;
+  if (state.phase !== "won" && state.phase !== "draw-game") return null;
+  const { rules, jokerTile } = state.wenzhou;
   const deltas = [0, 0, 0, 0];
-  for (const holder of SEATS) {
-    const player = state.players[holder]!;
-    let held = player.concealed[jokerTile]! + player.melds.flatMap((m) => m.tiles).filter((t) => t === jokerTile).length;
-    if (state.win?.seat === holder && state.win.type === "hu" && state.win.tile === jokerTile) held++;
-    for (const payer of SEATS) {
-      if (payer === holder) continue;
-      deltas[holder]! += held * perJoker;
-      deltas[payer]! -= held * perJoker;
+  const stake = wenzhouBaseStake(state);
+  const win = state.win;
+  const handTier = win ? wenzhouHandTier(state, win) : null;
+
+  const payments: SettlementPayment[] = [];
+  let sanBeiSeats: Seat[] = [];
+  if (win && handTier) {
+    const total = (win.type === "zimo" ? 3 : 1) * stake * handTier.multiplier;
+    if (win.seat === state.dealer && rules.sanBei) {
+      sanBeiSeats = SEATS.filter((s) => s !== state.dealer && state.wenzhou.sanBeiPoints[s]! >= 3);
+    }
+    const payers = sanBeiSeats.length > 0 ? sanBeiSeats
+      : win.type === "zimo" ? SEATS.filter((s) => s !== win.seat) : win.discarder === null ? [] : [win.discarder];
+    for (const seat of payers) {
+      payments.push({ seat, points: total / payers.length });
+      deltas[seat]! -= total / payers.length;
+      deltas[win.seat]! += total / payers.length;
     }
   }
-  return deltas;
+
+  // Each held physical joker, including a claimed winning joker, collects from every other seat;
+  // a Double-Limit win doubles it.
+  const caishenPerJoker = stake * (handTier?.multiplier === 4 ? 2 : 1);
+  const caishen = rules.caishenQian ? SEATS.map((seat) => {
+    const player = state.players[seat]!;
+    let jokers = player.concealed[jokerTile]! + player.melds.flatMap((m) => m.tiles).filter((t) => t === jokerTile).length;
+    if (win?.seat === seat && win.type === "hu" && win.tile === jokerTile) jokers++;
+    for (const payer of SEATS) {
+      if (payer === seat) continue;
+      deltas[seat]! += jokers * caishenPerJoker;
+      deltas[payer]! -= jokers * caishenPerJoker;
+    }
+    return { seat, jokers };
+  }) : null;
+
+  const dingdi = rules.maidiDingdi && win && win.seat !== state.dealer
+    ? state.wenzhou.dingdiSeats.map((seat) => ({ seat, points: WENZHOU_STAKE_STEP }))
+    : [];
+  for (const { seat, points } of dingdi) {
+    deltas[seat]! += points;
+    deltas[state.dealer]! -= points;
+  }
+
+  return {
+    ruleset: "wenzhou", stake, maidi: state.wenzhou.maidiActive === true, tier: handTier,
+    payments, sanBeiSeats, caishen, caishenPerJoker, dingdi, deltas,
+  };
+}
+
+/* The tier a Wenzhou win on `tile` would score, with `player` holding the hand before the winning
+ * tile. Heavenly and Earthly Hand are left out, since a later win cannot be either. Null without
+ * scoring tiers. */
+export function prospectiveWenzhouTier(state: GameState, seat: Seat, player: PlayerState, tile: TileId, selfDrawn: boolean): WenzhouTier | null {
+  if (state.ruleset !== "wenzhou" || !state.wenzhou.rules.scoringTiers) return null;
+  const concealed = Uint8Array.from(player.concealed);
+  if (selfDrawn) concealed[tile]!++;
+  const players = state.players.map((p, s) => (s === seat ? { ...player, concealed } : p));
+  const won = finishWin({ ...state, players }, seat, selfDrawn ? "zimo" : "hu", tile) as WenzhouGameState;
+  return wenzhouHandTier(won, { ...won.win!, heavenly: false, earthly: false });
+}
+
+/* The tier of declaring zimo on the current draw, Heavenly and Earthly Hand included. */
+export function currentZimoWenzhouTier(state: GameState, seat: Seat): WenzhouTier | null {
+  if (state.ruleset !== "wenzhou" || !state.wenzhou.rules.scoringTiers) return null;
+  const won = finishWin(state, seat, "zimo", state.lastDraw) as WenzhouGameState;
+  return wenzhouHandTier(won, won.win!);
 }
 
 function wenzhouScoreDeltas(state: WenzhouGameState): number[] {
-  const { rules } = state.wenzhou;
-  if (!rules.scoringTiers) return SEATS.map((seat) => (state.win?.seat === seat ? 1 : 0));
-  const stake = wenzhouBaseStake(state);
-  const multiplier = state.win ? wenzhouHandMultiplier(state, state.win) : 1;
-  const parts = [
-    state.win ? wenzhouHandDeltas(state, state.win, stake * multiplier) : [0, 0, 0, 0],
-    rules.caishenQian ? wenzhouCaishenDeltas(state, multiplier, stake) : [0, 0, 0, 0],
-    rules.maidiDingdi ? wenzhouDingdiDeltas(state) : [0, 0, 0, 0],
-  ];
-  return SEATS.map((seat) => parts.reduce((sum, deltas) => sum + deltas[seat]!, 0));
+  return wenzhouSettlement(state)?.deltas ?? SEATS.map((seat) => (state.win?.seat === seat ? 1 : 0));
 }
 
 function scoreDeltas(state: GameState): number[] {

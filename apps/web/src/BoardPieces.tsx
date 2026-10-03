@@ -1,12 +1,11 @@
 import { seatWindOf, type MeldedSet, type Seat, type TileId } from "@mahjong/rules-engine";
-import { useContext, useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Tile } from "./Tile";
 import type { DraggedTile } from "./useTileDrag";
-import { TileLabelContext } from "./TileLabelContext";
 import { tileFace } from "./tileArt";
 import { DISCARD_TILE_H, DISCARD_TILE_W, type Side } from "./boardMath";
-import { WIND_GLYPH, WIND_PINYIN, WIND_ENGLISH } from "./seats";
+import { WIND_GLYPH, WIND_ENGLISH } from "./seats";
 
 /* The Latin label icon uses a pixel grid so its shape is independent of font rendering. */
 export function TileLabelToggleButton({
@@ -33,10 +32,9 @@ export function TileLabelToggleButton({
 
 export function WindBadge({ seat, dealer }: { seat: Seat; dealer: Seat }) {
   const wind = seatWindOf(seat, dealer);
-  const showTileLabels = useContext(TileLabelContext);
   return (
     <span className={`wind-badge${seat === dealer ? " wind-badge--dealer" : ""}`}>
-      {WIND_GLYPH[wind]} {showTileLabels ? WIND_ENGLISH[wind] : WIND_PINYIN[wind]}
+      {WIND_GLYPH[wind]} {WIND_ENGLISH[wind]}
     </span>
   );
 }

@@ -15,8 +15,6 @@ export function sideForSeat(seat: Seat, mySeat: Seat): Side {
 
 export const WIND_GLYPH: Record<WindName, string> = { dong: "東", nan: "南", xi: "西", bei: "北" };
 
-export const WIND_PINYIN: Record<WindName, string> = { dong: "DONG", nan: "NAN", xi: "XI", bei: "BEI" };
-
 export const WIND_ENGLISH: Record<WindName, string> = { dong: "EAST", nan: "SOUTH", xi: "WEST", bei: "NORTH" };
 
 /* Bots are numbered by absolute seat so every viewer sees the same name. */
@@ -33,7 +31,7 @@ export function turnAnnouncement(seat: Seat, mySeat: Seat, lobbySeats?: (LobbySe
   return `${seatDisplayName(seat, mySeat, lobbySeats).toUpperCase()}'S TURN`;
 }
 
+/* A seat's wind for this hand as a direction ("WEST"), used to call seats as a table would. */
 export function seatLabel(seat: Seat, dealer: Seat): string {
-  const wind = seatWindOf(seat, dealer);
-  return wind.charAt(0).toUpperCase() + wind.slice(1);
+  return WIND_ENGLISH[seatWindOf(seat, dealer)];
 }

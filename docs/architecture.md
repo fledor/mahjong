@@ -112,7 +112,9 @@ these counts are upper bounds rather than exact live-wall counts.
 
 Winning results separate fan from points, show the full/half spicy base
 calculation, and list negative payer amounts and the winner's positive
-total. Hovering a fan row highlights its contributing tiles and dims the
+total. Wenzhou scoring tiers show the tier and its reason, the stake, each
+payment, and Caishen Qian and Dingdi; an exhaustive draw shows Caishen Qian.
+`wenzhouSettlement` supplies these parts and the score totals alike. Hovering a fan row highlights its contributing tiles and dims the
 others. The tooltip
 portals above the interface without resizing the window and avoids the
 winning hand and hovered row. `winningPattern.ts` selects physical tile

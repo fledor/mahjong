@@ -1,8 +1,48 @@
+import { MCR_PATTERN_BY_ID, type McrPatternId } from "./mcr-patterns.js";
 import { scoreMcrHand } from "./mcr-scoring.js";
-import { seatWindOf, SEATS, type GameState, type PlayerState, type Seat } from "./state.js";
+import { seatWindOf, SEATS, type GameState, type MeldedSet, type PlayerState, type Seat } from "./state.js";
 import type { SettlementPayment } from "./settlement.js";
 import type { McrScore } from "./mcr-types.js";
-import type { TileId } from "./tiles.js";
+import { isDragon, isTerminal, isWind, windOf, type TileId, type WindName } from "./tiles.js";
+
+export interface McrLockedEntry {
+  name: string;
+  points: number;
+  tiles: TileId[];
+}
+
+const GANG_COMBINATION: Record<string, McrPatternId> = {
+  "1,0": "melded-gang", "0,1": "concealed-gang",
+  "2,0": "two-melded-gangs", "0,2": "two-concealed-gangs",
+};
+
+/* Qualifying points the declared melds already guarantee. Any exclusion that later drops one of
+ * these comes from a pattern worth more, so the sum never overstates the final score. Flower points
+ * are left out because they do not count toward the eight-point minimum. */
+export function lockedInMcrPoints(melds: readonly MeldedSet[], seatWind: WindName, prevalentWind: WindName): { points: number; entries: McrLockedEntry[] } {
+  const entries: McrLockedEntry[] = [];
+  const add = (id: McrPatternId, tiles: TileId[], points: number = MCR_PATTERN_BY_ID[id].points) =>
+    entries.push({ name: MCR_PATTERN_BY_ID[id].name, points, tiles });
+  for (const meld of melds) {
+    if (meld.kind === "chi") continue;
+    const tile = meld.tiles[0]!;
+    const tiles = [...meld.tiles];
+    if (isDragon(tile)) add("dragon-peng", tiles);
+    else if (isWind(tile) && (windOf(tile) === seatWind || windOf(tile) === prevalentWind)) {
+      if (windOf(tile) === prevalentWind) add("prevalent-wind", tiles);
+      if (windOf(tile) === seatWind) add("seat-wind", tiles);
+    } else if (isWind(tile) || isTerminal(tile)) add("terminal-honor-peng", tiles);
+  }
+  const gangs = melds.filter((meld) => meld.kind === "gang");
+  const melded = gangs.filter((meld) => meld.exposed).length;
+  const gangTiles = gangs.flatMap((meld) => meld.tiles);
+  if (gangs.length >= 4) add("four-gangs", gangTiles);
+  else if (gangs.length === 3) add("three-gangs", gangTiles);
+  // Matches the scorer's six-point variant of Two Melded Gangs.
+  else if (gangs.length === 2 && melded === 1) entries.push({ name: "Concealed and Melded Gang", points: 6, tiles: gangTiles });
+  else if (gangs.length > 0) add(GANG_COMBINATION[`${melded},${gangs.length - melded}`]!, gangTiles);
+  return { points: entries.reduce((sum, entry) => sum + entry.points, 0), entries };
+}
 
 export function publicCopies(state: GameState, tile: TileId): number {
   return state.players.reduce((sum, player) => sum

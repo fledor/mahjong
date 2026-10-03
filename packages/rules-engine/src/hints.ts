@@ -1,6 +1,7 @@
 import type { FanEntry, FanValue } from "./hongkong-scoring.js";
 import { prospectiveMcrScore } from "./mcr-game.js";
 import type { McrEntry } from "./mcr-types.js";
+import { prospectiveWenzhouTier, type WenzhouTier } from "./settlement.js";
 import { knownConcealedGangTiles, type GameState, type PlayerState, type Seat } from "./state.js";
 import { COPIES_PER_TILE, TILE_TYPE_COUNT, type TileId } from "./tiles.js";
 import { hasWinShape, prospectiveHongKongScore } from "./win.js";
@@ -20,6 +21,8 @@ export interface WaitInfo {
     selfDrawEligible: boolean;
     selfDrawEntries: McrEntry[];
   };
+  /* Wenzhou tiers under scoring tiers. */
+  wenzhou?: { discardTier: WenzhouTier; selfDrawTier: WenzhouTier };
 }
 
 function unseenCopies(state: GameState, seat: Seat, tile: TileId): number {
@@ -60,6 +63,9 @@ function waitsFor(state: GameState, seat: Seat, player: PlayerState, concealed: 
         };
       }
     }
+    const discardTier = prospectiveWenzhouTier(state, seat, candidate, tile, false);
+    const selfDrawTier = prospectiveWenzhouTier(state, seat, candidate, tile, true);
+    if (discardTier && selfDrawTier) wait.wenzhou = { discardTier, selfDrawTier };
     waits.push(wait);
   }
   return waits;

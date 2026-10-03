@@ -132,7 +132,7 @@ export function MobileLandscapeBoard({
   const wenzhou = game.ruleset === "wenzhou" ? game.wenzhou : null;
 
   const view = boardView(game, mySeat);
-  const { human, handTiles, drawnIndex, isMyTurn, isMyDiscardTurn, isMyFlowerTurn, flowerActions, canMaidi, canDingdi, canZimo, zimoValue,
+  const { human, handTiles, drawnIndex, isMyTurn, isMyDiscardTurn, isMyFlowerTurn, flowerActions, canMaidi, canDingdi, canZimo, zimoLabel,
     unqualifiedPoints, canFlowerWin, gangActions, gangMelds, claimType, claimActions } = view;
   const passAction = tutorial ? null : view.passAction;
   const showTurnTimer = deadlineAt !== null && view.hasDecision;
@@ -416,7 +416,7 @@ export function MobileLandscapeBoard({
                     )}
                     {canZimo && (
                       <button type="button" className="ml-claim-btn" onClick={() => dispatch({ type: "zimo" })}>
-                        ZIMO{zimoValue !== null ? ` (${zimoValue === "limit" ? "LIMIT" : zimoValue})` : ""}
+                        ZIMO{zimoLabel !== null ? ` (${zimoLabel.toUpperCase()})` : ""}
                       </button>
                     )}
                     {canFlowerWin && (

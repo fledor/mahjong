@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import type { FanEntry, TileId, WaitInfo } from "@mahjong/rules-engine";
+import type { TileId, WaitInfo } from "@mahjong/rules-engine";
 import type { PatternInfo } from "./referenceData";
 import { Tile } from "./Tile";
 import { tileFace } from "./tileArt";
@@ -192,6 +192,7 @@ export function WaitsTooltip({ waits, showFan = true }: { waits: WaitInfo[]; sho
           <div className="waits-tooltip-row" key={wait.tile}>
             <Tile face={tileFace(wait.tile)} w={22} h={30} />
             <span className="waits-tooltip-remaining">×{wait.remaining} left</span>
+            {wait.wenzhou && <span className="waits-tooltip-fan waits-tooltip-fan--mcr">Discard {wait.wenzhou.discardTier.name}<br />Self-draw {wait.wenzhou.selfDrawTier.name}</span>}
             {wait.mcr && <span className="waits-tooltip-fan waits-tooltip-fan--mcr">Discard {wait.mcr.discardPoints}{wait.mcr.discardEligible ? " points" : " (needs 8)"}<br />Self-draw {wait.mcr.selfDrawPoints}{wait.mcr.selfDrawEligible ? " points" : " (needs 8)"}</span>}
             {showFan && !wait.mcr && <span className="waits-tooltip-fan">
               {wait.fan === null ? "—" : wait.fan === "limit" ? "LIMIT" : `${wait.fan} fan`}
@@ -203,12 +204,13 @@ export function WaitsTooltip({ waits, showFan = true }: { waits: WaitInfo[]; sho
   );
 }
 
-export function LockedFanTooltip({ entries }: { entries: FanEntry[] }) {
+/* The declared tiles behind the locked-in fan or points badge. */
+export function LockedFanTooltip({ title, rows }: { title: string; rows: { name: string; value: number | string; tiles: TileId[] }[] }) {
   return (
     <div className="pattern-tooltip pattern-tooltip--below">
-      <p className="pattern-tooltip-desc waits-tooltip-title">Fan locked in</p>
+      <p className="pattern-tooltip-desc waits-tooltip-title">{title}</p>
       <div className="waits-tooltip-rows">
-        {entries.map((entry, i) => (
+        {rows.map((entry, i) => (
           <div className="waits-tooltip-row" key={i}>
             <div className="pattern-tooltip-tiles" style={{ marginBottom: 0 }}>
               {entry.tiles.map((tile, j) => (
@@ -216,7 +218,7 @@ export function LockedFanTooltip({ entries }: { entries: FanEntry[] }) {
               ))}
             </div>
             <span className="waits-tooltip-fan">
-              {entry.name} +{entry.fan}
+              {entry.name} +{entry.value}
             </span>
           </div>
         ))}

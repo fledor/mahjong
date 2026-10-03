@@ -35,7 +35,17 @@ export { bestReachableWait, currentWaits, waitsAfterDiscard, type ReachableWait,
 export { currentlyOfferedClaims, possibleChis } from "./claims.js";
 export { gangTiles } from "./gang.js";
 export { actingSeats, applyAction, getLegalActions } from "./actions.js";
-export { fanToPoints, nextHandConfig, settleScore, type Settlement, type SettlementPayment } from "./settlement.js";
+export {
+  currentZimoWenzhouTier,
+  fanToPoints,
+  nextHandConfig,
+  settleScore,
+  wenzhouSettlement,
+  type Settlement,
+  type SettlementPayment,
+  type WenzhouSettlement,
+  type WenzhouTier,
+} from "./settlement.js";
 export * from "./bot.js";
 export * from "./redact.js";
 export * from "./hand-structure.js";

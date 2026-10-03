@@ -3,7 +3,7 @@ import { WinningPatternTooltip } from "./PatternTooltip";
 import { PATTERN_INFO } from "./referenceData";
 import { mcrPatternInfo } from "./mcrReferenceData";
 import { useFitScale } from "./useViewport";
-import { fullHandCounts, nextHandConfig, scoreWinner, scoreMcrWinner, settleScore, type GameState, type Seat } from "@mahjong/rules-engine";
+import { fullHandCounts, nextHandConfig, scoreWinner, scoreMcrWinner, settleScore, wenzhouSettlement, type GameState, type Seat, type WenzhouSettlement } from "@mahjong/rules-engine";
 import { type LobbySeat, type NextHandReadiness } from "@mahjong/protocol";
 import { useRef, useState } from "react";
 import { Tile } from "./Tile";
@@ -19,6 +19,81 @@ function NextHandButton({ readiness, mySeat, onNext }: { readiness?: NextHandRea
     return <button type="button" className="btn-pixel" disabled>Waiting for players{count}</button>;
   }
   return <button type="button" className="btn-pixel" onClick={onNext}>Next hand{count}</button>;
+}
+
+/* How a Wenzhou hand settled under scoring tiers: the tier and stake, the hand's payments, and the
+ * Caishen Qian and Dingdi side payments. */
+function WenzhouBreakdown({ game, settlement, mySeat, lobbySeats }: {
+  game: GameState;
+  settlement: WenzhouSettlement;
+  mySeat: Seat;
+  lobbySeats?: (LobbySeat | null)[];
+}) {
+  const name = (seat: Seat) => seatDisplayName(seat, mySeat, lobbySeats);
+  const { tier, stake, maidi, payments, sanBeiSeats, caishen, caishenPerJoker, dingdi } = settlement;
+  const holders = caishen?.filter((holder) => holder.jokers > 0) ?? [];
+  const win = game.win;
+  if (!(tier && win) && holders.length === 0 && dingdi.length === 0) return null;
+  return (
+    <div className="win-score">
+      {tier && win && (
+        <>
+          <div className="win-fan">{tier.name} ({tier.multiplier}×)</div>
+          <ul className="win-base">
+            <li><span>{tier.reason}</span></li>
+            <li>
+              <span>Stake {stake}{maidi ? " incl. Maidi" : ""} × {tier.multiplier}</span>
+              <span className="win-val">= {stake * tier.multiplier} points</span>
+            </li>
+          </ul>
+          <div className="win-subheading">Payments to {name(win.seat)}</div>
+          <ul>
+            {payments.map((payment) => (
+              <li key={payment.seat} className="win-payment">
+                <div className="win-payment-line">
+                  <span>
+                    {name(payment.seat)}
+                    <small>{sanBeiSeats.length > 0 ? " · San Bei, liable" : win.type === "hu" ? " · discard" : " · self-draw"}</small>
+                  </span>
+                  <span className="win-val">-{payment.points} points</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {holders.length > 0 && (
+        <>
+          <div className="win-subheading">Caishen Qian · {caishenPerJoker} per joker from each seat</div>
+          <ul>
+            {holders.map((holder) => (
+              <li key={holder.seat} className="win-payment">
+                <div className="win-payment-line">
+                  <span>{name(holder.seat)}<small> · {holder.jokers} {holder.jokers === 1 ? "joker" : "jokers"}</small></span>
+                  <span className="win-val">+{holder.jokers * caishenPerJoker * 3} points</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {dingdi.length > 0 && (
+        <>
+          <div className="win-subheading">Dingdi · paid by the dealer</div>
+          <ul>
+            {dingdi.map((payment) => (
+              <li key={payment.seat} className="win-payment">
+                <div className="win-payment-line">
+                  <span>{name(payment.seat)}</span>
+                  <span className="win-val">+{payment.points} points</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  );
 }
 
 export function WinBanner({
@@ -61,6 +136,25 @@ export function WinBanner({
       </ul>
     </div>
   );
+  // Simplified Wenzhou displays win counts; scoring tiers use point totals.
+  const scoringTiers = game.ruleset === "wenzhou" && game.wenzhou.rules.scoringTiers;
+  const wenzhouTally = game.ruleset === "wenzhou" && (
+    <div className="win-score">
+      <div className="win-fan">{scoringTiers ? "Score" : "Wins so far"}</div>
+      <ul>
+        {nextHandConfig(game)
+          .scores!.map((total, seatIndex) => ({ seat: seatIndex as Seat, total }))
+          .sort((a, b) => b.total - a.total)
+          .map(({ seat, total }) => (
+            <li key={seat}>
+              {seatDisplayName(seat, mySeat, lobbySeats)} <span className="win-val">{total}</span>
+            </li>
+          ))}
+      </ul>
+    </div>
+  );
+  const wenzhou = wenzhouSettlement(game);
+  const wenzhouBreakdown = wenzhou && <WenzhouBreakdown game={game} settlement={wenzhou} mySeat={mySeat} lobbySeats={lobbySeats} />;
   if (game.phase === "draw-game") {
     return (
       <div className="win-overlay">
@@ -79,6 +173,8 @@ export function WinBanner({
               </div>
             ))}
           </div>
+          {wenzhouBreakdown}
+          {!gameOver && wenzhouTally}
           {finalStandings}
           <div className="win-actions">
             {!gameOver && <NextHandButton readiness={nextHandReadiness} mySeat={mySeat} onNext={onNext} />}
@@ -115,23 +211,6 @@ export function WinBanner({
     else if (!mcrEntry.groups.length && mcrEntry.tiles.length) indices.add(winningTileIndex);
     return indices;
   })() : activeEntry ? evidenceIndices(winHandTiles, activeEntry.tiles) : null;
-  // Simplified Wenzhou displays win counts; scoring tiers use point totals.
-  const scoringTiers = game.ruleset === "wenzhou" && game.wenzhou.rules.scoringTiers;
-  const wenzhouTally = game.ruleset === "wenzhou" && (
-    <div className="win-score">
-      <div className="win-fan">{scoringTiers ? "Score" : "Wins so far"}</div>
-      <ul>
-        {nextHandConfig(game)
-          .scores!.map((total, seatIndex) => ({ seat: seatIndex as Seat, total }))
-          .sort((a, b) => b.total - a.total)
-          .map(({ seat, total }) => (
-            <li key={seat}>
-              {seatDisplayName(seat, mySeat, lobbySeats)} <span className="win-val">{total}</span>
-            </li>
-          ))}
-      </ul>
-    </div>
-  );
   return (
     <div className="win-overlay">
       <div className="win-card win-card--won" ref={cardRef}>
@@ -226,6 +305,7 @@ export function WinBanner({
             </li>)}<li><span>{win.seat === mySeat ? "You receive" : `${seatDisplayName(win.seat, mySeat, lobbySeats)} receives`}</span><span className="win-val">+{settlement.points}</span></li></ul>
           </>}
         </div>}
+        {wenzhouBreakdown}
         {!gameOver && wenzhouTally}
         {finalStandings}
         {tutorialFinish ? tutorialFinish.visible && (

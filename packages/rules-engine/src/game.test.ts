@@ -18,6 +18,9 @@ import {
   hasHongKongWinShape,
   createGame,
   bestReachableWait,
+  currentZimoWenzhouTier,
+  lockedInMcrPoints,
+  wenzhouSettlement,
   currentHandFan,
   currentWaits,
   fanToPoints,
@@ -1951,6 +1954,64 @@ describe("wenzhou scoringTiers", () => {
   });
 });
 
+describe("wenzhouSettlement", () => {
+  const joker = parseTile("9o");
+  const hand = () => parseHand("1w 2w 3w 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan nan");
+  const allRules = { ...SIMPLIFIED_WENZHOU_RULES, scoringTiers: true, caishenQian: true, maidiDingdi: true };
+
+  it("breaks a won hand into its tier, payments, Caishen Qian and Dingdi", () => {
+    const holder = makePlayer(empty());
+    holder.concealed[joker] = 1;
+    const state = makeState([empty(), empty(), empty(), empty()], {
+      players: [makePlayer(empty()), makePlayer(hand()), makePlayer(empty()), holder],
+      phase: "won", dealer: 0, dealerStreak: 1, discards: 5, ruleset: "wenzhou",
+      wenzhou: { jokerTile: joker, rules: allRules, maidiActive: true, dingdiSeats: [2] },
+      win: { seat: 1, type: "zimo" },
+    });
+    const settlement = wenzhouSettlement(state)!;
+    expect(settlement.tier).toEqual({ name: "Hard", multiplier: 2, reason: "Self-draw" });
+    expect(settlement.stake).toBe(4);
+    expect(settlement.payments).toEqual([{ seat: 0, points: 8 }, { seat: 2, points: 8 }, { seat: 3, points: 8 }]);
+    expect(settlement.caishen?.find((h) => h.seat === 3)?.jokers).toBe(1);
+    expect(settlement.caishenPerJoker).toBe(4);
+    expect(settlement.dingdi).toEqual([{ seat: 2, points: 2 }]);
+    expect(nextHandConfig(state).scores).toEqual(settlement.deltas);
+  });
+
+  it("settles Caishen Qian after an exhaustive draw without a tier", () => {
+    const holder = makePlayer(empty());
+    holder.concealed[joker] = 2;
+    const state = makeState([empty(), empty(), empty(), empty()], {
+      players: [makePlayer(empty()), holder, makePlayer(empty()), makePlayer(empty())],
+      phase: "draw-game", dealer: 0, dealerStreak: 1, ruleset: "wenzhou",
+      wenzhou: { jokerTile: joker, rules: allRules },
+    });
+    const settlement = wenzhouSettlement(state)!;
+    expect(settlement.tier).toBeNull();
+    expect(settlement.payments).toEqual([]);
+    expect(settlement.deltas).toEqual([-4, 12, -4, -4]);
+  });
+
+  it("is null without scoring tiers", () => {
+    const state = makeState([empty(), hand(), empty(), empty()], {
+      phase: "won", ruleset: "wenzhou", wenzhou: { jokerTile: joker }, win: { seat: 1, type: "zimo" },
+    });
+    expect(wenzhouSettlement(state)).toBeNull();
+  });
+
+  it("gives waits and zimo their tiers under scoring tiers", () => {
+    const waiting = parseHand("1w 2w 3w 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan");
+    const state = makeState([waiting, empty(), empty(), empty()], {
+      discards: 4, ruleset: "wenzhou", wenzhou: { jokerTile: joker, rules: allRules },
+    });
+    const nan = currentWaits(state, 0).find((wait) => wait.tile === parseTile("nan"))!;
+    expect(nan.wenzhou).toMatchObject({ discardTier: { name: "Hard", reason: "No joker used" }, selfDrawTier: { name: "Hard" } });
+    const drawn = { ...state, phase: "discard" as const, current: 0 as const, drewThisTurn: true, lastDraw: parseTile("nan") };
+    drawn.players = drawn.players.map((p, seat) => (seat === 0 ? { ...p, concealed: hand() } : p));
+    expect(currentZimoWenzhouTier(drawn, 0)).toMatchObject({ name: "Hard", reason: "Self-draw" });
+  });
+});
+
 describe("wenzhou caishenQian", () => {
   const joker = parseTile("9o");
   const rules = { ...SIMPLIFIED_WENZHOU_RULES, scoringTiers: true, caishenQian: true };
@@ -2436,6 +2497,23 @@ describe("bestReachableWait", () => {
     expect(best.wait.tile).toBe(parseTile("5o"));
     expect(best.wait.mcr!.selfDrawPoints).toBeGreaterThan(best.wait.mcr!.discardPoints);
     expect(best.wait.mcr!.selfDrawEntries.map((e) => e.name)).toContain("Pure Straight");
+  });
+});
+
+describe("lockedInMcrPoints", () => {
+  it("counts honor pengs and gang combinations the declared melds guarantee", () => {
+    const tile = (name: string) => parseTile(name);
+    const melds = [
+      { kind: "peng" as const, tiles: [tile("zhong"), tile("zhong"), tile("zhong")], exposed: true },
+      { kind: "gang" as const, tiles: Array(4).fill(tile("dong")), exposed: true },
+      { kind: "gang" as const, tiles: Array(4).fill(tile("9t")), exposed: false },
+      { kind: "chi" as const, tiles: [tile("1w"), tile("2w"), tile("3w")], exposed: true },
+    ];
+    const locked = lockedInMcrPoints(melds, "dong", "nan");
+    expect(locked.entries.map((e) => [e.name, e.points])).toEqual([
+      ["Dragon Peng", 2], ["Seat Wind", 2], ["Peng of Terminals or Honors", 1], ["Concealed and Melded Gang", 6],
+    ]);
+    expect(locked.points).toBe(11);
   });
 });
 

@@ -17,7 +17,7 @@ export function ActionOverlay({
   allowPass: boolean;
   dispatch: (action: Action) => void;
 }) {
-  const { canZimo, zimoValue: zimoFan, canFlowerWin, flowerActions, unqualifiedPoints, gangActions, gangMelds, claimActions, claimType, canMaidi, canDingdi } = view;
+  const { canZimo, zimoLabel, canFlowerWin, flowerActions, unqualifiedPoints, gangActions, gangMelds, claimActions, claimType, canMaidi, canDingdi } = view;
   const pendingFlower = view.isMyFlowerTurn ? game.pendingFlower : null;
   const myClaim = claimType !== null;
   const claimButtonLabel = claimType ? claimLabel(claimType, game.pendingGang !== null) : "";
@@ -101,7 +101,7 @@ export function ActionOverlay({
               )}
               {canZimo && (
                 <button type="button" className="btn-pixel btn-pixel--sm" onClick={() => dispatch({ type: "zimo" })}>
-                  Zimo{zimoFan !== null ? ` (${zimoFan === "limit" ? "LIMIT" : zimoFan})` : ""}
+                  Zimo{zimoLabel !== null ? ` (${zimoLabel})` : ""}
                 </button>
               )}
               {canFlowerWin && (

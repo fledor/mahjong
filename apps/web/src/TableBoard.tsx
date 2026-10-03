@@ -1,6 +1,6 @@
 import { type Dispatch, Fragment, type SetStateAction, useEffect, useMemo, useRef, useState } from "react";
 import type { MatchConfig } from "@mahjong/protocol";
-import { bestReachableWait, currentWaits, getLegalActions, lockedInFan, type Seat, seatWindOf, type TileId, tilesRemaining, type WaitInfo, waitsAfterDiscard } from "@mahjong/rules-engine";
+import { bestReachableWait, currentWaits, getLegalActions, lockedInFan, lockedInMcrPoints, type Seat, seatWindOf, type TileId, tilesRemaining, type WaitInfo, waitsAfterDiscard } from "@mahjong/rules-engine";
 import { ActionOverlay } from "./ActionOverlay";
 import { DragClone, MeldGroup, TileLabelToggleButton, TurnTimer, WindBadge } from "./BoardPieces";
 import { DiscardFlash, DiscardZone } from "./DiscardZone";
@@ -158,10 +158,19 @@ export function TableBoard({
   const waitsPreview: WaitInfo[] =
     isMyDiscardTurn && hoverIndex !== -1 && canCommitDiscard(handTiles[hoverIndex]!)
       ? waitsAfterDiscard(game, mySeat, handTiles[hoverIndex]!) : [];
-  const lockedIn =
-    game.ruleset === "hongkong"
-      ? lockedInFan(human.melds, human.flowers, seatWindOf(mySeat, game.dealer), game.prevalentWind)
-      : null;
+  // Fan or MCR points already banked by declared melds, and in Hong Kong by revealed flowers.
+  const lockedIn = (() => {
+    const seatWind = seatWindOf(mySeat, game.dealer);
+    if (game.ruleset === "hongkong") {
+      const fan = lockedInFan(human.melds, human.flowers, seatWind, game.prevalentWind);
+      return { total: fan.fan, title: "Fan locked in", rows: fan.entries.map((e) => ({ name: e.name, value: e.fan, tiles: e.tiles })) };
+    }
+    if (game.ruleset === "mcr") {
+      const mcr = lockedInMcrPoints(human.melds, seatWind, game.prevalentWind);
+      return { total: mcr.points, title: "Points locked in", rows: mcr.entries.map((e) => ({ name: e.name, value: e.points, tiles: e.tiles })) };
+    }
+    return null;
+  })();
   // Reserve three portrait rows even after tiles move into exposed melds.
   const handRowTiles = isMobile ? (portraitHandRowTiles ?? Math.ceil(maxHand / 3)) : maxHand;
   // Include the two 2px borders in the row's border-box reservation.
@@ -425,14 +434,14 @@ export function TableBoard({
                 hoveredTile={hoveredTile}
                 setHoveredTile={setHoveredTile}
               />
-              {!isMobile && lockedIn && lockedIn.fan > 0 && (
+              {!isMobile && lockedIn && lockedIn.total > 0 && (
                 <span
                   className="locked-fan-badge"
                   onMouseEnter={() => setLockedFanHovered(true)}
                   onMouseLeave={() => setLockedFanHovered(false)}
                 >
-                  +{lockedIn.fan}
-                  {lockedFanHovered && <LockedFanTooltip entries={lockedIn.entries} />}
+                  +{lockedIn.total}
+                  {lockedFanHovered && <LockedFanTooltip title={lockedIn.title} rows={lockedIn.rows} />}
                 </span>
               )}
             </div>
@@ -470,6 +479,7 @@ export function TableBoard({
                 READY
                 {maxFanHovered && (
                   <div className="pattern-tooltip pattern-tooltip--above-center ready-tooltip">
+                    {wenzhou?.rules.scoringTiers && <p className="pattern-tooltip-desc waits-tooltip-title">Tier on a discard / self-draw</p>}
                     {wenzhouWaits.map(option => (
                       <div className="ready-option" key={option.discard ?? "held"}>
                         <div className="ready-discard">
@@ -479,6 +489,7 @@ export function TableBoard({
                           {option.waits.map(wait => (
                             <span className="ready-wait" key={wait.tile}>
                               <Tile face={tileFace(wait.tile)} w={22} h={30} /> ×{wait.remaining}
+                              {wait.wenzhou && <small className="ready-wait-tier">{wait.wenzhou.discardTier.name} / {wait.wenzhou.selfDrawTier.name}</small>}
                             </span>
                           ))}
                         </div>

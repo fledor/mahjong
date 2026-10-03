@@ -1,12 +1,12 @@
 import {
   currentHandFan,
+  currentZimoWenzhouTier,
   currentlyOfferedClaims,
   gangTiles,
   getLegalActions,
   prospectiveMcrScore,
   type Action,
   type ClaimType,
-  type FanValue,
   type GameState,
   type MeldedSet,
   type PlayerState,
@@ -16,6 +16,13 @@ import {
 import type { LobbySeat } from "@mahjong/protocol";
 import { orderHand } from "./handUtils";
 import { seatLabel, turnAnnouncement } from "./seats";
+
+function zimoLabel(game: GameState, seat: Seat, mcrPoints: number | null): string | null {
+  if (mcrPoints !== null) return String(mcrPoints);
+  if (game.ruleset === "wenzhou") return currentZimoWenzhouTier(game, seat)?.name ?? null;
+  const fan = currentHandFan(game, seat, true);
+  return fan === null ? null : fan === "limit" ? "LIMIT" : String(fan);
+}
 
 /* Another player's melds. MCR keeps concealed gangs entirely face down. */
 export function opponentMelds(game: GameState, player: PlayerState): MeldedSet[] {
@@ -38,7 +45,8 @@ export interface BoardView {
   canMaidi: boolean;
   canDingdi: boolean;
   canZimo: boolean;
-  zimoValue: FanValue | null;
+  /* What a self-draw win would score: fan, MCR points or a Wenzhou tier. */
+  zimoLabel: string | null;
   /* MCR qualifying points of a complete hand that cannot yet win. */
   unqualifiedPoints: number | null;
   canFlowerWin: boolean;
@@ -85,7 +93,7 @@ export function boardView(game: GameState, mySeat: Seat): BoardView {
     canMaidi: isMyMaidiTurn && has("maidi"),
     canDingdi: isMyDingdiTurn && has("dingdi"),
     canZimo,
-    zimoValue: !canZimo ? null : mcrScore ? mcrScore.qualifyingPoints : currentHandFan(game, mySeat, true),
+    zimoLabel: !canZimo ? null : zimoLabel(game, mySeat, mcrScore?.qualifyingPoints ?? null),
     unqualifiedPoints: mcrScore && !mcrScore.canWin ? mcrScore.qualifyingPoints : null,
     canFlowerWin: isMyDiscardTurn && has("flower-win"),
     gangActions,

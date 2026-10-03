@@ -3225,6 +3225,10 @@
   gap: 0.4rem;
 }
 
+.ready-wait-tier {
+  opacity: 0.7;
+}
+
 .ready-waits {
   flex-wrap: wrap;
   margin-top: 0.4rem;
