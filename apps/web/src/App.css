@@ -206,12 +206,17 @@
   padding-right: 104px;
 }
 
+/* The height and top offset of the header buttons, so the board keeps the vertical space. */
 .portrait-title-box {
   display: flex;
   flex-direction: column;
   justify-content: center;
+  align-items: flex-start;
   gap: 2px;
-  padding: 6px 10px;
+  height: 34px;
+  margin-top: 8px;
+  box-sizing: border-box;
+  padding: 0 8px;
   border: 2px solid #6a4a2c;
   background: rgba(14, 9, 5, 0.92);
   box-shadow: inset 0 0 0 1px rgba(233, 197, 134, 0.06);
@@ -220,21 +225,14 @@
 
 .portrait-title-box-name {
   font-family: "Silkscreen", monospace;
-  font-size: 14px;
-  letter-spacing: 0.08em;
+  font-size: 12px;
+  letter-spacing: 0.02em;
   color: #e9d8b8;
   background: none;
   border: none;
   padding: 0;
   cursor: pointer;
   text-align: left;
-}
-
-.portrait-title-box-ruleset {
-  font-family: "Silkscreen", monospace;
-  font-size: 8px;
-  letter-spacing: 0.06em;
-  color: #8a6c42;
 }
 
 .portrait-header-info-button {
@@ -297,7 +295,7 @@
 .portrait-title-box-meta {
   font-family: "Silkscreen", monospace;
   font-size: 8px;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.02em;
   color: #8a6c42;
   font-variant-numeric: tabular-nums;
 }
@@ -1014,6 +1012,201 @@
 .meld {
   display: flex;
   gap: 1px;
+}
+
+.meld-stack {
+  position: relative;
+}
+
+.meld-stack-top {
+  position: absolute;
+  left: 0;
+  bottom: 28%;
+}
+
+/* A seat's flowers as one flower tile and a count of the rest. */
+.flower-count {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0;
+  border: none;
+  background: none;
+  font-family: "Silkscreen", monospace;
+  font-size: 10px;
+  letter-spacing: 0;
+  color: #e8d9b5;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+/* Every collected flower, opened from the flower count and placed in screen pixels. */
+.flower-popover {
+  position: fixed;
+  z-index: 10050;
+  display: flex;
+  gap: 3px;
+  padding: 6px;
+  border: 2px solid #6a4a2c;
+  background: rgba(14, 9, 5, 0.95);
+}
+
+
+/* Concealed tile count: a small tile back and the number. */
+.opp-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 8px;
+  color: #9a7440;
+}
+
+.opp-count-tile {
+  width: 6px;
+  height: 9px;
+  border-radius: 1px;
+  background: linear-gradient(#5aa079, #357051);
+}
+
+
+.hand-seat-slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  font-family: "Silkscreen", monospace;
+}
+
+.hand-seat-slot .hand-label-id {
+  --hand-screen-scale: calc(var(--board-scale, 1) * var(--hand-scale-ratio, 1));
+  flex-direction: column;
+  align-items: center;
+  gap: calc(2px / var(--hand-screen-scale));
+  font-size: calc(12px / var(--hand-screen-scale));
+  letter-spacing: 0.14em;
+}
+
+.hand-seat-slot .wind-badge,
+.hand-seat-slot .hand-label-score {
+  font-size: calc(9px / var(--hand-screen-scale));
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+/* Compact side panels span the felt's row so their melds can start at its corners. */
+.opp--compact.opp--left,
+.opp--compact.opp--right {
+  align-self: stretch;
+}
+
+.opp--compact .opp-row {
+  height: 100%;
+}
+
+/* Portrait seat labels at the screen edges, above the table; see layoutPortraitSeats. */
+.seat-labels {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+
+/* Portrait seat label text: the name at 12px, the wind (glyph and direction on one line), score
+ * and tile count at 9px. The player's label sits inside the scaled hand, so it divides by that
+ * scale to match on screen. */
+.seat-label {
+  gap: 2px;
+  font-size: 12px;
+  letter-spacing: 0.14em;
+}
+
+.seat-label .wind-badge,
+.seat-label .opp-score {
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+/* Score and concealed count on one line, centered on each other. */
+.seat-label .opp-score {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
+}
+
+.seat-label--left {
+  top: var(--seat-left-y, 0px);
+  left: calc(8px + env(safe-area-inset-left, 0px));
+  align-items: flex-start;
+}
+
+.seat-label--top {
+  top: var(--seat-top-y, 0px);
+  right: calc(8px + env(safe-area-inset-right, 0px));
+  align-items: flex-end;
+}
+
+.seat-label--right {
+  top: var(--seat-right-y, 0px);
+  right: calc(8px + env(safe-area-inset-right, 0px));
+  align-items: flex-end;
+}
+
+/* Portrait opponents' melds use smaller tiles (OpponentPanel's COMPACT_MELD_TILE) and tighter
+ * gaps, so the felt takes more of the width. */
+/* The felt's tilted bottom corners reach past its box, so the side columns keep some gap. */
+.board--compact {
+  column-gap: 20px;
+}
+
+.board--compact ~ .hand-footer .hand-label-float {
+  margin-bottom: 6px;
+}
+
+
+/* Each compact meld row starts at a felt corner: the top row at the right edge, the left column at
+ * the top, the right column at the bottom. */
+.opp--compact.opp--top {
+  justify-self: stretch;
+  flex-direction: row;
+  align-items: stretch;
+}
+
+.opp--compact .opp-meld-reserve {
+  position: relative;
+  flex: 1;
+  height: 33px;
+}
+
+.opp--compact .opp-meld-box {
+  width: 33px;
+  height: 100%;
+}
+
+.opp--compact .meld-row,
+.opp--compact .opp-meld-box .meld-row {
+  position: absolute;
+  width: max-content;
+  transform-origin: top left;
+}
+
+.opp--compact .meld-row.meld-row--rot180 {
+  top: 100%;
+  left: calc(100% - var(--compact-top-meld-inset, 0px));
+  transform: rotate(180deg);
+}
+
+.opp--compact .opp-meld-box .meld-row.meld-row--rot90 {
+  top: var(--compact-left-meld-inset, 0px);
+  left: 100%;
+  transform: rotate(90deg);
+}
+
+.opp--compact .opp-meld-box .meld-row.meld-row--rot270 {
+  top: calc(100% - var(--compact-right-meld-inset, 0px));
+  left: 0;
+  transform: rotate(270deg);
 }
 
 /* Pin the first rack tile even when neighboring melds change the column width. */
@@ -3261,11 +3454,22 @@
   outline-offset: 2px;
 }
 
+/* Scrollable panels share a thin scrollbar in the card border colour. */
+.action-overlay-card,
+.win-card,
+.info-topic-list,
+.info-card-body,
+.ml-claim-options,
+.ready-tooltip,
+.mcr-pattern-list {
+  scrollbar-width: thin;
+  scrollbar-color: #7a5228 transparent;
+}
+
 .mcr-pattern-list {
   max-height: min(52dvh, 480px);
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-color: #7a5228 transparent;
   padding-right: 8px;
 }
 

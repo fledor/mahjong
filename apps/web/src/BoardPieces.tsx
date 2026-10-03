@@ -1,5 +1,5 @@
 import { seatWindOf, type MeldedSet, type Seat, type TileId } from "@mahjong/rules-engine";
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Tile } from "./Tile";
 import type { DraggedTile } from "./useTileDrag";
@@ -140,6 +140,8 @@ export function MeldGroup({
   hoveredTile,
   setHoveredTile,
   emphasis = null,
+  stackGangs = false,
+  flowerCount = false,
 }: {
   melds: MeldedSet[];
   flowers?: TileId[];
@@ -149,28 +151,45 @@ export function MeldGroup({
   setHoveredTile: (t: TileId | null) => void;
   /* Tutorial highlight that overrides hover emphasis. */
   emphasis?: ReadonlySet<TileId> | null;
+  /* Lay each gang's fourth tile on the middle one, as at a table, where the row is narrow. */
+  stackGangs?: boolean;
+  /* Lead the row with one flower tile and a count instead of every flower tile. */
+  flowerCount?: boolean;
 }) {
   const rotClass =
     rotation === 180 ? " meld-row--rot180" : rotation === 90 ? " meld-row--rot90" : rotation === 270 ? " meld-row--rot270" : "";
   return (
     <div className={`meld-row${rotClass}`}>
-      {melds.map((meld, i) => (
-        <span className="meld" key={i}>
-          {meldFaces(meld).map((tile, j) => tile === null ? <BackTile side="bottom" size={tileSize} key={j} /> : (
-            <Tile
-              face={tileFace(tile)}
-              w={tileSize.w}
-              h={tileSize.h}
-              key={j}
-              highlight={emphasis ? emphasis.has(tile) : hoveredTile === tile}
-              dimmed={emphasis ? !emphasis.has(tile) : hoveredTile !== null && hoveredTile !== tile}
-              onMouseEnter={() => setHoveredTile(tile)}
-              onMouseLeave={() => setHoveredTile(null)}
-            />
-          ))}
-        </span>
-      ))}
-      {flowers.map((tile, i) => (
+      {flowerCount && <FlowerCount flowers={flowers} size={tileSize} />}
+      {melds.map((meld, i) => {
+        const faces = meldFaces(meld);
+        const face = (tile: TileId | null, key: string | number) => tile === null ? <BackTile side="bottom" size={tileSize} key={key} /> : (
+          <Tile
+            face={tileFace(tile)}
+            w={tileSize.w}
+            h={tileSize.h}
+            key={key}
+            highlight={emphasis ? emphasis.has(tile) : hoveredTile === tile}
+            dimmed={emphasis ? !emphasis.has(tile) : hoveredTile !== null && hoveredTile !== tile}
+            onMouseEnter={() => setHoveredTile(tile)}
+            onMouseLeave={() => setHoveredTile(null)}
+          />
+        );
+        if (stackGangs && faces.length === 4) {
+          return (
+            <span className="meld" key={i}>
+              {face(faces[0]!, 0)}
+              <span className="meld-stack">
+                {face(faces[1]!, 1)}
+                <span className="meld-stack-top">{face(faces[2]!, 2)}</span>
+              </span>
+              {face(faces[3]!, 3)}
+            </span>
+          );
+        }
+        return <span className="meld" key={i}>{faces.map((tile, j) => face(tile, j))}</span>;
+      })}
+      {!flowerCount && flowers.map((tile, i) => (
         <span className="meld" key={`flower${i}`}>
           <Tile
             face={tileFace(tile)}
@@ -187,12 +206,86 @@ export function MeldGroup({
   );
 }
 
+/* A seat's flowers where a full row of them has no room: the first flower tile and how many more
+ * there are. Tapping it shows them all, opening toward the table. */
+function FlowerCount({ flowers, size }: { flowers: readonly TileId[]; size: { w: number; h: number } }) {
+  // The screen rect of the count while the list is open; the list is portaled so the meld row's
+  // rotation and the table's stacking cannot reach it.
+  const [anchor, setAnchor] = useState<DOMRect | null>(null);
+  const ref = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!anchor) return;
+    const close = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (!ref.current?.contains(target) && !popoverRef.current?.contains(target)) setAnchor(null);
+    };
+    const dismiss = () => setAnchor(null);
+    document.addEventListener("pointerdown", close);
+    window.addEventListener("resize", dismiss);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      window.removeEventListener("resize", dismiss);
+    };
+  }, [anchor]);
+  if (flowers.length === 0) return null;
+  // Open above the count when there is room, otherwise below; centered and kept on screen.
+  const listWidth = flowers.length * (FLOWER_POPOVER_TILE.w + 3) + 15;
+  const above = anchor !== null && anchor.top > FLOWER_POPOVER_TILE.h + 30;
+  const left = anchor ? Math.min(Math.max(8, (anchor.left + anchor.right) / 2 - listWidth / 2), window.innerWidth - listWidth - 8) : 0;
+  return (
+    <button
+      type="button"
+      ref={ref}
+      className="flower-count"
+      aria-label={`${flowers.length} flowers`}
+      aria-expanded={anchor !== null}
+      onClick={() => setAnchor((a) => (a ? null : ref.current?.getBoundingClientRect() ?? null))}
+    >
+      <Tile face={tileFace(flowers[0]!)} w={size.w} h={size.h} />
+      {flowers.length > 1 && <span className="flower-count-more">+{flowers.length - 1}</span>}
+      {anchor && createPortal(
+        <span
+          ref={popoverRef}
+          className="flower-popover"
+          style={above ? { left, bottom: window.innerHeight - anchor.top + 6 } : { left, top: anchor.bottom + 6 }}
+        >
+          {flowers.map((tile) => <Tile face={tileFace(tile)} w={FLOWER_POPOVER_TILE.w} h={FLOWER_POPOVER_TILE.h} key={tile} />)}
+        </span>,
+        document.body,
+      )}
+    </button>
+  );
+}
+
+const FLOWER_POPOVER_TILE = { w: 24, h: 33 };
+
 /* The tile following the pointer during a drag, portaled above every layout. */
-export function DragClone({ drag, attach }: { drag: DraggedTile | null; attach: (el: HTMLDivElement | null) => void }) {
+export function DragClone({
+  drag,
+  attach,
+  tooltip = null,
+}: {
+  drag: DraggedTile | null;
+  attach: (el: HTMLDivElement | null) => void;
+  /* Shown above the held tile, such as the waits a discard of it would leave. */
+  tooltip?: ReactNode;
+}) {
+  const tooltipRef = useRef<HTMLDivElement>(null);
+  // The clone is positioned before layout effects run, so the tooltip can be shifted on screen.
+  useLayoutEffect(() => {
+    const el = tooltipRef.current?.firstElementChild as HTMLElement | null | undefined;
+    if (!el) return;
+    el.style.translate = "";
+    const rect = el.getBoundingClientRect();
+    const shift = Math.min(0, window.innerWidth - 8 - rect.right) + Math.max(0, 8 - rect.left);
+    if (shift !== 0) el.style.translate = `${shift}px 0`;
+  });
   if (!drag) return null;
   return createPortal(
     <div ref={attach} style={{ position: "fixed", left: 0, top: 0, width: drag.w, height: drag.h, pointerEvents: "none", zIndex: 1000 }}>
       <Tile face={tileFace(drag.tile)} w={drag.w} h={drag.h} highlight />
+      <div ref={tooltipRef}>{tooltip}</div>
     </div>,
     document.body,
   );

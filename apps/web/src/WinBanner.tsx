@@ -5,7 +5,7 @@ import { mcrPatternInfo } from "./mcrReferenceData";
 import { useFitScale } from "./useViewport";
 import { fullHandCounts, nextHandConfig, scoreWinner, scoreMcrWinner, settleScore, wenzhouSettlement, type GameState, type Seat, type WenzhouSettlement } from "@mahjong/rules-engine";
 import { type LobbySeat, type NextHandReadiness } from "@mahjong/protocol";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Tile } from "./Tile";
 import { tileFace } from "./tileArt";
 import { tilesFromCounts } from "./handUtils";
@@ -96,6 +96,26 @@ function WenzhouBreakdown({ game, settlement, mySeat, lobbySeats }: {
   );
 }
 
+const WIN_TILE_MAX_W = 40;
+const WIN_TILE_GAP = 6;
+const WIN_TILES_PER_ROW = 7;
+
+/* The winning hand's tile width: 40px, shrunk on narrow cards so at least seven fit per row. */
+function useWinTileWidth(): { attach: (el: HTMLDivElement | null) => void; w: number } {
+  const [w, setW] = useState(WIN_TILE_MAX_W);
+  const observer = useRef<ResizeObserver | null>(null);
+  const attach = useCallback((el: HTMLDivElement | null) => {
+    observer.current?.disconnect();
+    observer.current = null;
+    if (!el) return;
+    const fit = () => setW(Math.min(WIN_TILE_MAX_W, Math.floor((el.clientWidth - WIN_TILE_GAP * (WIN_TILES_PER_ROW - 1)) / WIN_TILES_PER_ROW)));
+    fit();
+    observer.current = new ResizeObserver(fit);
+    observer.current.observe(el);
+  }, []);
+  return { attach, w };
+}
+
 export function WinBanner({
   game,
   mySeat,
@@ -117,6 +137,7 @@ export function WinBanner({
   tutorialFinish?: { visible: boolean; onPlaySolo: () => void; onMenu: () => void };
 }) {
   const cardRef = useRef<HTMLDivElement>(null);
+  const { attach: attachWinHand, w: winTileW } = useWinTileWidth();
   useFitScale(cardRef, true, 16);
   const [activeFan, setActiveFan] = useState<number | null>(null);
   const [hoveredMcrFan, setHoveredMcrFan] = useState<number | null>(null);
@@ -217,9 +238,9 @@ export function WinBanner({
         <h2>
           {seatDisplayName(win.seat, mySeat, lobbySeats)} won!{win.type === "zimo" ? " (self-draw)" : ""}
         </h2>
-        <div className="win-hand">
+        <div className="win-hand" ref={attachWinHand}>
           {winHandTiles.map((tile, i) => (
-            <Tile face={tileFace(tile)} w={40} h={56} key={i}
+            <Tile face={tileFace(tile)} w={winTileW} h={Math.round(winTileW * 1.4)} key={i}
               highlight={relevantTiles ? relevantTiles.has(i) : i === winningTileIndex}
               style={relevantTiles && !relevantTiles.has(i) ? { filter: "grayscale(1) brightness(.6)", opacity: .6 } : undefined} />
           ))}

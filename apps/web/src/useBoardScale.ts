@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 /* Keep these padding values in sync with .app-shell in App.css. */
 export const SHELL_VERTICAL_PADDING = 10 + 16;
 
@@ -16,7 +16,8 @@ const MIN_BOARD_SCALE = 0.3;
 /* Reserve each desktop corner's width, inset, and gap beside the centered board. */
 export const CORNER_RESERVE_WIDTH = 240 + 20 + 20;
 
-export const MOBILE_PORTRAIT_HAND_GAP = 100;
+/* Leaves room for the floating meld row above the portrait hand. */
+export const MOBILE_PORTRAIT_HAND_GAP = 112;
 
 /* Keep mobile hand tiles readable when the board must shrink to fit. */
 export const MOBILE_HAND_MIN_SCALE = 0.8;
@@ -53,8 +54,15 @@ export function useBoardScale(
   handPadX: number,
   handPadY: number,
   drawnGap: number,
+  /* Runs after each fit with the scale applied, for layout that depends on the result. */
+  afterFit?: (scale: number) => void,
 ): { handRowTiles: number | null } {
   const isPortrait = boardWidthRef !== null;
+  // A ref keeps a new callback identity from re-running the fit effect every render.
+  const afterFitRef = useRef(afterFit);
+  useEffect(() => {
+    afterFitRef.current = afterFit;
+  });
   const handRowTiles = isPortrait ? Math.ceil(maxHand / 3) : null;
   useEffect(() => {
     const update = () => {
@@ -131,6 +139,7 @@ export function useBoardScale(
         ? Math.min(Math.max(MOBILE_LEGIBILITY_MIN_SCALE, scale) / scale, MOBILE_LEGIBILITY_MAX_RATIO)
         : 1;
       document.documentElement.style.setProperty("--mobile-legibility-boost", String(legibilityRatio));
+      afterFitRef.current?.(scale);
     };
     update();
     const resizeObserver = new ResizeObserver(update);

@@ -1,8 +1,9 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import type { LobbySeat } from "@mahjong/protocol";
-import { type GameState, type Seat, type TileId, tilesRemaining } from "@mahjong/rules-engine";
+import { type GameState, type Seat, type TileId, tilesRemaining, waitsAfterDiscard } from "@mahjong/rules-engine";
 import { DragClone, MeldGroup, Rotated, TileLabelToggleButton, TurnTimer, WindBadge } from "./BoardPieces";
 import { DiscardFlash } from "./DiscardZone";
+import { WaitsTooltip } from "./PatternTooltip";
 import { Tile } from "./Tile";
 import { type DiscardGeometry, discardLocalSize, discardTilePosition, ROTATION } from "./boardMath";
 import { boardStatus, boardView, claimLabel, opponentMelds } from "./boardView";
@@ -188,6 +189,10 @@ export function MobileLandscapeBoard({
             y,
           ),
   });
+  // Touch has no hover: a tile held for a discard shows the waits that discard would leave.
+  const heldTile = tileDrag.drag?.tile;
+  const heldWaits = heldTile !== undefined && canCommitDiscard(heldTile) ? waitsAfterDiscard(game, mySeat, heldTile) : [];
+  const heldTileWaits = heldWaits.length > 0 ? <WaitsTooltip waits={heldWaits} showFan={game.ruleset === "hongkong"} /> : null;
 
   let banner: string;
   if (game.phase === "won") banner = "HAND OVER";
@@ -513,7 +518,7 @@ export function MobileLandscapeBoard({
         </div>
       </div>
 
-      <DragClone drag={tileDrag.drag} attach={tileDrag.attachClone} />
+      <DragClone drag={tileDrag.drag} attach={tileDrag.attachClone} tooltip={heldTileWaits} />
     </div>
   );
 }

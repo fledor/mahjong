@@ -1,4 +1,4 @@
-import { type Dispatch, Fragment, type SetStateAction, useEffect, useMemo, useRef, useState } from "react";
+import { type Dispatch, Fragment, type SetStateAction, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { MatchConfig } from "@mahjong/protocol";
 import { bestReachableWait, currentWaits, getLegalActions, lockedInFan, lockedInMcrPoints, type Seat, seatWindOf, type TileId, tilesRemaining, type WaitInfo, waitsAfterDiscard } from "@mahjong/rules-engine";
 import { ActionOverlay } from "./ActionOverlay";
@@ -6,7 +6,7 @@ import { DragClone, MeldGroup, TileLabelToggleButton, TurnTimer, WindBadge } fro
 import { DiscardFlash, DiscardZone } from "./DiscardZone";
 import { ConfigSummaryTooltip } from "./MatchSettings";
 import { RoomCodeDisplay } from "./OnlineLobby";
-import { OpponentPanel } from "./OpponentPanel";
+import { OpponentPanel, SeatLabel } from "./OpponentPanel";
 import { LockedFanTooltip, MaxFanTooltip, WaitsTooltip } from "./PatternTooltip";
 import { ReferenceTopicContent } from "./RuleReference";
 import { Tile } from "./Tile";
@@ -32,6 +32,53 @@ export interface TableBoardProps extends BoardProps {
   sweeping: boolean;
   openReferencePanel: string | null;
   setOpenReferencePanel: Dispatch<SetStateAction<string | null>>;
+}
+
+const SEAT_LABEL_GAP = 8;
+/* The felt's 3D tilt in App.css (perspective(1500px) rotateX(13deg) about its center). */
+const FELT_PERSPECTIVE = 1500;
+const FELT_TILT_RAD = (13 * Math.PI) / 180;
+
+/* Portrait seat labels sit at the screen edges just past the felt edge where their melds start:
+ * the top two above the felt, the right one below it. They stay clear of the header and the hand
+ * box. Each seat's melds start at the visible felt corner, or just past its label where the label
+ * reaches over that corner. Label positions are screen pixels; meld insets are board units. */
+function layoutPortraitSeats(scale: number): void {
+  const feltEl = document.querySelector<HTMLElement>(".board--compact .felt");
+  const rectOf = (selector: string) => document.querySelector(selector)?.getBoundingClientRect();
+  const leftBox = rectOf(".opp--compact.opp--left .opp-meld-box");
+  const rightBox = rectOf(".opp--compact.opp--right .opp-meld-box");
+  const topRow = rectOf(".opp--compact.opp--top .opp-meld-reserve");
+  const labelOf = (side: string) => document.querySelector<HTMLElement>(`.seat-label--${side}`);
+  const left = labelOf("left");
+  const top = labelOf("top");
+  const right = labelOf("right");
+  if (!feltEl || !leftBox || !rightBox || !topRow || !left || !top || !right) return;
+  // The bounding rect gives the tilted felt's visible top and bottom edges; its top edge recedes, so
+  // the top corners sit inward of the rect's sides.
+  const felt = feltEl.getBoundingClientRect();
+  const half = feltEl.offsetWidth / 2;
+  const topHalfWidth = half * (FELT_PERSPECTIVE / (FELT_PERSPECTIVE + half * Math.sin(FELT_TILT_RAD))) * scale;
+  const feltTopRight = (felt.left + felt.right) / 2 + topHalfWidth;
+
+  const minTop = (rectOf(".portrait-header-wrap")?.bottom ?? 0) + SEAT_LABEL_GAP;
+  const maxBottom = (rectOf(".hand-row")?.top ?? window.innerHeight) - SEAT_LABEL_GAP;
+  const style = document.documentElement.style;
+  const aboveFelt = `${Math.max(minTop, felt.top - SEAT_LABEL_GAP - Math.max(left.offsetHeight, top.offsetHeight))}px`;
+  style.setProperty("--seat-left-y", aboveFelt);
+  style.setProperty("--seat-top-y", aboveFelt);
+  style.setProperty("--seat-right-y", `${Math.min(felt.bottom + SEAT_LABEL_GAP, maxBottom - right.offsetHeight)}px`);
+
+  // Reading the label rects applies the positions just set.
+  const leftRect = left.getBoundingClientRect();
+  const topRect = top.getBoundingClientRect();
+  const rightRect = right.getBoundingClientRect();
+  const leftStart = Math.max(felt.top, leftRect.bottom + SEAT_LABEL_GAP);
+  const topStart = topRect.bottom > topRow.top ? Math.min(feltTopRight, topRect.left - SEAT_LABEL_GAP) : feltTopRight;
+  const rightStart = Math.min(felt.bottom, rightRect.top - SEAT_LABEL_GAP);
+  style.setProperty("--compact-left-meld-inset", `${(leftStart - leftBox.top) / scale}px`);
+  style.setProperty("--compact-top-meld-inset", `${(topRow.right - topStart) / scale}px`);
+  style.setProperty("--compact-right-meld-inset", `${(rightBox.bottom - rightStart) / scale}px`);
 }
 
 export function TableBoard({
@@ -85,7 +132,14 @@ export function TableBoard({
     HAND_PAD_X,
     HAND_PAD_Y,
     DRAWN_GAP,
+    isMobile ? (scale) => layoutPortraitSeats(scale) : undefined,
   );
+  // Labels can change size without a refit, so place them again after every render too.
+  useLayoutEffect(() => {
+    if (!isMobile) return;
+    const scale = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--board-scale"));
+    if (scale > 0) layoutPortraitSeats(scale);
+  });
   const [lockedFanHovered, setLockedFanHovered] = useState(false);
   const [maxFanHovered, setMaxFanHovered] = useState(false);
   const [settingsSummaryHovered, setSettingsSummaryHovered] = useState(false);
@@ -215,6 +269,21 @@ export function TableBoard({
         ? null
         : nearestHandIndex(handPositionsRef.current, dragOriginIndexRef.current, prevHoverIndex, handTileW + HAND_GAP, x, y),
   });
+  // Touch has no hover: a tile held for a discard shows the waits that discard would leave.
+  const heldTile = isMobile ? tileDrag.drag?.tile : undefined;
+  const heldWaits = heldTile !== undefined && canCommitDiscard(heldTile) ? waitsAfterDiscard(game, mySeat, heldTile) : [];
+  const heldTileWaits = heldWaits.length > 0 ? <WaitsTooltip waits={heldWaits} showFan={game.ruleset === "hongkong"} /> : null;
+
+  const seatLabelId = (
+    <span className="hand-label-id">
+      <span className={`hand-label-name${mySeat === game.dealer ? " hand-label-name--dealer" : ""}`}>
+        {seatDisplayName(mySeat, mySeat, lobbySeats)}
+      </span>
+      <WindBadge seat={mySeat} dealer={game.dealer} />
+      {/* Desktop shows scores and flowers elsewhere; portrait has no room for either. */}
+      {isMobile && <span className="hand-label-score">{game.scores[mySeat]}</span>}
+    </span>
+  );
 
   return (
     <>
@@ -230,12 +299,7 @@ export function TableBoard({
               >
                 MAHJONG
               </button>
-              <span className="portrait-title-box-ruleset">
-                {RULESET_LABEL[game.ruleset]}
-              </span>
-              <span className="portrait-title-box-meta">
-                WALL {tilesRemaining(game)} · HAND {game.handNumber}
-              </span>
+              <span className="portrait-title-box-meta">WALL {tilesRemaining(game)} · HAND {game.handNumber}</span>
             </div>
             {wenzhou && (
               <div className="portrait-joker-badge">
@@ -347,11 +411,11 @@ export function TableBoard({
         className={`table-scale${sweeping ? " table-scale--sweeping" : ""}`}
         ref={tableRef}
       >
-      <main className="board" ref={boardWidthRef}>
+      <main className={`board${isMobile ? " board--compact" : ""}`} ref={boardWidthRef}>
         <>
-            <OpponentPanel side="top" game={game} mySeat={mySeat} lobbySeats={lobbySeats} hoveredTile={hoveredTile} setHoveredTile={setHoveredTile} showScore={isMobile} />
-            <OpponentPanel side="left" game={game} mySeat={mySeat} lobbySeats={lobbySeats} hoveredTile={hoveredTile} setHoveredTile={setHoveredTile} showScore={isMobile} />
-            <OpponentPanel side="right" game={game} mySeat={mySeat} lobbySeats={lobbySeats} hoveredTile={hoveredTile} setHoveredTile={setHoveredTile} showScore={isMobile} />
+            <OpponentPanel side="top" game={game} mySeat={mySeat} lobbySeats={lobbySeats} hoveredTile={hoveredTile} setHoveredTile={setHoveredTile} compact={isMobile} />
+            <OpponentPanel side="left" game={game} mySeat={mySeat} lobbySeats={lobbySeats} hoveredTile={hoveredTile} setHoveredTile={setHoveredTile} compact={isMobile} />
+            <OpponentPanel side="right" game={game} mySeat={mySeat} lobbySeats={lobbySeats} hoveredTile={hoveredTile} setHoveredTile={setHoveredTile} compact={isMobile} />
         </>
 
         <div className="felt">
@@ -418,19 +482,15 @@ export function TableBoard({
       <footer className="hand-footer" ref={handFooterRef}>
         <div className="hand-footer-inner">
             <div className="hand-label-float">
-                <span className="hand-label-id">
-                  <span className={`hand-label-name${mySeat === game.dealer ? " hand-label-name--dealer" : ""}`}>
-                    {seatDisplayName(mySeat, mySeat, lobbySeats)}
-                  </span>
-                  <WindBadge seat={mySeat} dealer={game.dealer} />
-                  {isMobile && <span className="hand-label-score">{game.scores[mySeat]}</span>}
-                </span>
+                {!isMobile && seatLabelId}
               <MeldGroup
                 melds={human.melds}
                 flowers={human.flowers}
                 emphasis={tutorialTiles}
                 rotation={0}
-                tileSize={{ w: 30, h: 42 }}
+                tileSize={isMobile ? { w: 22, h: 31 } : { w: 30, h: 42 }}
+                stackGangs={isMobile}
+                flowerCount={isMobile}
                 hoveredTile={hoveredTile}
                 setHoveredTile={setHoveredTile}
               />
@@ -499,6 +559,9 @@ export function TableBoard({
                 )}
               </span>
             )}
+            {/* Portrait: the seat label takes the hand's first slot, so the meld row above has the full
+                width. The rows reserve one slot more than the largest hand. */}
+            {isMobile && <div className="hand-seat-slot" style={{ width: handTileW, height: handTileH }}>{seatLabelId}</div>}
             {handTiles.map((tile, i) => {
               const isDrawn = i === drawnIndex;
               // Apply restrictions only during the player's discard decision.
@@ -611,7 +674,23 @@ export function TableBoard({
           )}
         </div>
       )}
-      <DragClone drag={tileDrag.drag} attach={tileDrag.attachClone} />
+      {isMobile && (
+        /* Portrait seat labels live outside the scaled board; layoutPortraitSeats places them. */
+        <div className={`seat-labels${cornerVisibility}`}>
+          {(["left", "top", "right"] as const).map((side) => (
+            <SeatLabel
+              key={side}
+              seat={seatForSide(side, mySeat)}
+              game={game}
+              mySeat={mySeat}
+              lobbySeats={lobbySeats}
+              portrait
+              className={`seat-label seat-label--${side}`}
+            />
+          ))}
+        </div>
+      )}
+      <DragClone drag={tileDrag.drag} attach={tileDrag.attachClone} tooltip={heldTileWaits} />
     </>
   );
 }

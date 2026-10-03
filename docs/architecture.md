@@ -148,7 +148,11 @@ placement stays anchored in place.
 Reserve the maximum hand, concealed rack, and exposed meld space before
 those tiles appear. Drawing, discarding, or claiming must not resize the
 surrounding board. Portrait reserves three full-width hand rows, then fits
-the board into the remaining height. Landscape uses a single hand row and
+the board into the remaining height. Portrait drops the opponents' racks: their
+melds start at the felt corners, with gangs stacked and flowers collapsed into
+one tile and a count. Seat labels are fixed outside the scaled board and placed
+from the felt's measured corners by `layoutPortraitSeats`, clear of the header
+and the hand box. Landscape uses a single hand row and
 places opponents beside the felt.
 
 Board scaling uses untransformed dimensions. On mobile portrait the hand
