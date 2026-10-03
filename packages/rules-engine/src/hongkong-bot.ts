@@ -1,7 +1,9 @@
 import { lockedInFan } from "./hongkong-scoring.js";
 import { currentWaits, waitsAfterDiscard, type WaitInfo } from "./hints.js";
+import { dealInRisk } from "./bot-defense.js";
+import { EXPERT_SCALES, EXPERT_WEIGHTS } from "./hongkong-expert-weights.js";
 import type { BotLevel, BotNoise } from "./bot-levels.js";
-import { atLeast, chooseRanked, isRelevant, shapedDistance } from "./bot-support.js";
+import { atLeast, chooseRanked, isRelevant, shapedDistance, visibleTileCounts } from "./bot-support.js";
 import type { MeldShapes } from "./shanten.js";
 import { seatWindOf, type Action, type GameState, type MeldedSet, type Seat } from "./state.js";
 import { COPIES_PER_TILE, TILE_TYPE_COUNT, isDragon, isHonor, isSuited, isTerminal, isWind, rankOf, windOf, type TileId } from "./tiles.js";
@@ -21,12 +23,15 @@ export interface HongKongStyle extends BotNoise {
   claimRatio: number;
   /* Draws the bot expects to have before someone else ends the hand; fewer favors quick hands. */
   patience: number;
+  /* Choose discards with the model fitted on simulated outcomes instead of the plan value alone. */
+  learned: boolean;
 }
 
 export const HONGKONG_LEVEL_STYLES: Record<BotLevel, HongKongStyle> = {
-  hard: { payoffGrowth: 1.6, planShare: 0.4, claimRatio: 1.15, patience: 14, mistakeRate: 0, mistakeDepth: 0, claimMissRate: 0 },
-  medium: { payoffGrowth: 1.3, planShare: 0.5, claimRatio: 1.2, patience: 12, mistakeRate: 0.12, mistakeDepth: 3, claimMissRate: 0.12 },
-  easy: { payoffGrowth: 1.1, planShare: 0.6, claimRatio: 1.3, patience: 10, mistakeRate: 0.3, mistakeDepth: 4, claimMissRate: 0.3 },
+  expert: { payoffGrowth: 1.6, planShare: 0.4, claimRatio: 1.15, patience: 14, learned: true, mistakeRate: 0, mistakeDepth: 0, claimMissRate: 0 },
+  hard: { payoffGrowth: 1.6, planShare: 0.4, claimRatio: 1.15, patience: 14, learned: false, mistakeRate: 0, mistakeDepth: 0, claimMissRate: 0 },
+  medium: { payoffGrowth: 1.3, planShare: 0.5, claimRatio: 1.2, patience: 12, learned: false, mistakeRate: 0.12, mistakeDepth: 3, claimMissRate: 0.12 },
+  easy: { payoffGrowth: 1.1, planShare: 0.6, claimRatio: 1.3, patience: 10, learned: false, mistakeRate: 0.3, mistakeDepth: 4, claimMissRate: 0.3 },
 };
 
 export const DEFAULT_HONGKONG_STYLE = HONGKONG_LEVEL_STYLES.hard;
@@ -145,12 +150,7 @@ function payoff(ctx: Context, fan: number): number {
 
 function makeContext(state: HongKongState, seat: Seat, concealed: ArrayLike<number>, melds: readonly MeldedSet[], style: HongKongStyle): Context {
   const player = state.players[seat]!;
-  const publicSeen = new Uint8Array(TILE_TYPE_COUNT);
-  for (const [owner, p] of state.players.entries()) {
-    for (const tile of p.discards) publicSeen[tile]!++;
-    const list = owner === seat ? melds : p.melds;
-    for (const meld of list) for (const tile of meld.tiles) publicSeen[tile]!++;
-  }
+  const publicSeen = visibleTileCounts(state, seat, melds);
   const seatWind = seatWindOf(seat, state.dealer);
   const wall = Math.max(tilesRemaining(state), 0);
   return {
@@ -302,6 +302,120 @@ function best(ranked: RankedDiscard[]): RankedDiscard | null {
   return top;
 }
 
+/* What a learned discard model sees about a hand after a candidate discard. The model is fitted by
+ * `scripts/fit-expert.mjs` and uses only this seat's own hand and public information. */
+export const DISCARD_FEATURES = [
+  "value", "logValue", "minDistance", "closeWorth", "highWorth", "plansWithin1", "live", "ready", "waitCopies",
+  "risk", "honor", "terminal", "twoEight", "valuableHonor", "copiesHeld", "connected",
+  "draws", "melds", "concealedHand", "lockedFan", "isolated", "pairs", "suitShare", "honors",
+  "valueTimesDraws", "distanceTimesDraws", "inDominantSuit", "dominantTimesShare", "liveTimesDraws",
+  "readyTimesDraws", "waitTimesDraws", "isolatedTimesDraws", "highWorthTimesDraws", "riskTimesDraws",
+] as const;
+
+/* Candidates the learned model chooses among; `scripts/label-discards.mjs` labels the same number. */
+const LEARNED_CANDIDATES = 6;
+const MAX_FEATURE_DISTANCE = 6;
+const MAX_FEATURE_COPIES = 40;
+
+function handShape(after: Uint8Array): { isolated: number; pairs: number; suitShare: number; honors: number; dominantSuit: number } {
+  let isolated = 0;
+  let pairs = 0;
+  let honors = 0;
+  const suitTiles = [0, 0, 0];
+  for (let tile = 0; tile < TILE_TYPE_COUNT; tile++) {
+    const count = after[tile]!;
+    if (count === 0) continue;
+    if (count >= 2) pairs++;
+    if (!isSuited(tile)) {
+      honors += count;
+      if (count === 1) isolated++;
+      continue;
+    }
+    suitTiles[Math.floor(tile / 9)]! += count;
+    if (count === 1 && !isRelevantNeighbor(after, tile)) isolated++;
+  }
+  const suited = suitTiles[0]! + suitTiles[1]! + suitTiles[2]!;
+  const dominantSuit = suitTiles.indexOf(Math.max(...suitTiles));
+  return { isolated, pairs, suitShare: suited === 0 ? 0 : Math.max(...suitTiles) / suited, honors, dominantSuit };
+}
+
+/* Whether a suited tile has a neighbor within two ranks. */
+function isRelevantNeighbor(counts: ArrayLike<number>, tile: TileId): boolean {
+  const rank = tile % 9;
+  for (let offset = -2; offset <= 2; offset++) {
+    const rankAt = rank + offset;
+    if (offset !== 0 && rankAt >= 0 && rankAt < 9 && counts[tile + offset]! > 0) return true;
+  }
+  return false;
+}
+
+export function hongKongDiscardFeatures(
+  state: GameState,
+  seat: Seat,
+  legalTiles: readonly TileId[],
+  style: HongKongStyle = DEFAULT_HONGKONG_STYLE,
+): { tile: TileId; features: number[] }[] {
+  if (state.ruleset !== "hongkong") return [];
+  const player = state.players[seat]!;
+  const { concealed, melds } = player;
+  const ranked = rankDiscards(state, seat, concealed, melds, legalTiles, style);
+  const hypothetical = withHand(state, seat, concealed, melds);
+  const ctx = makeContext(hypothetical, seat, concealed, melds, style);
+  const risk = dealInRisk(state, seat, concealed);
+  return ranked.map(({ tile, value }) => {
+    const after = Uint8Array.from(concealed);
+    after[tile]!--;
+    const readings = readPlans(ctx, after);
+    const minDistance = Math.min(...readings.map((r) => r.distance));
+    const close = readings.filter((r) => r.distance === minDistance);
+    const leader = close.reduce((a, b) => (b.worth > a.worth ? b : a));
+    const within = readings.filter((r) => r.distance <= minDistance + 1);
+    const ready = minDistance === 0;
+    const waits = ready ? qualifiedWaits(ctx, waitsAfterDiscard(hypothetical, seat, tile)) : { copies: 0, worth: 0 };
+    const live = ready ? 0 : improvingCopies(ctx, leader.plan, after, minDistance, tile);
+    const shape = handShape(after);
+    let connected = 0;
+    if (isSuited(tile)) {
+      for (let offset = -2; offset <= 2; offset++) {
+        const rankAt = (tile % 9) + offset;
+        if (offset !== 0 && rankAt >= 0 && rankAt < 9 && after[tile + offset]! > 0) connected++;
+      }
+    }
+    const rank = isSuited(tile) ? (tile % 9) + 1 : 0;
+    const inDominant = isSuited(tile) && Math.floor(tile / 9) === shape.dominantSuit ? 1 : 0;
+    const draws = ctx.draws;
+    const distance = Math.min(minDistance, MAX_FEATURE_DISTANCE);
+    const features: Record<(typeof DISCARD_FEATURES)[number], number> = {
+      value, logValue: Math.log(0.05 + Math.max(value, 0)), minDistance: distance,
+      closeWorth: leader.worth, highWorth: Math.max(...within.map((r) => r.worth)),
+      plansWithin1: Math.min(within.length, 6), live: Math.min(live, MAX_FEATURE_COPIES), ready: ready && waits.copies > 0 ? 1 : 0,
+      waitCopies: Math.min(waits.copies, 20), risk: 100 * risk(tile),
+      honor: isSuited(tile) ? 0 : 1, terminal: rank === 1 || rank === 9 ? 1 : 0, twoEight: rank === 2 || rank === 8 ? 1 : 0,
+      valuableHonor: !isSuited(tile) && honorFan(tile, ctx.seatWind, ctx.prevalentWind) > 0 ? 1 : 0,
+      copiesHeld: concealed[tile]!, connected, draws: draws / 10, melds: melds.length, concealedHand: ctx.fullyConcealed ? 1 : 0,
+      lockedFan: ctx.lockedFan, isolated: shape.isolated, pairs: shape.pairs, suitShare: shape.suitShare, honors: shape.honors,
+      valueTimesDraws: value * (draws / 10), distanceTimesDraws: distance * (draws / 10),
+      inDominantSuit: inDominant, dominantTimesShare: inDominant * shape.suitShare, liveTimesDraws: Math.min(live, MAX_FEATURE_COPIES) * (draws / 10),
+      readyTimesDraws: (ready && waits.copies > 0 ? 1 : 0) * (draws / 10), waitTimesDraws: Math.min(waits.copies, 20) * (draws / 10),
+      isolatedTimesDraws: shape.isolated * (draws / 10), highWorthTimesDraws: Math.max(...within.map((r) => r.worth)) * (draws / 10),
+      riskTimesDraws: 100 * risk(tile) * (draws / 10),
+    };
+    return { tile, features: DISCARD_FEATURES.map((name) => features[name]) };
+  });
+}
+
+/* Every legal discard with its value under the hand-plan evaluation, for tools that compare policies. */
+export function rankHongKongDiscards(
+  state: GameState,
+  seat: Seat,
+  legalTiles: readonly TileId[],
+  style: HongKongStyle = DEFAULT_HONGKONG_STYLE,
+): { tile: TileId; value: number }[] {
+  if (state.ruleset !== "hongkong") return [];
+  const player = state.players[seat]!;
+  return rankDiscards(state, seat, player.concealed, player.melds, legalTiles, style);
+}
+
 export function bestHongKongDiscard(
   state: GameState,
   seat: Seat,
@@ -310,6 +424,17 @@ export function bestHongKongDiscard(
   rng: () => number = Math.random,
 ): TileId | null {
   if (state.ruleset !== "hongkong") return null;
+  if (style.learned && EXPERT_WEIGHTS.length === DISCARD_FEATURES.length) {
+    // The model was fitted on the plan evaluation's leading candidates, so it only re-ranks those.
+    const leading = hongKongDiscardFeatures(state, seat, legalTiles, style)
+      .sort((a, b) => b.features[0]! - a.features[0]!)
+      .slice(0, LEARNED_CANDIDATES);
+    const scored = leading.map(({ tile, features }) => ({
+      tile,
+      value: features.reduce((sum, feature, i) => sum + (EXPERT_WEIGHTS[i]! * feature) / EXPERT_SCALES[i]!, 0),
+    }));
+    return chooseRanked(scored, style, rng)?.tile ?? null;
+  }
   const player = state.players[seat]!;
   return chooseRanked(rankDiscards(state, seat, player.concealed, player.melds, legalTiles, style), style, rng)?.tile ?? null;
 }

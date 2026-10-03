@@ -1,4 +1,4 @@
-export const BOT_LEVELS = ["easy", "medium", "hard"] as const;
+export const BOT_LEVELS = ["easy", "medium", "hard", "expert"] as const;
 export type BotLevel = (typeof BOT_LEVELS)[number];
 export const DEFAULT_BOT_LEVEL: BotLevel = "hard";
 
@@ -23,4 +23,5 @@ export const MCR_NOISE: Record<BotLevel, BotNoise> = {
   easy: { mistakeRate: 0.35, mistakeDepth: 4, claimMissRate: 0.3 },
   medium: { mistakeRate: 0.12, mistakeDepth: 3, claimMissRate: 0.1 },
   hard: NO_NOISE,
+  expert: NO_NOISE,
 };

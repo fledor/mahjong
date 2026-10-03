@@ -28,7 +28,7 @@
   reconnects, bot-filled seats, and optional decision clocks. Rooms need no
   accounts and expire after 30 minutes without a connected player.
 - Match settings per ruleset, such as minimum fan, flowers, fan cap, match
-  length, bot level (easy, medium or hard), and the Wenzhou canonical options.
+  length, bot level (easy, medium, hard or expert), and the Wenzhou canonical options.
 - Hand hints: hover a discard to see the tiles that would complete the hand
   and their unseen copies, with fan (Hong Kong) or points (MCR).
 - Score breakdowns that highlight the tiles behind each pattern, an in-game

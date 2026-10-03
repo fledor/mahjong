@@ -1,5 +1,5 @@
 import type { BotLevel, BotNoise } from "./bot-levels.js";
-import { atLeast, chooseRanked, isRelevant, shapedDistance } from "./bot-support.js";
+import { atLeast, chooseRanked, isRelevant, shapedDistance, visibleTileCounts } from "./bot-support.js";
 import { currentWaits, waitsAfterDiscard, type WaitInfo } from "./hints.js";
 import type { MeldShapes } from "./shanten.js";
 import type { Action, GameState, MeldedSet, Seat, WenzhouGameState } from "./state.js";
@@ -22,6 +22,7 @@ export interface WenzhouStyle extends BotNoise {
 }
 
 export const WENZHOU_LEVEL_STYLES: Record<BotLevel, WenzhouStyle> = {
+  expert: { stakeThreshold: 0.6, counterThreshold: 0.6, claimRatio: 1, patience: 16, mistakeRate: 0, mistakeDepth: 0, claimMissRate: 0 },
   hard: { stakeThreshold: 0.6, counterThreshold: 0.6, claimRatio: 1, patience: 16, mistakeRate: 0, mistakeDepth: 0, claimMissRate: 0 },
   medium: { stakeThreshold: 0.8, counterThreshold: 0.8, claimRatio: 1, patience: 14, mistakeRate: 0.2, mistakeDepth: 3, claimMissRate: 0.05 },
   easy: { stakeThreshold: 2, counterThreshold: 2, claimRatio: 1, patience: 12, mistakeRate: 0.4, mistakeDepth: 4, claimMissRate: 0.1 },
@@ -68,14 +69,9 @@ interface Context {
 
 function makeContext(state: WenzhouState, seat: Seat, melds: readonly MeldedSet[], style: WenzhouStyle): Context {
   const joker = state.wenzhou.jokerTile;
-  const publicSeen = new Uint8Array(TILE_TYPE_COUNT);
+  const publicSeen = visibleTileCounts(state, seat, melds);
   // The revealed indicator is out of play.
   publicSeen[joker]!++;
-  for (const [owner, p] of state.players.entries()) {
-    for (const tile of p.discards) publicSeen[tile]!++;
-    const list = owner === seat ? melds : p.melds;
-    for (const meld of list) for (const tile of meld.tiles) publicSeen[tile]!++;
-  }
   const meldedJokers = melds.reduce((sum, meld) => sum + meld.tiles.filter((tile) => tile === joker).length, 0);
   const wall = Math.max(tilesRemaining(state), 0);
   return {

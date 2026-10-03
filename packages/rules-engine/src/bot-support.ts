@@ -1,5 +1,7 @@
 import type { BotNoise } from "./bot-levels.js";
 import { calculateShapedShanten, type MeldShapes } from "./shanten.js";
+import { knownConcealedGangTiles, type GameState, type MeldedSet, type Seat } from "./state.js";
+import { TILE_TYPE_COUNT } from "./tiles.js";
 
 /* The same hand recurs across discards and plans, so restricted distances are memoized. */
 const distanceCache = new Map<string, number>();
@@ -50,4 +52,22 @@ export function chooseRanked<T extends { value: number }>(ranked: readonly T[], 
   if (noise.mistakeRate <= 0 || sorted.length === 1 || rng() >= noise.mistakeRate) return sorted[0]!;
   const reach = Math.min(noise.mistakeDepth, sorted.length - 1);
   return sorted[1 + Math.floor(rng() * reach)]!;
+}
+
+/* Copies of each tile that `viewer` can see outside their own concealed hand: every discard, the
+ * viewer's own melds (`ownMelds`, which may be hypothetical), and other seats' melds as the table
+ * sees them. A concealed gang shows only the tiles `knownConcealedGangTiles` allows. */
+export function visibleTileCounts(state: GameState, viewer: Seat, ownMelds: readonly MeldedSet[]): Uint8Array {
+  const seen = new Uint8Array(TILE_TYPE_COUNT);
+  for (const [owner, player] of state.players.entries()) {
+    for (const tile of player.discards) seen[tile]!++;
+    if (owner === viewer) {
+      for (const meld of ownMelds) for (const tile of meld.tiles) seen[tile]!++;
+    } else {
+      for (const meld of player.melds) {
+        for (const tile of meld.exposed ? meld.tiles : knownConcealedGangTiles(state.ruleset, meld)) seen[tile]!++;
+      }
+    }
+  }
+  return seen;
 }

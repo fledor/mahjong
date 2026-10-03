@@ -348,14 +348,15 @@
   white-space: normal;
 }
 
+/* Long lists flow into columns (the count is set inline) so the tooltip stays inside the screen. */
 .settings-tooltip-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  column-gap: 14px;
 }
 
-.settings-tooltip-entry:not(:last-child) {
+.settings-tooltip-entry {
+  break-inside: avoid;
   padding-bottom: 6px;
+  margin-bottom: 6px;
   border-bottom: 1px solid rgba(233, 197, 134, 0.14);
 }
 
@@ -3482,7 +3483,7 @@
   cursor: pointer;
 }
 
-.mcr-qualification { font-size: 10px; line-height: 1.4; max-width: 180px; }
+.mcr-qualification { font-family: "Silkscreen", monospace; font-size: 10px; line-height: 1.4; max-width: 180px; }
 .waits-tooltip-fan--mcr { font-size: 10px; line-height: 1.5; text-align: right; }
 
 /* Above the win overlay so spotlight and card also work on the score card. Clicks pass through. */

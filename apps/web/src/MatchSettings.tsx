@@ -1,4 +1,4 @@
-import { PatternTooltip } from "./PatternTooltip";
+import { PatternTooltip, PortalTooltip } from "./PatternTooltip";
 import { SETTING_INFO, WENZHOU_OPTIONS, WENZHOU_RULE_ROWS_LEFT, WENZHOU_RULE_ROWS_RIGHT, type WenzhouOption } from "./referenceData";
 import { useIsMobile } from "./useViewport";
 import { BOT_LEVELS, CANONICAL_WENZHOU_RULES, SIMPLIFIED_WENZHOU_RULES } from "@mahjong/rules-engine";
@@ -64,12 +64,15 @@ const TIME_BANK_STEP = 5;
 
 const TIME_BANK_INCREMENT_MAX = 10;
 
+const SUMMARY_COLUMN_WIDTH = 290;
+
 /* In-game tooltip listing each non-default setting with its SETTING_INFO explanation. */
 export function ConfigSummaryTooltip({ entries }: { entries: ConfigSummaryEntry[] }) {
+  const columns = Math.min(3, Math.ceil(entries.length / 3));
   return (
-    <div className="pattern-tooltip pattern-tooltip--below">
+    <PortalTooltip style={{ width: `min(${columns * SUMMARY_COLUMN_WIDTH}px, calc(100vw - 16px))` }}>
       <p className="pattern-tooltip-desc waits-tooltip-title">Non-default settings</p>
-      <div className="settings-tooltip-list">
+      <div className="settings-tooltip-list" style={{ columnCount: columns }}>
         {entries.map((entry, i) => (
           <div className="settings-tooltip-entry" key={i}>
             <span className="settings-tooltip-label">{entry.label}</span>
@@ -77,7 +80,7 @@ export function ConfigSummaryTooltip({ entries }: { entries: ConfigSummaryEntry[
           </div>
         ))}
       </div>
-    </div>
+    </PortalTooltip>
   );
 }
 

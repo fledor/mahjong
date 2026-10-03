@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyAction, getLegalActions } from "./actions.js";
-import { DEFAULT_HONGKONG_STYLE, bestHongKongDiscard, hongKongClaim } from "./hongkong-bot.js";
+import { DEFAULT_HONGKONG_STYLE, DISCARD_FEATURES, HONGKONG_LEVEL_STYLES, bestHongKongDiscard, hongKongClaim, rankHongKongDiscards } from "./hongkong-bot.js";
+import { EXPERT_SCALES, EXPERT_WEIGHTS } from "./hongkong-expert-weights.js";
 import { empty, makeState } from "./test-fixtures.js";
 import { parseHand, parseTile } from "./tiles.js";
 
@@ -57,5 +58,24 @@ describe("hongKongClaim", () => {
     const { open, claims } = chiOffer(3, false);
     expect(claims.length).toBeGreaterThan(0);
     expect(hongKongClaim(open, 1, claims)).toBeNull();
+  });
+});
+
+describe("expert discard model", () => {
+  it("has finite weights and positive scales for every feature", () => {
+    expect(EXPERT_WEIGHTS).toHaveLength(DISCARD_FEATURES.length);
+    expect(EXPERT_SCALES).toHaveLength(DISCARD_FEATURES.length);
+    expect(EXPERT_WEIGHTS.every(Number.isFinite)).toBe(true);
+    expect(EXPERT_SCALES.every((scale) => Number.isFinite(scale) && scale > 0)).toBe(true);
+  });
+
+  it("chooses among the plan evaluation's six leading discards", () => {
+    const state = makeState([parseHand("1w 2w 3w 4w 5w 6w 7w 9w 9w 2t 7t 3o dong nan"), empty(), empty(), empty()], {
+      phase: "discard", drewThisTurn: true, wallIndex: 60, hongKong: { minFan: 3 },
+    });
+    const all = Array.from({ length: 34 }, (_, tile) => tile);
+    const leading = rankHongKongDiscards(state, 0, all, HONGKONG_LEVEL_STYLES.hard)
+      .sort((a, b) => b.value - a.value).slice(0, 6).map((entry) => entry.tile);
+    expect(leading).toContain(bestHongKongDiscard(state, 0, all, HONGKONG_LEVEL_STYLES.expert)!);
   });
 });

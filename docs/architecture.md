@@ -18,6 +18,7 @@ chosen action. Network callers validate actions before applying them.
 | `settlement.ts` | Payments and next-hand configuration |
 | `hongkong-scoring.ts`, `wenzhou.ts`, `mcr-*.ts` | Ruleset scoring and rules |
 | `bot.ts`, `bot-levels.ts`, `hongkong-bot.ts`, `wenzhou-bot.ts`, `mcr-bot.ts`, `bot-support.ts`, `shanten.ts` | Bot policies, difficulty levels and hand distance |
+| `bot-defense.ts`, `hongkong-expert-weights.ts` | Fitted deal-in risk and expert discard weights |
 | `redact.ts` | Per-seat views for the server |
 
 A `GameState` describes one hand. Fields shared by every ruleset sit at the
@@ -37,8 +38,12 @@ finishing a plan in the draws left, times what the finished hand pays. Hong
 Kong plans cover flat, one-suit, all-chi and all-pengs hands and must reach the
 table's minimum fan; Wenzhou plans cover joker use, joker-free Hard hands and
 All Triplets, plus the Caishen Qian bounty. `shapedDistance` caches the
-restricted hand-distance searches they share. Levels lower the same
-evaluators' ambition and add discard mistakes and missed claims.
+restricted hand-distance searches they share. Levels below hard lower the
+same evaluators' ambition and add discard mistakes and missed claims; Hong
+Kong expert re-ranks hard's leading discards with a fitted model. Bots read
+only their own hand and public information, which `bot-privacy.test.ts`
+checks by comparing each decision on the full state with the player's
+redacted view.
 
 Game rules, including claim priority, walls and gangs, are described in
 [rules.md](rules.md). Drivers recheck current state before a delayed

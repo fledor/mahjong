@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { TileId, WaitInfo } from "@mahjong/rules-engine";
 import type { PatternInfo } from "./referenceData";
@@ -101,6 +101,40 @@ export function PatternTooltip({
   return createPortal(
     <div className="pattern-tooltip" style={style}>
       {content}
+    </div>,
+    document.body,
+  );
+}
+
+/* A tooltip below its trigger with custom content, kept inside the viewport like PatternTooltip.
+ * The first measurement happens inside the trigger's possibly scaled container, so the portaled
+ * tooltip is measured and clamped once more at its real size. */
+export function PortalTooltip({ children, style }: { children: ReactNode; style?: CSSProperties }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const portalRef = useRef<HTMLDivElement>(null);
+  const position = usePortalPosition(ref, true, "pattern-tooltip--below", "pattern-tooltip--above");
+  const [clamped, setClamped] = useState<CSSProperties | null>(null);
+
+  useLayoutEffect(() => {
+    const el = portalRef.current;
+    if (!position || !el) return;
+    const margin = 8;
+    const rect = el.getBoundingClientRect();
+    const left = Math.max(margin, Math.min(rect.left, window.innerWidth - rect.width - margin));
+    const top = Math.max(margin, Math.min(rect.top, window.innerHeight - rect.height - margin));
+    if (left !== rect.left || top !== rect.top) setClamped({ left, top });
+  }, [position]);
+
+  if (!position) {
+    return (
+      <div ref={ref} className="pattern-tooltip pattern-tooltip--below" style={{ ...style, visibility: "hidden" }}>
+        {children}
+      </div>
+    );
+  }
+  return createPortal(
+    <div ref={portalRef} className="pattern-tooltip" style={{ ...style, ...position, ...clamped }}>
+      {children}
     </div>,
     document.body,
   );

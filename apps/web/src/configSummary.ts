@@ -17,7 +17,7 @@ export function gameLengthIndex(value: number): number {
   return i === -1 ? 0 : i;
 }
 
-export const BOT_LEVEL_LABELS: Record<BotLevel, string> = { easy: "Easy", medium: "Medium", hard: "Hard" };
+export const BOT_LEVEL_LABELS: Record<BotLevel, string> = { easy: "Easy", medium: "Medium", hard: "Hard", expert: "Expert" };
 
 export function botLevelIndex(value: BotLevel): number {
   return BOT_LEVELS.indexOf(value);
