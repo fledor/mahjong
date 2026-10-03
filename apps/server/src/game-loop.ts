@@ -111,7 +111,7 @@ export function scheduleNext(room: Room, completedSeat?: Seat): void {
 function runAutoTurn(room: Room, seat: Seat): void {
   if (!room.game) return;
   if (!actingSeats(room.game).includes(seat)) return;
-  const action = isBotSeat(room, seat) || room.game.phase === "draw" ? autoAction(room.game, seat) : timeoutAction(room.game, seat);
+  const action = isBotSeat(room, seat) || room.game.phase === "draw" ? autoAction(room.game, seat, { level: room.config?.botLevel }) : timeoutAction(room.game, seat);
   applyValidatedAction(room, seat, action);
 }
 

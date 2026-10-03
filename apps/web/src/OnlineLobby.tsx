@@ -216,10 +216,11 @@ export function OnlineLobby({
       <ul className="rules-list">
         {displaySeatOrder.map((i) => {
           const seat = lobbySeats[i];
+          const botNumber = emptySeatOrder.indexOf(i) + 1;
           return (
             <li className="rules-row" key={i}>
               <span className="rules-name">
-                {i === mySeat ? (seat?.name ?? "YOU") : (seat?.name ?? "— empty (bot) —")}
+                {i === mySeat ? (seat?.name ?? "YOU") : (seat?.name ?? `Bot ${botNumber} (${config.botLevel})`)}
               </span>
               <span className="rules-fan">{seat && !seat.connected ? "disconnected" : ""}</span>
             </li>

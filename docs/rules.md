@@ -163,9 +163,10 @@ by the discarder, subject to San Bei.
 ### Side payments
 
 Maidi raises the hand's effective base stake by one step, 2. After the
-dealer raises, each non-dealer may choose Dingdi. If the dealer loses,
-each countering seat collects that step from the dealer. A dealer win or
-an exhaustive draw creates no Dingdi side payment.
+dealer raises, each non-dealer may choose Dingdi, a bet of one step
+against the dealer alone. If the dealer wins, each countering seat pays the
+dealer that step; if a countering seat wins, the dealer pays that seat the
+step. A win by any other seat, or an exhaustive draw, voids the bet.
 
 Caishen Qian settles on wins and exhaustive draws. Each physical joker
 held collects one effective base stake from each other seat, doubled
@@ -257,16 +258,10 @@ The fixed seed produces 16,235 valid hands. There are 1,556 explained difference
 
 A tie can select a different equally valuable winning-tile placement, such as Single Wait instead of Edge Wait. The game retains its selected decomposition and evidence consistently through the results display.
 
-### MCR bot baseline
+### Bot levels and benchmark
 
-Run `node packages/rules-engine/scripts/benchmark-mcr.mjs 128` after building the engine. The comparison keeps MCR legal actions and scoring for both policies. The structural baseline uses the existing discard heuristic and seeded random meld acceptance; the MCR policy evaluates qualifying waits and avoids opening the hand without a qualifying route.
+The match's `botLevel` is easy, medium or hard. Hard plays each evaluator at full strength. Medium and easy keep the same evaluators but make discard mistakes (choosing among the next-best discards), pass some worthwhile claims, and settle for cheaper hands. Easy plays at about the strength of the original bot.
 
-| Seeds 1–128 | Structural baseline | MCR policy |
-| --- | ---: | ---: |
-| Hands ending in a legal win | 92 | 105 |
-| Drawn hands | 36 | 23 |
-| Wins without a last-tile bonus | 85 | 104 |
-| Mean qualifying points | 11.47 | 14.13 |
-| Mean wall tiles remaining at a win | 26.52 | 29.81 |
+After building the engine, run `node packages/rules-engine/scripts/benchmark-bots.mjs <hongkong|wenzhou|mcr> [deals] [candidate] [opponent] [canonical|simplified]`. Each seeded deal is played twice with the two policies' seats exchanged, so deal luck and seat position cancel. Bot randomness comes from a seeded generator, so runs reproduce exactly.
 
-Every simulated action is checked against the legal action list, and every win is checked against the eight-point gate. These measurements are a regression corpus, not a claim of competitive-strength play. Decision timings depend on hardware and concurrent load; the script reports them separately.
+Policies are `baseline` (a fixed copy of a simple bot in `scripts/baseline-bot.mjs`: lowest-distance discards and random peng and chi, with MCR on its shipped policy) and `current` (`autoAction`). The report lists win rate per seat with an approximate 95% interval, self-draw share, average points per hand, average fan, tier or points per win, ready seats at a draw (and how many of them cannot reach the minimum), and decision time. Every action is checked against the legal action list. Hong Kong style variants can be compared directly, for example `current:payoffGrowth=2 current:payoffGrowth=1.2`, or levels with `current:level=hard current:level=medium`; the keys are the fields of `HongKongStyle` or `WenzhouStyle`. The last argument selects the Wenzhou rule preset and defaults to canonical. Use at least a few hundred deals to separate a change from noise.

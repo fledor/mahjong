@@ -79,13 +79,13 @@ function WenzhouBreakdown({ game, settlement, mySeat, lobbySeats }: {
       )}
       {dingdi.length > 0 && (
         <>
-          <div className="win-subheading">Dingdi · paid by the dealer</div>
+          <div className="win-subheading">Dingdi · against the dealer</div>
           <ul>
             {dingdi.map((payment) => (
               <li key={payment.seat} className="win-payment">
                 <div className="win-payment-line">
                   <span>{name(payment.seat)}</span>
-                  <span className="win-val">+{payment.points} points</span>
+                  <span className="win-val">{payment.points > 0 ? "+" : "−"}{Math.abs(payment.points)} points</span>
                 </div>
               </li>
             ))}

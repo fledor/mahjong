@@ -1,4 +1,4 @@
-import { nextHandConfig, SIMPLIFIED_WENZHOU_RULES, type GameState, type Ruleset, type WenzhouRules } from "@mahjong/rules-engine";
+import { DEFAULT_BOT_LEVEL, isBotLevel, nextHandConfig, SIMPLIFIED_WENZHOU_RULES, type BotLevel, type GameState, type Ruleset, type WenzhouRules } from "@mahjong/rules-engine";
 
 /* Shared match settings. gameLengthRounds is enforced by the solo client or multiplayer server
  * after a hand ends. */
@@ -21,6 +21,8 @@ export interface MatchConfig {
   timersEnabled: boolean;
   timeBankSeconds: number;
   timeBankIncrementSeconds: number;
+  /* Strength of the bots in solo play and of the bot-controlled seats in an online room. */
+  botLevel: BotLevel;
   /* Wenzhou only. */
   wenzhouRules: WenzhouRules;
 }
@@ -37,6 +39,7 @@ export const DEFAULT_MATCH_CONFIG: MatchConfig = {
   timersEnabled: true,
   timeBankSeconds: 20,
   timeBankIncrementSeconds: 3,
+  botLevel: DEFAULT_BOT_LEVEL,
   wenzhouRules: SIMPLIFIED_WENZHOU_RULES,
 };
 
@@ -59,6 +62,7 @@ export function isMatchConfig(v: unknown): v is MatchConfig {
     isInteger(v.timeBankSeconds, 5, 60) &&
     isInteger(v.timeBankIncrementSeconds, 0, 10) &&
     BOOLEAN_SETTINGS.every((k) => typeof v[k] === "boolean") &&
+    (v.botLevel === undefined || isBotLevel(v.botLevel)) &&
     isObject(v.wenzhouRules) &&
     Object.keys(SIMPLIFIED_WENZHOU_RULES).every((k) => typeof (v.wenzhouRules as Record<string, unknown>)[k] === "boolean");
 }
@@ -74,7 +78,8 @@ export function matchIsOver(
   );
 }
 
-export function normalizeMatchConfig(config: MatchConfig): MatchConfig {
+export function normalizeMatchConfig(input: MatchConfig): MatchConfig {
+  const config = isBotLevel(input.botLevel) ? input : { ...input, botLevel: DEFAULT_BOT_LEVEL };
   switch (config.ruleset) {
     case "mcr":
       return { ...config, minFan: 8, useFlowers: true, noFlowersBonus: false, halfSpicy: false, consecutiveDealerBonus: false };

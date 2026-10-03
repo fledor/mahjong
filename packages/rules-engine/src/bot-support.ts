@@ -1,0 +1,53 @@
+import type { BotNoise } from "./bot-levels.js";
+import { calculateShapedShanten, type MeldShapes } from "./shanten.js";
+
+/* The same hand recurs across discards and plans, so restricted distances are memoized. */
+const distanceCache = new Map<string, number>();
+const DISTANCE_CACHE_LIMIT = 200_000;
+
+export function shapedDistance(counts: Uint8Array, target: number, shapes: MeldShapes): number {
+  const key = `${shapes.sequences ? "s" : ""}${shapes.triplets ? "t" : ""}${target}:${counts.join("")}`;
+  let distance = distanceCache.get(key);
+  if (distance === undefined) {
+    if (distanceCache.size >= DISTANCE_CACHE_LIMIT) distanceCache.clear();
+    distance = calculateShapedShanten(counts, target, shapes);
+    distanceCache.set(key, distance);
+  }
+  return distance;
+}
+
+/* The chance of at least `hits` successes in `draws` independent draws that each succeed with
+ * probability `p`. */
+export function atLeast(hits: number, draws: number, p: number): number {
+  if (hits <= 0) return 1;
+  if (p <= 0 || draws < hits) return 0;
+  if (p >= 1) return 1;
+  let below = 0;
+  let term = (1 - p) ** draws;
+  for (let j = 0; j < hits; j++) {
+    below += term;
+    term *= ((draws - j) / (j + 1)) * (p / (1 - p));
+  }
+  return Math.max(0, 1 - below);
+}
+
+/* A tile can only help when the hand already holds it or a neighbor within two ranks. */
+export function isRelevant(counts: ArrayLike<number>, tile: number): boolean {
+  if (counts[tile]! > 0) return true;
+  if (tile >= 27) return false;
+  const rank = tile % 9;
+  for (let offset = -2; offset <= 2; offset++) {
+    const rankAt = rank + offset;
+    if (rankAt >= 0 && rankAt < 9 && counts[tile + offset]! > 0) return true;
+  }
+  return false;
+}
+
+/* The best-valued entry, or with the noise's chance one of the next best. */
+export function chooseRanked<T extends { value: number }>(ranked: readonly T[], noise: BotNoise, rng: () => number): T | null {
+  if (ranked.length === 0) return null;
+  const sorted = [...ranked].sort((a, b) => b.value - a.value);
+  if (noise.mistakeRate <= 0 || sorted.length === 1 || rng() >= noise.mistakeRate) return sorted[0]!;
+  const reach = Math.min(noise.mistakeDepth, sorted.length - 1);
+  return sorted[1 + Math.floor(rng() * reach)]!;
+}

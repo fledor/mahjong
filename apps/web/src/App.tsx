@@ -92,7 +92,7 @@ function App() {
   const inTutorial = mode === "tutorial";
   // Choosing another ruleset resets both setup screens to its defaults.
   useEffect(() => {
-    const apply = (c: MatchConfig) => (c.ruleset === ruleset ? c : defaultMatchConfig(ruleset));
+    const apply = (c: MatchConfig) => (c.ruleset === ruleset ? c : { ...defaultMatchConfig(ruleset), botLevel: c.botLevel });
     solo.setConfig(apply);
     online.setConfig(apply);
     // eslint-disable-next-line react-hooks/exhaustive-deps

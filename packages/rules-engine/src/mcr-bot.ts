@@ -1,3 +1,5 @@
+import { NO_NOISE } from "./bot-levels.js";
+import { chooseRanked } from "./bot-support.js";
 import { calculateShanten } from "./shanten.js";
 import { KNITTED_SEQUENCES, mcrStructuralWaits } from "./mcr-decomposition.js";
 import { scoreMcrHand } from "./mcr-scoring.js";
@@ -59,10 +61,9 @@ function qualifyingOuts(state: GameState, seat: Seat, player: PlayerState): numb
   return outs;
 }
 
-export function bestMcrDiscard(state: GameState, seat: Seat, legalTiles: readonly TileId[]): TileId | null {
+export function rankMcrDiscards(state: GameState, seat: Seat, legalTiles: readonly TileId[]): { tile: TileId; value: number }[] {
   const player = state.players[seat]!;
-  let best: TileId | null = null;
-  let bestValue = -Infinity;
+  const ranked: { tile: TileId; value: number }[] = [];
   for (const tile of legalTiles) {
     const concealed = Uint8Array.from(player.concealed);
     concealed[tile]!--;
@@ -72,10 +73,13 @@ export function bestMcrDiscard(state: GameState, seat: Seat, legalTiles: readonl
     // An unqualified ready hand needs improvement before it can win.
     const effectiveDistance = distance <= 0 && !outs ? 1 : distance;
     const simples = Array.from(concealed).reduce((sum, count, value) => sum + (value < 27 && value % 9 > 0 && value % 9 < 8 ? count : 0), 0);
-    const value = -effectiveDistance * 100 + outs * 2 + simples;
-    if (value > bestValue) { bestValue = value; best = tile; }
+    ranked.push({ tile, value: -effectiveDistance * 100 + outs * 2 + simples });
   }
-  return best;
+  return ranked;
+}
+
+export function bestMcrDiscard(state: GameState, seat: Seat, legalTiles: readonly TileId[]): TileId | null {
+  return chooseRanked(rankMcrDiscards(state, seat, legalTiles), NO_NOISE, Math.random)?.tile ?? null;
 }
 
 export function mcrClaimHasQualifiedWait(state: GameState, seat: Seat, tiles: TileId[]): boolean {

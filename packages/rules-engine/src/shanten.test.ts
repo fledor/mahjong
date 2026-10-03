@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateShanten, calculateWenzhouShanten } from "./shanten.js";
+import { calculateShanten, calculateShapedShanten, calculateWenzhouShanten } from "./shanten.js";
 import { parseHand, parseTile } from "./tiles.js";
 
 describe("calculateShanten", () => {
@@ -147,5 +147,36 @@ describe("calculateWenzhouShanten", () => {
     expect(calculateWenzhouShanten(complete, joker, 3)).toBe(-1);
     const oneShort = parseHand("1w 1w 1w 2t 2t dong dong");
     expect(calculateWenzhouShanten(oneShort, joker, 3)).toBe(0);
+  });
+});
+
+describe("calculateShapedShanten", () => {
+  const shapesList = [
+    { sequences: true, triplets: true },
+    { sequences: true, triplets: false },
+    { sequences: false, triplets: true },
+  ];
+
+  it("matches the standard-form distance and never beats it when restricted", () => {
+    let seed = 12345;
+    const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+    for (let trial = 0; trial < 400; trial++) {
+      const counts = new Uint8Array(34);
+      let placed = 0;
+      const size = trial % 3 === 0 ? 14 : 13;
+      while (placed < size) {
+        const tile = Math.floor(random() * 34);
+        if (counts[tile]! < 4) { counts[tile]!++; placed++; }
+      }
+      const melds = trial % 4 === 0 ? 1 : 0;
+      const target = 4 - melds;
+      const hand = melds ? Uint8Array.from(counts).map((n, i) => (i < 3 ? 0 : n)) : counts;
+      // Thirteen Orphans is outside the standard form, so skip hands near it.
+      const orphanKinds = [0, 8, 9, 17, 18, 26, 27, 28, 29, 30, 31, 32, 33].filter((tile) => hand[tile]! > 0).length;
+      if (orphanKinds >= 8) continue;
+      const standard = calculateShapedShanten(hand, target, { sequences: true, triplets: true });
+      expect(standard).toBe(calculateShanten(hand, melds, false));
+      for (const shapes of shapesList) expect(calculateShapedShanten(hand, target, shapes)).toBeGreaterThanOrEqual(standard);
+    }
   });
 });

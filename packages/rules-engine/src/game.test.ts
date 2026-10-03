@@ -10,6 +10,7 @@ import {
   PlayerState,
   Ruleset,
   SIMPLIFIED_WENZHOU_RULES,
+  Seat,
   WENZHOU_DEAD_WALL_SIZE,
   WenzhouHand,
   WenzhouRules,
@@ -1965,7 +1966,7 @@ describe("wenzhouSettlement", () => {
     const state = makeState([empty(), empty(), empty(), empty()], {
       players: [makePlayer(empty()), makePlayer(hand()), makePlayer(empty()), holder],
       phase: "won", dealer: 0, dealerStreak: 1, discards: 5, ruleset: "wenzhou",
-      wenzhou: { jokerTile: joker, rules: allRules, maidiActive: true, dingdiSeats: [2] },
+      wenzhou: { jokerTile: joker, rules: allRules, maidiActive: true, dingdiSeats: [1] },
       win: { seat: 1, type: "zimo" },
     });
     const settlement = wenzhouSettlement(state)!;
@@ -1974,7 +1975,7 @@ describe("wenzhouSettlement", () => {
     expect(settlement.payments).toEqual([{ seat: 0, points: 8 }, { seat: 2, points: 8 }, { seat: 3, points: 8 }]);
     expect(settlement.caishen?.find((h) => h.seat === 3)?.jokers).toBe(1);
     expect(settlement.caishenPerJoker).toBe(4);
-    expect(settlement.dingdi).toEqual([{ seat: 2, points: 2 }]);
+    expect(settlement.dingdi).toEqual([{ seat: 1, points: 2 }]);
     expect(nextHandConfig(state).scores).toEqual(settlement.deltas);
   });
 
@@ -2175,22 +2176,28 @@ describe("wenzhou maidiDingdi", () => {
       expect(next.scores).toEqual([12, -4, -4, -4]); // plain baseStake 2 x Hard(2)
     });
 
-    it("pays each Dingdi-countering seat from the dealer once the dealer loses", () => {
-      const claimant = parseHand("1w 2w 3w 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan nan");
-      const state = makeState([empty(), claimant, empty(), empty()], {
-        phase: "won",
-        dealer: 0,
-        dealerStreak: 1,
-        discards: 5,
-        ruleset: "wenzhou",
-        wenzhou: { jokerTile: joker, rules: maidiRules, maidiActive: true, dingdiSeats: [2, 3] },
-        win: { seat: 1, type: "zimo" },
-      });
-      const next = nextHandConfig(state, 1);
-      expect(next.scores).toEqual([-8 - 4, 24, -8 + 2, -8 + 2]);
+    const claimantHand = () => parseHand("1w 2w 3w 2t 2t 2t dong dong dong 5o 5o 5o zhong zhong zhong nan nan");
+    const winByClaimant = (dingdiSeats: Seat[]) => nextHandConfig(makeState([empty(), claimantHand(), empty(), empty()], {
+      phase: "won",
+      dealer: 0,
+      dealerStreak: 1,
+      discards: 5,
+      ruleset: "wenzhou",
+      wenzhou: { jokerTile: joker, rules: maidiRules, maidiActive: true, dingdiSeats },
+      win: { seat: 1, type: "zimo" },
+    }), 1).scores;
+
+    // Hand: baseStake 4 (2 + Maidi step) x Hard(2) = amount 8; seat 1 self-draws -> +24, seats
+    // 0/2/3 -8 each.
+    it("pays a winning Dingdi seat one step from the dealer", () => {
+      expect(winByClaimant([1, 2])).toEqual([-8 - 2, 24 + 2, -8, -8]);
     });
 
-    it("does not pay Dingdi when the dealer wins the hand", () => {
+    it("voids Dingdi when a seat that did not counter wins", () => {
+      expect(winByClaimant([2, 3])).toEqual([-8, 24, -8, -8]);
+    });
+
+    it("has each Dingdi seat pay the dealer one step when the dealer wins", () => {
       const state = makeState([hardHand(), empty(), empty(), empty()], {
         phase: "won",
         dealer: 0,
@@ -2200,11 +2207,10 @@ describe("wenzhou maidiDingdi", () => {
         wenzhou: { jokerTile: joker, rules: maidiRules, maidiActive: true, dingdiSeats: [1, 2] },
         win: { seat: 0, type: "zimo" },
       });
-      const next = nextHandConfig(state, 1);
-      expect(next.scores).toEqual([24, -8, -8, -8]);
+      expect(nextHandConfig(state, 1).scores).toEqual([24 + 4, -8 - 2, -8 - 2, -8]);
     });
 
-    it("does not pay Dingdi on an exhaustive draw — not a loss", () => {
+    it("voids Dingdi on an exhaustive draw", () => {
       const state = makeState([empty(), empty(), empty(), empty()], {
         phase: "draw-game",
         dealer: 0,

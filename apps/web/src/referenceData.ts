@@ -217,6 +217,11 @@ const GENERAL_SETTING_INFO: Record<string, PatternInfo> = {
     description:
       "Wind rounds in the match, 4 dealer terms each — not 4 hands each, since a dealer keeps dealing on their own win or a draw. 4 rounds (16 terms) is a traditional full game. Endless deals forever, no final standings.",
   },
+  botLevel: {
+    tiles: [],
+    description:
+      "How well the bots play. Easy bots make frequent mistakes, pass on many useful claims and settle for cheap hands. Medium bots make occasional mistakes. Hard bots play a strong, consistent game and go for higher-scoring hands when they can. Online, the level applies to empty and disconnected seats.",
+  },
   consecutiveDealerBonus: {
     tiles: t("dong", "dong", "dong"),
     description: "House rule (連莊): +1 fan per hand the dealer has already retained the deal in a row.",
@@ -304,7 +309,7 @@ export const WENZHOU_OPTIONS: Record<WenzhouOption, WenzhouOptionInfo> = {
   maidiDingdi: {
     label: "Maidi / Dingdi (买底/顶底)",
     description:
-      "Before each hand, the dealer may raise the base stake by one step. Any non-dealer may counter, collecting that same step from the dealer if another seat wins.",
+      "Before each hand, the dealer may raise the base stake by one step. Any non-dealer may counter with Dingdi, a bet of one step against the dealer: whoever wins the hand between the two collects it. If a third seat wins, or the hand is drawn, the bet is void.",
     needsScoringTiers: true,
   },
   sanBei: {

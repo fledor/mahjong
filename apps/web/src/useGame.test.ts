@@ -35,3 +35,19 @@ it('does not reinterpret an unknown saved MCR edition', () => {
   vi.stubGlobal('sessionStorage', { getItem: () => saved });
   expect(loadStoredSolo()).toBeNull();
 });
+
+it('gives a session saved before bot levels the default level', () => {
+  const { botLevel: _omitted, ...legacy } = DEFAULT_MATCH_CONFIG;
+  const saved = JSON.stringify({ config: legacy, game: createGame({ seed: 4 }), started: true }, jsonReplacer);
+  vi.stubGlobal('sessionStorage', { getItem: () => saved });
+  expect(loadStoredSolo()!.config.botLevel).toBe(DEFAULT_MATCH_CONFIG.botLevel);
+});
+
+it('keeps a saved bot level and rejects an unknown one', () => {
+  const game = createGame({ seed: 4 });
+  const save = (botLevel: string) => JSON.stringify({ config: { ...DEFAULT_MATCH_CONFIG, botLevel }, game, started: true }, jsonReplacer);
+  vi.stubGlobal('sessionStorage', { getItem: () => save('easy') });
+  expect(loadStoredSolo()!.config.botLevel).toBe('easy');
+  vi.stubGlobal('sessionStorage', { getItem: () => save('godlike') });
+  expect(loadStoredSolo()).toBeNull();
+});

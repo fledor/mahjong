@@ -1,61 +1,52 @@
-import { bestMcrDiscard, mcrClaimHasQualifiedWait } from "./mcr-bot.js";
-import { TILE_TYPE_COUNT, TileId } from "./tiles.js";
-import { calculateShanten, calculateWenzhouShanten } from "./shanten.js";
+import { DEFAULT_BOT_LEVEL, MCR_NOISE, type BotLevel, type BotNoise } from "./bot-levels.js";
+import { chooseRanked } from "./bot-support.js";
+import { HONGKONG_LEVEL_STYLES, bestHongKongDiscard, hongKongClaim, type HongKongStyle } from "./hongkong-bot.js";
+import { mcrClaimHasQualifiedWait, rankMcrDiscards } from "./mcr-bot.js";
+import { WENZHOU_LEVEL_STYLES, bestWenzhouDiscard, wenzhouClaim, wenzhouFinishChance, type WenzhouStyle } from "./wenzhou-bot.js";
 import { actingSeats, getLegalActions } from "./actions.js";
 import { currentlyOfferedClaims } from "./claims.js";
-import type { Action, GameState, PlayerState, Ruleset, Seat } from "./state.js";
-
-export function bestDiscard(
-  player: PlayerState,
-  ruleset: Ruleset = "hongkong",
-  jokerTile: TileId | null = null,
-  legalTiles?: readonly TileId[],
-): TileId | null {
-  const exposedMelds = player.melds.length;
-  let best: TileId | null = null;
-  let bestShanten = Infinity;
-  for (let tile = 0; tile < TILE_TYPE_COUNT; tile++) {
-    if (player.concealed[tile]! === 0) continue;
-    if (legalTiles && !legalTiles.includes(tile)) continue;
-    const reduced = Uint8Array.from(player.concealed);
-    reduced[tile]!--;
-    const shanten =
-      ruleset === "wenzhou"
-        ? calculateWenzhouShanten(reduced, jokerTile!, exposedMelds)
-        : calculateShanten(reduced, exposedMelds, ruleset === "mcr");
-    const tiesButPrefersNonWildcard =
-      shanten === bestShanten &&
-      ruleset === "wenzhou" &&
-      best !== null &&
-      best === jokerTile &&
-      tile !== jokerTile;
-    if (shanten < bestShanten || tiesButPrefersNonWildcard) {
-      bestShanten = shanten;
-      best = tile;
-    }
-  }
-  return best;
-}
-
-const BOT_CLAIM_CHANCE = 0.5;
+import type { Action, GameState, Seat } from "./state.js";
 
 /* Draws are automatic for every seat; other decisions are automatic for bot seats. */
 export function autoActingSeats(state: GameState, isBotSeat: (seat: Seat) => boolean): Seat[] {
   return actingSeats(state).filter((seat) => state.phase === "draw" || isBotSeat(seat));
 }
 
-const BOT_MAIDI_CHANCE = 0.3;
-const BOT_DINGDI_CHANCE = 0.5;
+export interface BotOptions {
+  level?: BotLevel;
+  /* Replaces Math.random so seeded benchmarks reproduce bot choices. */
+  rng?: () => number;
+  /* Overrides for the level's tuning. */
+  hongKongStyle?: Partial<HongKongStyle>;
+  wenzhouStyle?: Partial<WenzhouStyle>;
+}
 
-export function autoAction(state: GameState, seat: Seat): Action {
+interface Tuning {
+  hongKong: HongKongStyle;
+  wenzhou: WenzhouStyle;
+  mcr: BotNoise;
+  rng: () => number;
+}
+
+function tuningFor({ level = DEFAULT_BOT_LEVEL, rng = Math.random, hongKongStyle, wenzhouStyle }: BotOptions): Tuning {
+  return {
+    hongKong: { ...HONGKONG_LEVEL_STYLES[level], ...hongKongStyle },
+    wenzhou: { ...WENZHOU_LEVEL_STYLES[level], ...wenzhouStyle },
+    mcr: MCR_NOISE[level],
+    rng,
+  };
+}
+
+export function autoAction(state: GameState, seat: Seat, options: BotOptions = {}): Action {
+  const tuning = tuningFor(options);
   const legal = getLegalActions(state, seat);
   if (state.phase === "flower") return legal.find(action => action.type === "replace-flower") ?? legal[0]!;
 
   if (state.phase === "maidi") {
-    if (state.ruleset === "wenzhou" && state.wenzhou.maidiActive === null) {
-      return Math.random() < BOT_MAIDI_CHANCE ? { type: "maidi" } : { type: "skip-maidi" };
-    }
-    return Math.random() < BOT_DINGDI_CHANCE ? { type: "dingdi" } : { type: "skip-dingdi" };
+    if (state.ruleset !== "wenzhou") return legal[0]!;
+    const chance = wenzhouFinishChance(state, seat, tuning.wenzhou);
+    if (state.wenzhou.maidiActive !== null) return chance >= tuning.wenzhou.counterThreshold ? { type: "dingdi" } : { type: "skip-dingdi" };
+    return chance >= tuning.wenzhou.stakeThreshold ? { type: "maidi" } : { type: "skip-maidi" };
   }
 
   if (state.phase === "discard") {
@@ -76,9 +67,13 @@ export function autoAction(state: GameState, seat: Seat): Action {
       }
       if (state.ruleset === "mcr") {
         const qualified = claims.find(action => action.type === "claim" && mcrClaimHasQualifiedWait(state, seat, action.meld));
-        if (qualified) return qualified;
-      } else if (Math.random() < BOT_CLAIM_CHANCE) {
-        return claims[Math.floor(Math.random() * claims.length)]!;
+        if (qualified && tuning.rng() >= tuning.mcr.claimMissRate) return qualified;
+      } else if (state.ruleset === "hongkong") {
+        const claim = hongKongClaim(state, seat, claims.filter((a) => a.type === "claim"), tuning.hongKong, tuning.rng);
+        if (claim) return claim;
+      } else if (state.ruleset === "wenzhou") {
+        const claim = wenzhouClaim(state, seat, claims.filter((a) => a.type === "claim"), own.type === "chi" ? "chi" : "peng", tuning.wenzhou, tuning.rng);
+        if (claim) return claim;
       }
     }
     const pass = legal.find((a) => a.type === "pass");
@@ -87,15 +82,17 @@ export function autoAction(state: GameState, seat: Seat): Action {
 
   const draw = legal.find((a) => a.type === "draw");
   if (draw) return draw;
-  return chooseDiscard(state, seat, legal);
+  return chooseDiscard(state, seat, legal, tuning);
 }
 
 /* Legal discards already reflect Wenzhou's joker and honor restrictions. */
-function chooseDiscard(state: GameState, seat: Seat, legal: Action[]): Action {
+function chooseDiscard(state: GameState, seat: Seat, legal: Action[], tuning: Tuning = tuningFor({})): Action {
   const discardTiles = legal.filter((a) => a.type === "discard").map((a) => a.tile);
   const best = state.ruleset === "mcr"
-    ? bestMcrDiscard(state, seat, discardTiles)
-    : bestDiscard(state.players[state.current]!, state.ruleset, state.ruleset === "wenzhou" ? state.wenzhou.jokerTile : null, discardTiles);
+    ? chooseRanked(rankMcrDiscards(state, seat, discardTiles), tuning.mcr, tuning.rng)?.tile ?? null
+    : state.ruleset === "hongkong"
+    ? bestHongKongDiscard(state, seat, discardTiles, tuning.hongKong, tuning.rng)
+    : bestWenzhouDiscard(state, seat, discardTiles, tuning.wenzhou, tuning.rng);
   return { type: "discard", tile: best ?? discardTiles[0]! };
 }
 

@@ -17,7 +17,7 @@ chosen action. Network callers validate actions before applying them.
 | `hints.ts` | Waits and the best reachable fan or MCR points |
 | `settlement.ts` | Payments and next-hand configuration |
 | `hongkong-scoring.ts`, `wenzhou.ts`, `mcr-*.ts` | Ruleset scoring and rules |
-| `bot.ts`, `mcr-bot.ts`, `shanten.ts` | Bot policies and hand distance |
+| `bot.ts`, `bot-levels.ts`, `hongkong-bot.ts`, `wenzhou-bot.ts`, `mcr-bot.ts`, `bot-support.ts`, `shanten.ts` | Bot policies, difficulty levels and hand distance |
 | `redact.ts` | Per-seat views for the server |
 
 A `GameState` describes one hand. Fields shared by every ruleset sit at the
@@ -32,6 +32,14 @@ seat identity stays fixed.
 wire types, and typed-array serialization. Match length is enforced after
 a hand ends; zero rounds means endless play.
 
+Bots value each discard by the hand plans it keeps open: the chance of
+finishing a plan in the draws left, times what the finished hand pays. Hong
+Kong plans cover flat, one-suit, all-chi and all-pengs hands and must reach the
+table's minimum fan; Wenzhou plans cover joker use, joker-free Hard hands and
+All Triplets, plus the Caishen Qian bounty. `shapedDistance` caches the
+restricted hand-distance searches they share. Levels lower the same
+evaluators' ambition and add discard mistakes and missed claims.
+
 Game rules, including claim priority, walls and gangs, are described in
 [rules.md](rules.md). Drivers recheck current state before a delayed
 automatic action.
@@ -43,7 +51,7 @@ authoritative server state and exposes a similar interface to the board.
 Both hooks run unconditionally; the online hook connects only on a room
 creation, join, or reconnect request.
 
-The server stores rooms in memory. An empty seat is bot-controlled. A
+The server stores rooms in memory. An empty seat is bot-controlled at the match's bot level. A
 disconnected seat retains its token and becomes bot-controlled until its
 owner reconnects. An explicit leave vacates the seat. Joining during a
 match can replace an unclaimed bot seat. Only the seat's current socket can

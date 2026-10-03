@@ -92,7 +92,8 @@ export function useMultiplayerGame() {
     setGame(createGame({}));
     setDeadlineAt(null);
     setNextHandReadiness(null);
-    setConfig((c) => defaultMatchConfig(c.ruleset));
+    // Reset room settings while preserving the ruleset and bot level chosen before entering the lobby.
+    setConfig((c) => ({ ...defaultMatchConfig(c.ruleset), botLevel: c.botLevel }));
   }, []);
 
   const handleMessage = useCallback((message: ServerMessage) => {

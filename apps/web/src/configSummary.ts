@@ -1,4 +1,5 @@
 import { CANONICAL_OPTIONS, SETTING_INFO, type PatternInfo } from "./referenceData";
+import { BOT_LEVELS, type BotLevel } from "@mahjong/rules-engine";
 import { defaultMatchConfig, type MatchConfig } from "@mahjong/protocol";
 
 /* Slider positions use an ordered list because Endless has the config value zero. */
@@ -14,6 +15,12 @@ export const GAME_LENGTH_OPTIONS: { value: number; label: string; shortLabel: st
 export function gameLengthIndex(value: number): number {
   const i = GAME_LENGTH_OPTIONS.findIndex((o) => o.value === value);
   return i === -1 ? 0 : i;
+}
+
+export const BOT_LEVEL_LABELS: Record<BotLevel, string> = { easy: "Easy", medium: "Medium", hard: "Hard" };
+
+export function botLevelIndex(value: BotLevel): number {
+  return BOT_LEVELS.indexOf(value);
 }
 
 export interface ConfigSummaryEntry {
@@ -45,6 +52,7 @@ export function configSummaryEntries(config: MatchConfig, isOnline?: boolean): C
   if (config.gameLengthRounds !== defaults.gameLengthRounds) {
     entries.push({ label: GAME_LENGTH_OPTIONS[lengthIndex]!.label.toLowerCase(), info: SETTING_INFO.gameLength });
   }
+  if (config.botLevel !== defaults.botLevel) entries.push({ label: `${config.botLevel} bots`, info: SETTING_INFO.botLevel });
   if (isOnline) {
     if (!config.timersEnabled) {
       entries.push({ label: "no timer", info: SETTING_INFO.timersEnabled });

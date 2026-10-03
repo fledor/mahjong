@@ -56,6 +56,7 @@ export function settleScore(state: GameState): Settlement | McrSettlement | null
   return { ruleset: "hongkong", winner, winnerType: type, fan: score.fan, points: deltas[winner]!, deltas, base, payments };
 }
 
+/* Maidi, each Dingdi bet and each dealer retention are worth one step. */
 const WENZHOU_STAKE_STEP = 2;
 
 function wenzhouBaseStake(state: WenzhouGameState): number {
@@ -120,6 +121,7 @@ export interface WenzhouSettlement {
   caishen: { seat: Seat; jokers: number }[] | null;
   caishenPerJoker: number;
   /* Seats that countered Maidi, each collecting one stake step from a losing dealer. */
+  /* Points each counter collects from the dealer; negative when the counter pays the dealer. */
   dingdi: SettlementPayment[];
   deltas: number[];
 }
@@ -166,8 +168,13 @@ export function wenzhouSettlement(state: GameState): WenzhouSettlement | null {
     return { seat, jokers };
   }) : null;
 
-  const dingdi = rules.maidiDingdi && win && win.seat !== state.dealer
-    ? state.wenzhou.dingdiSeats.map((seat) => ({ seat, points: WENZHOU_STAKE_STEP }))
+  // A Dingdi bet is between one counter and the dealer, and whichever of the two wins collects a
+  // step. A third seat's win voids it, and so does an exhaustive draw.
+  const dingdi = rules.maidiDingdi && win
+    ? state.wenzhou.dingdiSeats.flatMap((seat): SettlementPayment[] => {
+        if (win.seat === state.dealer) return [{ seat, points: -WENZHOU_STAKE_STEP }];
+        return win.seat === seat ? [{ seat, points: WENZHOU_STAKE_STEP }] : [];
+      })
     : [];
   for (const { seat, points } of dingdi) {
     deltas[seat]! += points;

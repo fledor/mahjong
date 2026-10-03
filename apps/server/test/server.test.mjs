@@ -46,12 +46,23 @@ async function host() {
   return { ...c, session, room: getRoom(session.code) };
 }
 
+test('a room keeps the chosen bot level and defaults it for older clients', async () => {
+  const chosen = await host();
+  chosen.send({type:'startGame', config:{...DEFAULT_MATCH_CONFIG, botLevel:'easy'}}); await chosen.take('state');
+  assert.equal(chosen.room.config.botLevel, 'easy');
+  const { botLevel: _omitted, ...legacy } = DEFAULT_MATCH_CONFIG;
+  const older = await host();
+  older.send({type:'startGame', config:legacy}); await older.take('state');
+  assert.equal(older.room.config.botLevel, DEFAULT_MATCH_CONFIG.botLevel);
+});
+
 test('malformed input is rejected without killing the server or mutating a room', async () => {
   const c = await host();
   for (const value of [null, [], {}, {type:'joinRoom', code:3}, {type:'action', action:null},
     {type:'action', action:{type:'claim', meld:null}}, {type:'startGame',config:{}},
     {type:'startGame',config:{...DEFAULT_MATCH_CONFIG,timeBankSeconds:-1}},
     ...[-1, 9, 1000, '10', null, undefined].map(fanCap => ({type:'startGame', config:{...DEFAULT_MATCH_CONFIG,fanCap}})),
+    ...['godlike', 3, null].map(botLevel => ({type:'startGame', config:{...DEFAULT_MATCH_CONFIG,botLevel}})),
     {type:'startGame',config:{...DEFAULT_MATCH_CONFIG,wenzhouRules:{}}}]) {
     c.send(value); assert.equal((await c.take('error')).message, 'invalid message');
   }

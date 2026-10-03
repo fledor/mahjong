@@ -91,12 +91,12 @@ export function useGame() {
         setGame((g) => {
           // Another bot's timer may already have resolved the claim or changed the phase.
           if (!autoActingSeats(g, isBotSeat).includes(seat)) return g;
-          return applyAction(g, seat, autoAction(g, seat));
+          return applyAction(g, seat, autoAction(g, seat, { level: config.botLevel }));
         });
       }, delay),
     );
     return () => timers.forEach(clearTimeout);
-  }, [game, started]);
+  }, [game, started, config.botLevel]);
 
   // Rule toggles are locked once a match starts; "New game" returns to setup.
   const startGame = useCallback(() => {

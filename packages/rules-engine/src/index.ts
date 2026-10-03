@@ -47,6 +47,9 @@ export {
   type WenzhouTier,
 } from "./settlement.js";
 export * from "./bot.js";
+export { BOT_LEVELS, DEFAULT_BOT_LEVEL, isBotLevel, type BotLevel } from "./bot-levels.js";
+export { DEFAULT_HONGKONG_STYLE, HONGKONG_LEVEL_STYLES, type HongKongStyle } from "./hongkong-bot.js";
+export { DEFAULT_WENZHOU_STYLE, WENZHOU_LEVEL_STYLES, type WenzhouStyle } from "./wenzhou-bot.js";
 export * from "./redact.js";
 export * from "./hand-structure.js";
 export * from "./mcr-patterns.js";

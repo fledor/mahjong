@@ -1,0 +1,352 @@
+import { lockedInFan } from "./hongkong-scoring.js";
+import { currentWaits, waitsAfterDiscard, type WaitInfo } from "./hints.js";
+import type { BotLevel, BotNoise } from "./bot-levels.js";
+import { atLeast, chooseRanked, isRelevant, shapedDistance } from "./bot-support.js";
+import type { MeldShapes } from "./shanten.js";
+import { seatWindOf, type Action, type GameState, type MeldedSet, type Seat } from "./state.js";
+import { COPIES_PER_TILE, TILE_TYPE_COUNT, isDragon, isHonor, isSuited, isTerminal, isWind, rankOf, windOf, type TileId } from "./tiles.js";
+import { tilesRemaining } from "./wall.js";
+import { meetsMinFan } from "./win.js";
+
+/* Each discard is scored by the best hand plan it keeps open: the chance of finishing that plan in
+ * the draws left, times what it pays. A suit or all-pengs plan therefore competes with a quick
+ * flat hand from the first discard, and loses only when it is too far from complete. */
+export interface HongKongStyle extends BotNoise {
+  /* Worth of each fan above the table minimum, as a multiplier. 2 matches the points table; lower
+   * values play for quicker, cheaper hands. */
+  payoffGrowth: number;
+  /* Share of the concealed tiles a suit plan needs before it is considered. */
+  planShare: number;
+  /* How much better a claimed hand must score than the hand as held. */
+  claimRatio: number;
+  /* Draws the bot expects to have before someone else ends the hand; fewer favors quick hands. */
+  patience: number;
+}
+
+export const HONGKONG_LEVEL_STYLES: Record<BotLevel, HongKongStyle> = {
+  hard: { payoffGrowth: 1.6, planShare: 0.4, claimRatio: 1.15, patience: 14, mistakeRate: 0, mistakeDepth: 0, claimMissRate: 0 },
+  medium: { payoffGrowth: 1.3, planShare: 0.5, claimRatio: 1.2, patience: 12, mistakeRate: 0.12, mistakeDepth: 3, claimMissRate: 0.12 },
+  easy: { payoffGrowth: 1.1, planShare: 0.6, claimRatio: 1.3, patience: 10, mistakeRate: 0.3, mistakeDepth: 4, claimMissRate: 0.3 },
+};
+
+export const DEFAULT_HONGKONG_STYLE = HONGKONG_LEVEL_STYLES.hard;
+
+interface Plan {
+  suit: number | null;
+  pure: boolean;
+  shapes: MeldShapes;
+  shapeFan: number;
+}
+
+const ANY: MeldShapes = { sequences: true, triplets: true };
+const RUNS: MeldShapes = { sequences: true, triplets: false };
+const TRIPLETS: MeldShapes = { sequences: false, triplets: true };
+
+const MIXED_SUIT_FAN = 3;
+const PURE_SUIT_FAN = 7;
+const ALL_CHI_FAN = 1;
+const ALL_PENGS_FAN = 3;
+
+const MAX_PAYOFF_FAN = 8;
+/* A hand no plan can take to the minimum still prefers the nearer shape, at a fraction of a win. */
+const UNQUALIFIED_PAYOFF = 0.05;
+/* A win that needs the self-draw only counts for part of a copy. */
+const SELF_DRAW_ONLY_WEIGHT = 0.4;
+/* A ready hand also wins on three opponents' discards. */
+const READY_HIT_FACTOR = 2;
+/* Tiles outside this seat's view besides the wall: the three other concealed hands. */
+const HIDDEN_HAND_TILES = 39;
+
+function planContains(plan: Plan, tile: TileId): boolean {
+  if (plan.suit === null) return true;
+  return isSuited(tile) ? Math.floor(tile / 9) === plan.suit : !plan.pure;
+}
+
+function meldFits(plan: Plan, meld: Pick<MeldedSet, "kind" | "tiles">): boolean {
+  if (!meld.tiles.every((tile) => planContains(plan, tile))) return false;
+  return meld.kind === "chi" ? plan.shapes.sequences : plan.shapes.triplets;
+}
+
+/* Fan for a seat-wind, prevalent-wind or dragon pair or triplet the hand could complete. */
+function honorFan(tile: TileId, seatWind: string, prevalentWind: string): number {
+  if (isDragon(tile)) return 1;
+  if (!isWind(tile)) return 0;
+  return (windOf(tile) === seatWind ? 1 : 0) + (windOf(tile) === prevalentWind ? 1 : 0);
+}
+
+type HongKongState = GameState & { ruleset: "hongkong" };
+
+interface Context {
+  state: HongKongState;
+  style: HongKongStyle;
+  melds: readonly MeldedSet[];
+  plans: Plan[];
+  /* Copies visible to everyone: discards and every exposed or own meld. */
+  publicSeen: Uint8Array;
+  seatWind: string;
+  prevalentWind: string;
+  lockedFan: number;
+  fullyConcealed: boolean;
+  /* This seat's remaining draws, and the tiles a draw could be. */
+  draws: number;
+  hidden: number;
+}
+
+function allPlans(): Plan[] {
+  const plans: Plan[] = [];
+  for (const [shapes, shapeFan] of [[ANY, 0], [RUNS, ALL_CHI_FAN], [TRIPLETS, ALL_PENGS_FAN]] as const) {
+    plans.push({ suit: null, pure: false, shapes, shapeFan });
+    for (let suit = 0; suit < 3; suit++) {
+      plans.push({ suit, pure: false, shapes, shapeFan });
+      plans.push({ suit, pure: true, shapes, shapeFan });
+    }
+  }
+  return plans;
+}
+
+function pairTypes(concealed: ArrayLike<number>): number {
+  let pairs = 0;
+  for (let tile = 0; tile < TILE_TYPE_COUNT; tile++) if (concealed[tile]! >= 2) pairs++;
+  return pairs;
+}
+
+/* Plans the current hand could still follow. The exposed melds must fit, and the concealed tiles
+ * must already lean toward the plan, which keeps the distance searches few. */
+function candidatePlans(concealed: ArrayLike<number>, melds: readonly MeldedSet[], planShare: number): Plan[] {
+  const total = Array.from(concealed).reduce((sum, n) => sum + n, 0);
+  const target = 4 - melds.length;
+  return allPlans().filter((plan) => {
+    if (!melds.every((meld) => meldFits(plan, meld))) return false;
+    if (plan.suit !== null) {
+      let inPlan = 0;
+      for (let tile = 0; tile < TILE_TYPE_COUNT; tile++) if (planContains(plan, tile)) inPlan += concealed[tile]!;
+      if (inPlan < Math.ceil(total * planShare)) return false;
+    }
+    if (!plan.shapes.sequences && pairTypes(concealed) < Math.max(target - 1, 2)) return false;
+    return true;
+  });
+}
+
+function planFan(ctx: Context, plan: Plan, concealed: ArrayLike<number>): number {
+  let fan = ctx.lockedFan + plan.shapeFan + 1;
+  if (ctx.fullyConcealed) fan += 1;
+  if (plan.suit !== null) fan += plan.pure ? PURE_SUIT_FAN : MIXED_SUIT_FAN;
+  if (plan.shapes.triplets) {
+    for (let tile = 27; tile < 34; tile++) {
+      if (concealed[tile]! >= 2 && planContains(plan, tile)) fan += honorFan(tile, ctx.seatWind, ctx.prevalentWind);
+    }
+  }
+  return fan;
+}
+
+function payoff(ctx: Context, fan: number): number {
+  return ctx.style.payoffGrowth ** Math.min(Math.max(fan - ctx.state.hongKong.minFan, 0), MAX_PAYOFF_FAN);
+}
+
+function makeContext(state: HongKongState, seat: Seat, concealed: ArrayLike<number>, melds: readonly MeldedSet[], style: HongKongStyle): Context {
+  const player = state.players[seat]!;
+  const publicSeen = new Uint8Array(TILE_TYPE_COUNT);
+  for (const [owner, p] of state.players.entries()) {
+    for (const tile of p.discards) publicSeen[tile]!++;
+    const list = owner === seat ? melds : p.melds;
+    for (const meld of list) for (const tile of meld.tiles) publicSeen[tile]!++;
+  }
+  const seatWind = seatWindOf(seat, state.dealer);
+  const wall = Math.max(tilesRemaining(state), 0);
+  return {
+    state, style, melds, plans: candidatePlans(concealed, melds, style.planShare), publicSeen, seatWind,
+    prevalentWind: state.prevalentWind, lockedFan: lockedInFan(melds, player.flowers, seatWind, state.prevalentWind).fan,
+    fullyConcealed: melds.every((meld) => !meld.exposed), draws: Math.min(Math.ceil(wall / 4), style.patience), hidden: wall + HIDDEN_HAND_TILES,
+  };
+}
+
+function masked(plan: Plan, concealed: ArrayLike<number>): Uint8Array {
+  const counts = new Uint8Array(TILE_TYPE_COUNT);
+  for (let tile = 0; tile < TILE_TYPE_COUNT; tile++) if (planContains(plan, tile)) counts[tile] = concealed[tile]!;
+  return counts;
+}
+
+interface PlanReading {
+  plan: Plan;
+  distance: number;
+  /* Payoff multiplier of completing the plan. */
+  worth: number;
+}
+
+/* Distance and worth of every plan that can reach the minimum fan. The unrestricted plan stands in,
+ * worth little, when none can. */
+function readPlans(ctx: Context, concealed: ArrayLike<number>): PlanReading[] {
+  const target = 4 - ctx.melds.length;
+  const { minFan } = ctx.state.hongKong;
+  const readings: PlanReading[] = [];
+  for (const plan of ctx.plans) {
+    const fan = planFan(ctx, plan, concealed);
+    if (minFan > 0 && fan < minFan) continue;
+    readings.push({ plan, worth: payoff(ctx, fan), distance: shapedDistance(masked(plan, concealed), target, plan.shapes) });
+  }
+  if (readings.length > 0) return readings;
+  const plan = ctx.plans.find((p) => p.suit === null && p.shapes === ANY) ?? allPlans()[0]!;
+  return [{ plan, worth: UNQUALIFIED_PAYOFF, distance: shapedDistance(Uint8Array.from(concealed), target, ANY) }];
+}
+
+/* Copies of tiles that would bring `plan` one step closer, counting only unseen ones. */
+function improvingCopies(ctx: Context, plan: Plan, concealed: Uint8Array, distance: number, extraSeen: TileId | null): number {
+  const target = 4 - ctx.melds.length;
+  const base = masked(plan, concealed);
+  let copies = 0;
+  for (let tile = 0; tile < TILE_TYPE_COUNT; tile++) {
+    if (!planContains(plan, tile)) continue;
+    const live = COPIES_PER_TILE - ctx.publicSeen[tile]! - concealed[tile]! - (tile === extraSeen ? 1 : 0);
+    if (live <= 0 || !isRelevant(base, tile)) continue;
+    base[tile]!++;
+    const next = shapedDistance(base, target, plan.shapes);
+    base[tile]!--;
+    if (next < distance) copies += live;
+  }
+  return copies;
+}
+
+/* The copies of winning tiles that still count after the table minimum, and the payoff they carry
+ * on average. A wait that qualifies only on a self-draw counts for part of a copy. */
+function qualifiedWaits(ctx: Context, waits: WaitInfo[]): { copies: number; worth: number } {
+  const { minFan } = ctx.state.hongKong;
+  let copies = 0;
+  let worth = 0;
+  for (const wait of waits) {
+    if (wait.fan === null) continue;
+    const fan = wait.fan === "limit" ? 13 : wait.fan;
+    if (meetsMinFan(wait.fan, minFan)) {
+      copies += wait.remaining;
+      worth += wait.remaining * payoff(ctx, fan);
+    } else if (meetsMinFan(fan + 1, minFan)) {
+      copies += wait.remaining * SELF_DRAW_ONLY_WEIGHT;
+      worth += wait.remaining * SELF_DRAW_ONLY_WEIGHT * payoff(ctx, fan + 1);
+    }
+  }
+  return { copies, worth: copies > 0 ? worth / copies : 0 };
+}
+
+/* Small preference for discarding tiles that join few hands: honors without fan value, then
+ * terminals, then outer simples. */
+function keepValue(tile: TileId, ctx: Context): number {
+  if (isHonor(tile)) return honorFan(tile, ctx.seatWind, ctx.prevalentWind) > 0 ? 1 : 0;
+  if (isTerminal(tile)) return 0.5;
+  return 1 + (4 - Math.abs(rankOf(tile) - 5)) / 10;
+}
+
+/* Value of a hand of 13 tiles: the best plan's chance of finishing times its worth. `reach` limits
+ * the plans examined to the ones this hand keeps at their closest. */
+function handValue(
+  ctx: Context,
+  concealed: Uint8Array,
+  extraSeen: TileId | null,
+  readings: PlanReading[],
+  waits: () => WaitInfo[],
+  reach?: Map<Plan, number>,
+): number {
+  let best = 0;
+  if (readings.some((r) => r.distance === 0 && r.worth > UNQUALIFIED_PAYOFF)) {
+    const { copies, worth } = qualifiedWaits(ctx, waits());
+    best = atLeast(1, ctx.draws, Math.min(1, (READY_HIT_FACTOR * copies) / ctx.hidden)) * worth;
+  }
+  for (const reading of readings) {
+    if (reading.distance === 0) continue;
+    if (reach && reading.distance > reach.get(reading.plan)!) continue;
+    const live = improvingCopies(ctx, reading.plan, concealed, reading.distance, extraSeen);
+    best = Math.max(best, atLeast(reading.distance + 1, ctx.draws, live / ctx.hidden) * reading.worth);
+  }
+  return best;
+}
+
+function withHand(state: HongKongState, seat: Seat, concealed: Uint8Array, melds: readonly MeldedSet[]): HongKongState {
+  const players = state.players.map((p, index) => (index === seat ? { ...p, concealed, melds: [...melds] } : p)) as typeof state.players;
+  return { ...state, players };
+}
+
+interface RankedDiscard {
+  tile: TileId;
+  value: number;
+}
+
+/* Value every legal discard from a 14-tile hand. A distance pass first records how close each plan
+ * can stay; improving-tile counts are then computed only for the discards that keep a plan at its
+ * closest. */
+function rankDiscards(
+  state: HongKongState,
+  seat: Seat,
+  concealed: Uint8Array,
+  melds: readonly MeldedSet[],
+  legalTiles: readonly TileId[],
+  style: HongKongStyle,
+): RankedDiscard[] {
+  const hypothetical = withHand(state, seat, concealed, melds);
+  const ctx = makeContext(hypothetical, seat, concealed, melds, style);
+  const options = legalTiles.filter((tile) => concealed[tile]! > 0).map((tile) => {
+    const after = Uint8Array.from(concealed);
+    after[tile]!--;
+    return { tile, after, readings: readPlans(ctx, after) };
+  });
+  const reach = new Map<Plan, number>();
+  for (const { readings } of options) {
+    for (const { plan, distance } of readings) reach.set(plan, Math.min(reach.get(plan) ?? Infinity, distance));
+  }
+  return options.map(({ tile, after, readings }) => ({
+    tile,
+    value: handValue(ctx, after, tile, readings, () => waitsAfterDiscard(hypothetical, seat, tile), reach) - 1e-4 * keepValue(tile, ctx),
+  }));
+}
+
+function best(ranked: RankedDiscard[]): RankedDiscard | null {
+  let top: RankedDiscard | null = null;
+  for (const entry of ranked) if (top === null || entry.value > top.value) top = entry;
+  return top;
+}
+
+export function bestHongKongDiscard(
+  state: GameState,
+  seat: Seat,
+  legalTiles: readonly TileId[],
+  style: HongKongStyle = DEFAULT_HONGKONG_STYLE,
+  rng: () => number = Math.random,
+): TileId | null {
+  if (state.ruleset !== "hongkong") return null;
+  const player = state.players[seat]!;
+  return chooseRanked(rankDiscards(state, seat, player.concealed, player.melds, legalTiles, style), style, rng)?.tile ?? null;
+}
+
+/* The claim worth making, or null to pass. The claimed hand is valued after its best discard
+ * against the hand as held. */
+export function hongKongClaim(
+  state: GameState,
+  seat: Seat,
+  claims: Extract<Action, { type: "claim" }>[],
+  style: HongKongStyle = DEFAULT_HONGKONG_STYLE,
+  rng: () => number = Math.random,
+): Extract<Action, { type: "claim" }> | null {
+  if (state.ruleset !== "hongkong" || !state.lastDiscard) return null;
+  const player = state.players[seat]!;
+  const claimed = state.lastDiscard.tile;
+
+  const heldCtx = makeContext(state, seat, player.concealed, player.melds, style);
+  const held = handValue(heldCtx, player.concealed, null, readPlans(heldCtx, player.concealed), () => currentWaits(state, seat));
+
+  let choice: Extract<Action, { type: "claim" }> | null = null;
+  let bestValue = held * style.claimRatio;
+  for (const claim of claims) {
+    if (claim.meld.length !== 3) continue;
+    const concealed = Uint8Array.from(player.concealed);
+    let usedClaimed = false;
+    for (const tile of claim.meld) {
+      if (tile === claimed && !usedClaimed) usedClaimed = true;
+      else concealed[tile]!--;
+    }
+    const meld: MeldedSet = { kind: claim.meld[0] === claim.meld[1] ? "peng" : "chi", tiles: claim.meld, exposed: true };
+    const legal = Array.from({ length: TILE_TYPE_COUNT }, (_, tile) => tile).filter((tile) => concealed[tile]! > 0);
+    const top = best(rankDiscards(state, seat, concealed, [...player.melds, meld], legal, style));
+    if (top && top.value > bestValue) {
+      bestValue = top.value;
+      choice = claim;
+    }
+  }
+  return choice !== null && rng() < style.claimMissRate ? null : choice;
+}
