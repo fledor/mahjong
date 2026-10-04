@@ -1,6 +1,8 @@
-import { applyAction, autoActingSeats, getLegalActions, scoreWinner, type GameState, type Seat } from "@mahjong/rules-engine";
+import { applyAction, autoActingSeats, canCompleteWenzhouHand, fullHandCounts, getLegalActions, scoreWinner, type GameState, type Seat } from "@mahjong/rules-engine";
 import { describe, expect, it } from "vitest";
-import { TUTORIAL_MIN_FAN, TUTORIAL_STEPS, createTutorialGame, forLayout, matchesTutorialStep, playerMustAct, tutorialBotAction } from "./tutorial";
+import { forLayout, matchesTutorialStep, playerMustAct, tutorialBotAction, type TutorialScript } from "./tutorial";
+import { HONGKONG_TUTORIAL, TUTORIAL_MIN_FAN } from "./tutorials/hongkong";
+import { WENZHOU_TUTORIAL } from "./tutorials/wenzhou";
 
 function runBots(game: GameState): GameState {
   let steps = 0;
@@ -12,17 +14,17 @@ function runBots(game: GameState): GameState {
   return game;
 }
 
-describe("tutorial script", () => {
+describe("Hong Kong tutorial script", () => {
   it("opens on the player's discard with the flower already replaced", () => {
-    const game = createTutorialGame();
+    const game = HONGKONG_TUTORIAL.createGame();
     expect(game.phase).toBe("discard");
     expect(game.current).toBe(0);
     expect(game.players[0]!.flowers).toEqual([38]);
   });
 
   it("offers each expected action exactly when its step is reached and ends in a qualifying win", () => {
-    let game = createTutorialGame();
-    for (const step of TUTORIAL_STEPS) {
+    let game = HONGKONG_TUTORIAL.createGame();
+    for (const step of HONGKONG_TUTORIAL.steps) {
       if (!step.expect || step.expect.type === "labels") continue;
       game = runBots(game);
       const matching = getLegalActions(game, 0).filter((action) => matchesTutorialStep(step, action));
@@ -34,5 +36,57 @@ describe("tutorial script", () => {
     const score = scoreWinner(game)!;
     expect(score.fan).toBeGreaterThanOrEqual(TUTORIAL_MIN_FAN);
     expect(score.entries.map((entry) => entry.name)).toEqual(expect.arrayContaining(["Mixed One Suit", "Flower"]));
+  });
+});
+
+/* Plays the script up to its last expected action and returns that state with the step's actions. */
+function replayToLastAction(script: TutorialScript): GameState {
+  let game = script.createGame();
+  const actionSteps = script.steps.filter((step) => step.expect && step.expect.type !== "labels");
+  actionSteps.forEach((step, index) => {
+    game = runBots(game);
+    const matching = getLegalActions(game, 0).filter((action) => matchesTutorialStep(step, action));
+    expect(matching, forLayout(step.text, "desktop")).toHaveLength(1);
+    if (index < actionSteps.length - 1) game = applyAction(game, 0, matching[0]!);
+  });
+  return game;
+}
+
+describe("Wenzhou tutorial script", () => {
+  it("opens on the player's discard with the joker revealed and no flowers", () => {
+    const game = WENZHOU_TUTORIAL.createGame();
+    expect(game.phase).toBe("discard");
+    expect(game.current).toBe(0);
+    expect(game.ruleset === "wenzhou" && game.wenzhou.jokerTile).toBe(13);
+    expect(game.players[0]!.flowers).toEqual([]);
+    expect(game.ruleset === "wenzhou" && game.wenzhou.rules.simplified).toBe(true);
+  });
+
+  it("offers each expected action exactly when its step is reached and ends in a win", () => {
+    let game = WENZHOU_TUTORIAL.createGame();
+    for (const step of WENZHOU_TUTORIAL.steps) {
+      if (!step.expect || step.expect.type === "labels") continue;
+      game = runBots(game);
+      const matching = getLegalActions(game, 0).filter((action) => matchesTutorialStep(step, action));
+      expect(matching, forLayout(step.text, "desktop")).toHaveLength(1);
+      game = applyAction(game, 0, matching[0]!);
+    }
+    expect(game.phase).toBe("won");
+    expect(game.win).toMatchObject({ seat: 0, type: "hu" });
+  });
+
+  it("waits on the tiles the script names", () => {
+    const game = replayToLastAction(WENZHOU_TUTORIAL);
+    if (game.ruleset !== "wenzhou") throw new Error("expected Wenzhou");
+    const player = game.players[0]!;
+    const winsWith = (tile: number) => {
+      const counts = Array.from(fullHandCounts({ ...player, melds: [] }));
+      counts[tile]!++;
+      return canCompleteWenzhouHand(counts, 5 - player.melds.length, game.wenzhou.jokerTile);
+    };
+    const tong = (rank: number) => 17 + rank;
+    const wan = (rank: number) => rank - 1;
+    expect([tong(2), tong(5), wan(6), wan(9)].map(winsWith)).toEqual([true, true, true, true]);
+    expect(winsWith(tong(9))).toBe(false);
   });
 });

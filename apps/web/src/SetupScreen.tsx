@@ -9,6 +9,8 @@ import { PatternTooltip } from "./PatternTooltip";
 import { useGameChrome } from "./gameChrome";
 import { RULESET_LABEL, RULESETS } from "./rulesets";
 import type { GameMode, StartPhase } from "./screens";
+import { hasFinishedBasics } from "./tutorialProgress";
+import { tutorialFor } from "./tutorials";
 import { useMultiplayerGame } from "./useMultiplayerGame";
 
 /* The mode picker, solo settings and online lobby. */
@@ -90,6 +92,8 @@ export function SetupScreen({
     setOnlineNameError(false);
     localStorage.setItem(LAST_NAME_KEY, value);
   };
+  // Other rulesets' tutorials skip the basics, so offer the Hong Kong one first.
+  const [askBasics, setAskBasics] = useState(false);
   // Hide menu content while its background tiles finish despawning.
   const menuHidden = startPhase !== "idle";
   return (
@@ -136,7 +140,10 @@ export function SetupScreen({
                       <button
                         type="button"
                         className={`ruleset-card${ruleset === r.id ? " ruleset-card--selected" : ""}`}
-                        onClick={() => setRuleset(r.id)}
+                        onClick={() => {
+                          setAskBasics(false);
+                          setRuleset(r.id);
+                        }}
                       >
                         <span className="ruleset-card-name">{r.name}</span>
                       </button>
@@ -159,11 +166,15 @@ export function SetupScreen({
                 <button type="button" className="btn-pixel btn-pixel--ghost" onClick={() => setMode("online")}>
                   Play online
                 </button>
-                {ruleset === "hongkong" && (
+                {tutorialFor(ruleset) && (
                   <button
                     type="button"
                     className="btn-pixel btn-pixel--ghost"
                     onClick={() => {
+                      if (ruleset !== "hongkong" && !hasFinishedBasics()) {
+                        setAskBasics(true);
+                        return;
+                      }
                       setMode("tutorial");
                       onStart.tutorial();
                     }}
@@ -172,6 +183,36 @@ export function SetupScreen({
                   </button>
                 )}
               </div>
+              {askBasics && (
+                <div className="setup-card setup-card--modes">
+                  <p className="setup-note">
+                    This tutorial assumes you know the basics from the Hong Kong tutorial: suits, melds, claims and turn order.
+                  </p>
+                  <div className="win-actions">
+                    <button
+                      type="button"
+                      className="btn-pixel"
+                      onClick={() => {
+                        setRuleset("hongkong");
+                        setAskBasics(false);
+                      }}
+                    >
+                      Hong Kong first
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-pixel btn-pixel--ghost"
+                      onClick={() => {
+                        setAskBasics(false);
+                        setMode("tutorial");
+                        onStart.tutorial();
+                      }}
+                    >
+                      Continue
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           ) : (
             <div className="setup-shell-stack">

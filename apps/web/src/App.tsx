@@ -20,6 +20,8 @@ import { isGameActionStep, type TutorialLayout } from "./tutorial";
 import { useDiscardFlash } from "./useDiscardFlash";
 import { HUMAN_SEAT, loadStoredSolo, useGame } from "./useGame";
 import { hasStoredOnlineSession, useMultiplayerGame } from "./useMultiplayerGame";
+import { HONGKONG_TUTORIAL } from "./tutorials/hongkong";
+import { tutorialFor } from "./tutorials";
 import { useTutorial } from "./useTutorial";
 import { useFullscreen, useIsMobile, useOrientationLock, usePortraitLayout } from "./useViewport";
 
@@ -88,7 +90,8 @@ function App() {
   const online = useMultiplayerGame();
   const isMobile = useIsMobile();
   const isPortrait = usePortraitLayout();
-  const tutorial = useTutorial(isMobile);
+  // Falls back to Hong Kong where no script exists; the setup screen offers the tutorial only for scripted rulesets.
+  const tutorial = useTutorial(isMobile, tutorialFor(ruleset) ?? HONGKONG_TUTORIAL);
   const inTutorial = mode === "tutorial";
   // Choosing another ruleset resets both setup screens to its defaults.
   useEffect(() => {

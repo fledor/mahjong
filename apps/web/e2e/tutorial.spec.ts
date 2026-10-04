@@ -60,3 +60,40 @@ test('the tutorial starts with the fan overview closed after a game left it open
   await expect(page.locator('.tutorial-card')).toBeVisible();
   await expect(page.locator('.rules-box')).toHaveCount(0);
 });
+
+test('Wenzhou tutorial asks for the Hong Kong basics first, then plays a scripted hand', async ({ page }, testInfo) => {
+  test.setTimeout(180_000);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Wenzhou', exact: true }).click();
+  await page.getByRole('button', { name: 'Tutorial', exact: true }).click();
+  await expect(page.getByText('assumes you know the basics')).toBeVisible();
+  await page.getByRole('button', { name: 'Hong Kong first', exact: true }).click();
+  await expect(page.getByText('assumes you know the basics')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Wenzhou', exact: true }).click();
+  await page.getByRole('button', { name: 'Tutorial', exact: true }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  const card = page.locator('.tutorial-card');
+  const next = card.getByRole('button', { name: 'Next', exact: true });
+  const advanceUntil = async (text: string) => {
+    await expect(async () => {
+      if (!(await card.textContent())?.includes(text) && (await next.count())) await next.click();
+      await expect(card).toContainText(text, { timeout: 100 });
+    }).toPass({ timeout: 60_000 });
+  };
+  const touch = testInfo.project.use.hasTouch === true;
+  const press = (target: ReturnType<typeof page.locator>) => (touch ? target.tap() : target.click());
+  const discard = (tile: number) => press(page.locator(`:is(.hand-row, .ml-hand-row) [data-tile-id="${tile}"]`).first());
+  await advanceUntil('last tile of the wall');
+  await advanceUntil('called Caishen');
+  await advanceUntil('Discard the North wind');
+  await discard(30);
+  await advanceUntil('Peng it with your two');
+  // The joker gang is offered first; the plain peng is the scripted claim.
+  await press(page.locator(':is(.claim-option, .ml-claim-option)').last());
+  await advanceUntil('Discard the Green Dragon');
+  await discard(32);
+  await advanceUntil('Any discard that completes your hand wins');
+  await press(page.locator(':is(.claim-option, .ml-claim-option)').first());
+  await advanceUntil("That's the basics");
+  await expect(page.getByRole('button', { name: 'Back to menu', exact: true })).toBeVisible();
+});

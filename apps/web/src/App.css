@@ -1886,6 +1886,13 @@
   width: min(460px, 92vw);
 }
 
+.setup-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #e9c586;
+}
+
 /* Anchor tooltips to the option wrapper, including disabled buttons. */
 .ruleset-card-wrap {
   position: relative;
