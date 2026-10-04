@@ -20,6 +20,7 @@ import { seatDisplayName, seatForSide, sideForSeat, WIND_GLYPH } from "./seats";
 import { tileFace } from "./tileArt";
 import { CORNER_RESERVE_WIDTH, MOBILE_HAND_MIN_SCALE, MOBILE_PORTRAIT_HAND_GAP, MOBILE_SHELL_HORIZONTAL_PADDING, SHELL_HORIZONTAL_PADDING, SHELL_VERTICAL_PADDING, useBoardScale } from "./useBoardScale";
 import { captureHandPositions, type HandTilePosition, nearestHandIndex, useTileDrag } from "./useTileDrag";
+import { useSelfPass } from "./useSelfPass";
 import { useCornerFit } from "./useViewport";
 
 /* The desktop and portrait board. Mobile landscape uses MobileLandscapeBoard. */
@@ -201,7 +202,8 @@ export function TableBoard({
     // Keyed on the hand's contents so it fires once per reorder.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game.players[mySeat]?.concealed.join(",")]);
-  const view = boardView(game, mySeat);
+  const [selfPassed, passSelf] = useSelfPass(game);
+  const view = boardView(game, mySeat, selfPassed);
   const { human, handTiles, drawnIndex, isMyTurn, isMyDiscardTurn } = view;
   const wenzhou = game.ruleset === "wenzhou" ? game.wenzhou : null;
   const legalDiscardTiles = tutorial ? tutorial.discardable : view.legalDiscards;
@@ -472,7 +474,7 @@ export function TableBoard({
                     flashH={isMobile ? MOBILE_FLASH_TILE_H : FLASH_TILE_H}
                   />
                 )}
-                {view.hasOptions && <ActionOverlay view={view} game={game} allowPass={!tutorial} dispatch={dispatch} />}
+                {view.hasOptions && <ActionOverlay view={view} game={game} allowPass={!tutorial} onPassSelf={passSelf} dispatch={dispatch} />}
               </div>
             </div>
           </div>

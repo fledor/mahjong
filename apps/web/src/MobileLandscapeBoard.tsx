@@ -12,6 +12,7 @@ import { concealedCount } from "./handUtils";
 import { RULESET_LABEL } from "./rulesets";
 import { seatDisplayName, seatForSide, seatLabel, sideForSeat, turnAnnouncement, WIND_GLYPH } from "./seats";
 import { tileFace } from "./tileArt";
+import { useSelfPass } from "./useSelfPass";
 import { captureHandPositions, type HandTilePosition, nearestHandIndex, useTileDrag } from "./useTileDrag";
 
 const CARD_W = 932;
@@ -132,7 +133,8 @@ export function MobileLandscapeBoard({
   const scale = useCardScale();
   const wenzhou = game.ruleset === "wenzhou" ? game.wenzhou : null;
 
-  const view = boardView(game, mySeat);
+  const [selfPassed, passSelf] = useSelfPass(game);
+  const view = boardView(game, mySeat, selfPassed);
   const { human, handTiles, drawnIndex, isMyTurn, isMyDiscardTurn, isMyFlowerTurn, flowerActions, canMaidi, canDingdi, canZimo, zimoLabel,
     unqualifiedPoints, canFlowerWin, gangActions, gangMelds, claimType, claimActions } = view;
   const passAction = tutorial ? null : view.passAction;
@@ -459,6 +461,11 @@ export function MobileLandscapeBoard({
                       ))}
                     {passAction && (
                       <button type="button" className="ml-claim-pass" onClick={() => dispatch(passAction)}>
+                        PASS
+                      </button>
+                    )}
+                    {!tutorial && view.canPassSelf && (
+                      <button type="button" className="ml-claim-pass" onClick={passSelf}>
                         PASS
                       </button>
                     )}

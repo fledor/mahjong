@@ -45,6 +45,8 @@ export interface BoardView {
   canMaidi: boolean;
   canDingdi: boolean;
   canZimo: boolean;
+  /* A zimo, flower win, or gang is on offer, so the player may decline it. */
+  canPassSelf: boolean;
   /* What a self-draw win would score: fan, MCR points or a Wenzhou tier. */
   zimoLabel: string | null;
   /* MCR qualifying points of a complete hand that cannot yet win. */
@@ -60,7 +62,7 @@ export interface BoardView {
   hasOptions: boolean;
 }
 
-export function boardView(game: GameState, mySeat: Seat): BoardView {
+export function boardView(game: GameState, mySeat: Seat, selfOptionsPassed = false): BoardView {
   const human = game.players[mySeat]!;
   const isMyDiscardTurn = game.phase === "discard" && game.current === mySeat;
   const isMyFlowerTurn = game.phase === "flower" && game.current === mySeat;
@@ -77,8 +79,9 @@ export function boardView(game: GameState, mySeat: Seat): BoardView {
   const mcrScore = game.ruleset === "mcr" && isMyDiscardTurn && game.drewThisTurn
     ? prospectiveMcrScore(game, mySeat, human, true, game.lastDraw)
     : null;
-  const canZimo = isMyDiscardTurn && has("zimo");
-  const gangActions = isMyDiscardTurn ? legal.filter((a) => a.type === "gang") : [];
+  const selfOptions = isMyDiscardTurn && !selfOptionsPassed;
+  const canZimo = selfOptions && has("zimo");
+  const gangActions = selfOptions ? legal.filter((a) => a.type === "gang") : [];
   const claimActions = claim ? legal.filter((a) => a.type === "claim") : [];
   const view: BoardView = {
     human,
@@ -95,7 +98,8 @@ export function boardView(game: GameState, mySeat: Seat): BoardView {
     canZimo,
     zimoLabel: !canZimo ? null : zimoLabel(game, mySeat, mcrScore?.qualifyingPoints ?? null),
     unqualifiedPoints: mcrScore && !mcrScore.canWin ? mcrScore.qualifyingPoints : null,
-    canFlowerWin: isMyDiscardTurn && has("flower-win"),
+    canFlowerWin: selfOptions && has("flower-win"),
+    canPassSelf: canZimo || gangActions.length > 0 || (selfOptions && has("flower-win")),
     gangActions,
     gangMelds: gangActions.map((a) => gangTiles(game, mySeat, a)),
     claimType: claim?.type ?? null,

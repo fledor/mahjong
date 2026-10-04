@@ -10,11 +10,13 @@ export function ActionOverlay({
   view,
   game,
   allowPass,
+  onPassSelf,
   dispatch,
 }: {
   view: BoardView;
   game: GameState;
   allowPass: boolean;
+  onPassSelf: () => void;
   dispatch: (action: Action) => void;
 }) {
   const { canZimo, zimoLabel, canFlowerWin, flowerActions, unqualifiedPoints, gangActions, gangMelds, claimActions, claimType, canMaidi, canDingdi } = view;
@@ -149,6 +151,11 @@ export function ActionOverlay({
                 )}
               {myClaim && passAction && (
                 <button type="button" className="btn-pixel btn-pixel--ghost" onClick={() => dispatch(passAction)}>
+                  Pass
+                </button>
+              )}
+              {allowPass && view.canPassSelf && (
+                <button type="button" className="btn-pixel btn-pixel--ghost" onClick={onPassSelf}>
                   Pass
                 </button>
               )}

@@ -1,7 +1,7 @@
 import "./App.css";
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import { defaultMatchConfig, type MatchConfig } from "@mahjong/protocol";
-import { clampBotLevel, type Ruleset, type Seat, type TileId } from "@mahjong/rules-engine";
+import { type Ruleset, type Seat, type TileId } from "@mahjong/rules-engine";
 import { MahjongSlots } from "./MahjongSlots";
 import { MobileLandscapeBoard } from "./MobileLandscapeBoard";
 import { ConfirmLeaveOverlay, InfoOverlay, RotateFullscreenOverlay } from "./Overlays";
@@ -95,7 +95,7 @@ function App() {
   const inTutorial = mode === "tutorial";
   // Choosing another ruleset resets both setup screens to its defaults.
   useEffect(() => {
-    const apply = (c: MatchConfig) => (c.ruleset === ruleset ? c : { ...defaultMatchConfig(ruleset), botLevel: clampBotLevel(ruleset, c.botLevel) });
+    const apply = (c: MatchConfig) => (c.ruleset === ruleset ? c : defaultMatchConfig(ruleset));
     solo.setConfig(apply);
     online.setConfig(apply);
     // eslint-disable-next-line react-hooks/exhaustive-deps

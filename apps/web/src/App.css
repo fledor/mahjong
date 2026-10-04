@@ -2642,7 +2642,7 @@
   }
 }
 
-.info-card-body p {
+.info-card-body p:not(.pattern-tooltip-desc) {
   font-size: 0.85rem;
   line-height: 1.6;
   margin: 0 0 0.9rem;
