@@ -97,3 +97,38 @@ test('Wenzhou tutorial asks for the Hong Kong basics first, then plays a scripte
   await advanceUntil("That's the basics");
   await expect(page.getByRole('button', { name: 'Back to menu', exact: true })).toBeVisible();
 });
+
+test('MCR tutorial replaces a flower, falls short of 8 points once, then wins', async ({ page }, testInfo) => {
+  test.setTimeout(180_000);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'MCR', exact: true }).click();
+  await page.getByRole('button', { name: 'Tutorial', exact: true }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  const card = page.locator('.tutorial-card');
+  const next = card.getByRole('button', { name: 'Next', exact: true });
+  const advanceUntil = async (text: string) => {
+    await expect(async () => {
+      if (!(await card.textContent())?.includes(text) && (await next.count())) await next.click();
+      await expect(card).toContainText(text, { timeout: 100 });
+    }).toPass({ timeout: 60_000 });
+  };
+  const touch = testInfo.project.use.hasTouch === true;
+  const press = (target: ReturnType<typeof page.locator>) => (touch ? target.tap() : target.click());
+  const discard = (tile: number) => press(page.locator(`:is(.hand-row, .ml-hand-row) [data-tile-id="${tile}"]`).first());
+  await advanceUntil('Replace it');
+  await press(page.getByRole('button', { name: /^replace$/i }));
+  await advanceUntil('Discard the North wind');
+  await discard(30);
+  await advanceUntil('Peng it');
+  await press(page.locator(':is(.claim-option, .ml-claim-option)').first());
+  await advanceUntil('Discard the Green Dragon');
+  await discard(32);
+  await advanceUntil('worth only 7 points');
+  await expect(page.locator('.mcr-qualification')).toContainText('7/8');
+  await discard(7);
+  await advanceUntil('Claim it');
+  await press(page.locator(':is(.claim-option, .ml-claim-option)').first());
+  await advanceUntil('make 8');
+  await advanceUntil("That's the basics");
+  await expect(page.getByRole('button', { name: 'Back to menu', exact: true })).toBeVisible();
+});

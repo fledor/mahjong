@@ -1,7 +1,8 @@
-import { applyAction, autoActingSeats, canCompleteWenzhouHand, fullHandCounts, getLegalActions, scoreWinner, type GameState, type Seat } from "@mahjong/rules-engine";
+import { applyAction, autoActingSeats, canCompleteWenzhouHand, fullHandCounts, getLegalActions, prospectiveMcrScore, scoreMcrWinner, scoreWinner, type GameState, type Seat } from "@mahjong/rules-engine";
 import { describe, expect, it } from "vitest";
 import { forLayout, matchesTutorialStep, playerMustAct, tutorialBotAction, type TutorialScript } from "./tutorial";
 import { HONGKONG_TUTORIAL, TUTORIAL_MIN_FAN } from "./tutorials/hongkong";
+import { MCR_TUTORIAL } from "./tutorials/mcr";
 import { WENZHOU_TUTORIAL } from "./tutorials/wenzhou";
 
 function runBots(game: GameState): GameState {
@@ -88,5 +89,48 @@ describe("Wenzhou tutorial script", () => {
     const wan = (rank: number) => rank - 1;
     expect([tong(2), tong(5), wan(6), wan(9)].map(winsWith)).toEqual([true, true, true, true]);
     expect(winsWith(tong(9))).toBe(false);
+  });
+});
+
+describe("MCR tutorial script", () => {
+  it("opens on the player's flower replacement", () => {
+    const game = MCR_TUTORIAL.createGame();
+    expect(game.phase).toBe("flower");
+    expect(getLegalActions(game, 0).map((action) => action.type)).toEqual(["replace-flower", "discard-flower"]);
+  });
+
+  it("offers each expected action exactly when its step is reached", () => {
+    let game = MCR_TUTORIAL.createGame();
+    for (const step of MCR_TUTORIAL.steps) {
+      if (!step.expect || step.expect.type === "labels") continue;
+      game = runBots(game);
+      const matching = getLegalActions(game, 0).filter((action) => matchesTutorialStep(step, action));
+      expect(matching, forLayout(step.text, "desktop")).toHaveLength(1);
+      game = applyAction(game, 0, matching[0]!);
+    }
+    expect(game.phase).toBe("won");
+    expect(game.win).toMatchObject({ seat: 0, type: "hu", discarder: 1 });
+    const score = scoreMcrWinner(game)!;
+    expect(score.canWin).toBe(true);
+    expect(score.qualifyingPoints).toBe(8);
+    expect(score.flowerPoints).toBe(1);
+    expect(score.entries.map((entry) => entry.name)).toEqual(expect.arrayContaining(["Half Flush", "Dragon Peng", "Flower Tiles"]));
+  });
+
+  it("draws a complete hand that falls short of 8 points before the winning wait", () => {
+    let game = MCR_TUTORIAL.createGame();
+    for (const step of MCR_TUTORIAL.steps) {
+      if (!step.expect || step.expect.type === "labels") continue;
+      game = runBots(game);
+      if (step.expect.type === "discard" && game.drewThisTurn && game.lastDraw === 7) {
+        const drawn = prospectiveMcrScore(game, 0, game.players[0]!, true, game.lastDraw)!;
+        expect(drawn.qualifyingPoints).toBe(7);
+        expect(drawn.canWin).toBe(false);
+        expect(getLegalActions(game, 0).some((action) => action.type === "zimo")).toBe(false);
+        return;
+      }
+      game = applyAction(game, 0, getLegalActions(game, 0).find((action) => matchesTutorialStep(step, action))!);
+    }
+    throw new Error("the script never reached the 7-point draw");
   });
 });

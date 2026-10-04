@@ -26,7 +26,7 @@ export interface TutorialStep {
   /* Labelled tile groups drawn in the card. */
   example?: { label: string; tiles: TileId[] }[];
   /* The player's required action, with the exact meld when a claim offers several; steps without one advance with Next. */
-  expect?: { type: "discard"; tile: TileId } | { type: "claim"; meld?: TileId[] } | { type: "labels" };
+  expect?: { type: "discard"; tile: TileId } | { type: "claim"; meld?: TileId[] } | { type: "replace-flower" } | { type: "labels" };
   /* Moves the card out of the centre when the step points there. */
   placement?: "aside";
   /* Skips the step where the element it explains does not exist. */
@@ -59,6 +59,7 @@ export interface TutorialScript {
 export function matchesTutorialStep(step: TutorialStep, action: Action): boolean {
   if (!step.expect) return false;
   if (step.expect.type === "discard") return action.type === "discard" && action.tile === step.expect.tile;
+  if (step.expect.type === "replace-flower") return action.type === "replace-flower";
   if (step.expect.type !== "claim" || action.type !== "claim") return false;
   const wanted = step.expect.meld;
   return !wanted || (wanted.length === action.meld.length && [...wanted].sort().join() === [...action.meld].sort().join());

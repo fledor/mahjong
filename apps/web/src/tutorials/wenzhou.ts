@@ -51,9 +51,8 @@ const STEPS: TutorialStep[] = [
     example: [{ label: "Chi", tiles: [wan(7), wan(8), JOKER] }, { label: "Peng", tiles: [XI, XI, JOKER] }],
   },
   {
-    text: "You drew the White Dragon, called Caishen. It is wild too, but only as the joker's identity, here the 5 of bamboo. With your 4 and 6 of bamboo it makes a chi.",
+    text: "You drew the White Dragon, called Caishen. It is wild only as the joker's identity, here the 5 of bamboo, so it completes your 4 and 6 of bamboo.",
     highlight: [BAI, tiao(4), tiao(6)],
-    example: [{ label: "Chi", tiles: [tiao(4), BAI, tiao(6)] }],
   },
   { text: "You can hold several jokers, and a discarded joker can be claimed like any other tile." },
   { text: "The info button has a Joker topic and the full rules.", ring: INFO_BUTTON },
@@ -83,7 +82,7 @@ const STEPS: TutorialStep[] = [
   },
   { text: "You won! The joker and Caishen filled the gaps.", ring: ".win-hand" },
   {
-    text: "In this setup every win simply counts toward the table's tally. Settings add scoring tiers, joker bounties and more.",
+    text: "Every win counts toward the table's tally. Settings add scoring tiers, joker bounties and more.",
     ring: ".win-card .win-score",
   },
   { text: "That's the basics. Play a solo game, or head back to the menu.", target: ".win-card .win-actions", finish: true },
