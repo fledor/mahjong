@@ -93,10 +93,15 @@ describe("tile catch", () => {
       { kind: "chi" as const, tiles: [18, 19, 20] },
       { kind: "peng" as const, tiles: [4, 4, 4] },
     ];
-    const plain = evaluateCatchHand(melds, 13, 13, []);
-    const withFlowers = evaluateCatchHand(melds, 13, 13, [34, 35]);
+    const plain = evaluateCatchHand(melds, 13, []);
+    const withFlowers = evaluateCatchHand(melds, 13, [34, 35]);
     expect(withFlowers.mcr!.points).toBe(plain.mcr!.points + 2);
     expect(withFlowers.hongKong!.fan).toBeGreaterThan(plain.hongKong!.fan as number);
+  });
+  it("scores collected melds as exposed, not concealed", () => {
+    const { state } = pickAll([0, 1, 2, 9, 10, 11, 18, 19, 20, 4, 4, 4, 13, 13]);
+    const names = [...state.win!.mcr!.entries.map(entry => entry.name), ...state.win!.hongKong!.names];
+    expect(names.filter(name => /concealed/i.test(name))).toEqual([]);
   });
   it("scores a gang hand", () => {
     const win = evaluateCatchHand(
@@ -106,7 +111,6 @@ describe("tile catch", () => {
         { kind: "chi", tiles: [9, 10, 11] },
         { kind: "peng", tiles: [18, 18, 18] },
       ],
-      13,
       13,
       [],
     );

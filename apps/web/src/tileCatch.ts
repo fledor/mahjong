@@ -130,7 +130,7 @@ export function selectTile(previous: CatchState, pick: SelectedTile, now: number
     const pairEntries = pairTiles.length >= 2 ? pairTiles.slice(0, 2) : other ? next.selected.filter(entry => entry.tile === other.tile).slice(0, 2) : null;
     if (pairEntries) {
       consumed.push(...pairEntries.map(entry => entry.slot));
-      const win = evaluateCatchHand(next.melds, pairEntries[0]!.tile, tile, next.flowers);
+      const win = evaluateCatchHand(next.melds, pairEntries[0]!.tile, next.flowers);
       return { state: { ...next, selected: next.selected.filter(entry => !pairEntries.includes(entry)), biased: [], win }, consumed };
     }
   }
@@ -143,15 +143,12 @@ export function dropSelected(state: CatchState, slot: number, cycle: number): Ca
   return selected.length === state.selected.length ? state : { ...state, selected, biased: state.biased.filter(keep) };
 }
 
-export function evaluateCatchHand(melds: CatchMeld[], pair: TileId, lastTile: TileId, flowers: TileId[]): CatchWin {
+/* Collected melds count as exposed, as if claimed; only the pair stays concealed. */
+export function evaluateCatchHand(melds: CatchMeld[], pair: TileId, flowers: TileId[]): CatchWin {
   const concealed = new Uint8Array(34);
-  const fixed: FixedMeld[] = [];
-  for (const meld of melds) {
-    if (meld.kind === "gang") fixed.push({ kind: "gang", tiles: meld.tiles, exposed: false });
-    else for (const tile of meld.tiles) concealed[tile]!++;
-  }
   concealed[pair]! += 2;
-  const winningTile = concealed[lastTile]! > 0 ? lastTile : pair;
+  const fixed: FixedMeld[] = melds.map(meld => ({ kind: meld.kind, tiles: meld.tiles, exposed: true }));
+  const winningTile = pair;
   const mcr = scoreMcrHand({
     concealed,
     melds: fixed,
