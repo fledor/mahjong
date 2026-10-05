@@ -2,6 +2,7 @@ import { Fragment, type ReactNode, useCallback, useEffect, useRef, useState } fr
 import type { MatchConfig } from "@mahjong/protocol";
 import type { Ruleset } from "@mahjong/rules-engine";
 import { AmbientTileLayer } from "./AmbientTileLayer";
+import { CatchStrip } from "./CatchStrip";
 import { MatchConfigFields } from "./MatchSettings";
 import { LAST_NAME_KEY, NameField, OnlineLobby, RoomCodeDisplay } from "./OnlineLobby";
 import { AboutOverlay } from "./Overlays";
@@ -12,6 +13,7 @@ import type { GameMode, StartPhase } from "./screens";
 import { hasFinishedBasics } from "./tutorialProgress";
 import { tutorialFor } from "./tutorials";
 import { useMultiplayerGame } from "./useMultiplayerGame";
+import { useTileCatch } from "./useTileCatch";
 
 /* The mode picker, solo settings and online lobby. */
 export function SetupScreen({
@@ -54,10 +56,12 @@ export function SetupScreen({
 }) {
   const { muted, toggleMuted } = useGameChrome();
   const [aboutOpen, setAboutOpen] = useState(false);
+  const tileCatch = useTileCatch();
   const [hoveredRuleset, setHoveredRuleset] = useState<Ruleset | null>(null);
   const rulesetName = RULESET_LABEL[ruleset];
   // Measure the content footprint so ambient tiles avoid the menu.
   const menuContentRef = useRef<HTMLDivElement>(null);
+  const topControlsRef = useRef<HTMLDivElement>(null);
   // Align About with the centered brand box in phone landscape using its measured position.
   const brandBoxElRef = useRef<HTMLDivElement | null>(null);
   const brandBoxObserverRef = useRef<ResizeObserver | null>(null);
@@ -100,8 +104,11 @@ export function SetupScreen({
       <div className="app-shell">
         <div className="crt-overlay" />
         <div className="vignette-overlay" />
-        {!isMobile && <AmbientTileLayer forceDespawn={startPhase === "despawning"} avoidRef={menuContentRef} />}
-        <div className="top-right-controls">
+        {!isMobile && <AmbientTileLayer forceDespawn={startPhase === "despawning"} avoidRefs={[menuContentRef, topControlsRef]} catching={tileCatch.catching} />}
+        {!isMobile && startPhase === "idle" && (tileCatch.state.melds.length > 0 || tileCatch.state.flowers.length > 0 || tileCatch.state.win) && (
+          <CatchStrip state={tileCatch.state} best={tileCatch.best} onClear={tileCatch.clear} />
+        )}
+        <div className="top-right-controls" ref={topControlsRef}>
           <button type="button" className="about-button" onClick={toggleMuted}>
             {muted ? "Muted" : "Sound"}
           </button>

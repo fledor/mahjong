@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "re
 import type { TileId } from "@mahjong/rules-engine";
 import { Tile } from "./Tile";
 import { tileFace } from "./tileArt";
+import { gapScale, type SelectedTile } from "./tileCatch";
 const AMBIENT_TILE_W = 30;
 
 const AMBIENT_TILE_H = 42;
@@ -90,18 +91,49 @@ function randomPosInSlot(slot: AmbientSlot): { left: number; top: number } {
 // Forced disassembly must finish within the menu's despawn transition.
 const AMBIENT_FORCED_DESPAWN_MS = 150;
 
+const AMBIENT_CAUGHT_DISASSEMBLE_MS = 120;
+
+// Past this point most cells have covered the tile again, so it no longer looks clickable.
+const AMBIENT_GRACE_FRACTION = 0.6;
+
+/* Hooks for catching tiles; the layer behaves as plain decoration without them. */
+export interface AmbientCatch {
+  /* Returns the slots whose tiles were collected and should disappear. */
+  onSelect: (pick: SelectedTile) => number[];
+  onGone: (slot: number, cycle: number) => void;
+  pickTile: (onScreen: readonly TileId[]) => TileId;
+  selected: readonly { slot: number; cycle: number }[];
+  boosted: boolean;
+}
+
 /* Reveal and cover individual cells to assemble a tile without fading the whole face. */
 function AmbientTile({
   slot,
+  index,
   forceDespawn,
   checkOverlap,
+  catching,
+  onPick,
+  getOnScreen,
+  onShow,
+  onRegister,
 }: {
   slot: AmbientSlot;
+  index: number;
   forceDespawn: boolean;
+  catching?: AmbientCatch;
+  onPick: (cycle: number, tile: TileId) => void;
+  /* Tiles shown by the other slots, so spawns respect how many copies exist. */
+  getOnScreen: () => TileId[];
+  onShow: (tile: TileId | null) => void;
+  /* Lets the layer collect this tile when another tile's click completes a meld. */
+  onRegister: (collect: (() => void) | null) => void;
   /* Read overlap checks through a ref so menu geometry changes do not restart the animation. */
   checkOverlap: (pos: { left: number; top: number }) => boolean;
 }) {
   const [phase, setPhase] = useState<"in" | "hold" | "out" | "gap">("gap");
+  const [cycle, setCycle] = useState(0);
+  const [grace, setGrace] = useState(false);
   const [tile, setTile] = useState<TileId>(randomAmbientTile);
   const [pos, setPos] = useState(() => randomPosInSlot(slot));
   const [delays, setDelays] = useState(() => randomCellDelays(AMBIENT_ASSEMBLE_RANGE[1]));
@@ -110,9 +142,26 @@ function AmbientTile({
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   // Keep the latest overlap measurement without restarting the animation effect.
   const checkOverlapRef = useRef(checkOverlap);
+  const catchingRef = useRef(catching);
+  const tileRef = useRef(tile);
+  const cycleRef = useRef(cycle);
+  const graceRef = useRef(grace);
+  const onRegisterRef = useRef(onRegister);
+  const getOnScreenRef = useRef(getOnScreen);
+  const onShowRef = useRef(onShow);
+  // Set by the animation effect so a click can restart the cycle it owns.
+  const catchNowRef = useRef<() => void>(() => {});
+  const rescheduleRef = useRef<() => void>(() => {});
   useLayoutEffect(() => {
     phaseRef.current = phase;
     checkOverlapRef.current = checkOverlap;
+    catchingRef.current = catching;
+    tileRef.current = tile;
+    cycleRef.current = cycle;
+    graceRef.current = grace;
+    onRegisterRef.current = onRegister;
+    getOnScreenRef.current = getOnScreen;
+    onShowRef.current = onShow;
   });
 
   useEffect(() => {
@@ -134,13 +183,19 @@ function AmbientTile({
       return null;
     }
 
+    const nextGapMs = () => randomPhaseMs(AMBIENT_GAP_RANGE) * gapScale(catchingRef.current?.boosted ?? false);
+
     function startCycle() {
       const nextPos = pickPos();
       if (!nextPos) {
         after(500, startCycle);
         return;
       }
-      setTile(randomAmbientTile());
+      const nextTile = catchingRef.current?.pickTile(getOnScreenRef.current()) ?? randomAmbientTile();
+      onShowRef.current(nextTile);
+      setTile(nextTile);
+      setCycle(value => value + 1);
+      setGrace(false);
       setPos(nextPos);
       const assembleMs = randomPhaseMs(AMBIENT_ASSEMBLE_RANGE);
       setDelays(randomCellDelays(assembleMs));
@@ -154,14 +209,35 @@ function AmbientTile({
       after(outAt, () => {
         setDelays(randomCellDelays(disassembleMs));
         setPhase("out");
+        setGrace(true);
       });
+      after(outAt + disassembleMs * AMBIENT_GRACE_FRACTION, () => setGrace(false));
 
       const gapAt = outAt + disassembleMs + AMBIENT_CELL_TRANSITION_MS;
       after(gapAt, () => setPhase("gap"));
 
-      after(gapAt + randomPhaseMs(AMBIENT_GAP_RANGE), startCycle);
+      after(gapAt + nextGapMs(), startCycle);
     }
-    after(randomPhaseMs(AMBIENT_GAP_RANGE), startCycle);
+    after(nextGapMs(), startCycle);
+
+    // Between tiles, the only pending timer is the next spawn, so it can be replaced.
+    rescheduleRef.current = () => {
+      if (phaseRef.current !== "gap") return;
+      timersRef.current.forEach(clearTimeout);
+      timersRef.current = [];
+      after(nextGapMs(), startCycle);
+    };
+
+    catchNowRef.current = () => {
+      timersRef.current.forEach(clearTimeout);
+      timersRef.current = [];
+      const gapAt = AMBIENT_CAUGHT_DISASSEMBLE_MS + AMBIENT_CELL_TRANSITION_MS;
+      setDelays(randomCellDelays(AMBIENT_CAUGHT_DISASSEMBLE_MS));
+      setPhase("out");
+      setGrace(false);
+      after(gapAt, () => setPhase("gap"));
+      after(gapAt + nextGapMs(), startCycle);
+    };
 
     return () => {
       cancelled = true;
@@ -169,6 +245,22 @@ function AmbientTile({
       timersRef.current = [];
     };
   }, [slot]);
+
+  const boosted = catching?.boosted ?? false;
+  useEffect(() => {
+    if (boosted) rescheduleRef.current();
+  }, [boosted]);
+
+  useEffect(() => {
+    onRegisterRef.current(() => catchNowRef.current());
+    return () => onRegisterRef.current(null);
+  }, []);
+
+  useEffect(() => {
+    if (phase !== "gap") return;
+    onShowRef.current(null);
+    if (cycleRef.current > 0) catchingRef.current?.onGone(index, cycleRef.current);
+  }, [phase, index]);
 
   // Interrupt visible tiles with a short disassembly when starting the game.
   useEffect(() => {
@@ -184,9 +276,16 @@ function AmbientTile({
   }, [forceDespawn]);
 
   const revealed = phase === "in" || phase === "hold";
+  const catchable = catching !== undefined && (phase === "hold" || (phase === "out" && grace));
+  const selected = catching?.selected.some(entry => entry.slot === index && entry.cycle === cycle) ?? false;
 
   return (
-    <div className="ambient-tile" style={{ left: `${pos.left}%`, top: `${pos.top}%` }}>
+    <div
+      className={`ambient-tile${catchable ? " ambient-tile--catchable" : ""}${selected ? " ambient-tile--selected" : ""}`}
+      style={{ left: `${pos.left}%`, top: `${pos.top}%` }}
+      role="presentation"
+      onClick={catchable ? () => onPick(cycle, tile) : undefined}
+    >
       {/* Apply desaturation to the wrapper; a filter on the tile changes the containing block for
        * its fixed-background cover cells. */}
       <div className="ambient-tile-face">
@@ -223,31 +322,51 @@ function AmbientTile({
 /* Measure the menu's footprint so background tiles cannot spawn beneath its translucent cards. */
 export function AmbientTileLayer({
   forceDespawn = false,
-  avoidRef,
+  avoidRefs = [],
+  catching,
 }: {
   forceDespawn?: boolean;
-  avoidRef?: RefObject<HTMLElement | null>;
+  avoidRefs?: RefObject<HTMLElement | null>[];
+  catching?: AmbientCatch;
 }) {
   const layerRef = useRef<HTMLDivElement>(null);
+  const collectors = useRef(new Map<number, () => void>());
+  const shown = useRef(new Map<number, TileId>());
+  const pick = (slot: number, cycle: number, tile: TileId) => {
+    if (!catching) return;
+    for (const consumed of catching.onSelect({ slot, cycle, tile })) collectors.current.get(consumed)?.();
+  };
   // Measure on each attempt because the visible menu card can change without a viewport resize.
   const checkOverlap = (pos: { left: number; top: number }): boolean => {
     const layerEl = layerRef.current;
-    const avoidEl = avoidRef?.current;
-    if (!layerEl || !avoidEl) return false;
+    if (!layerEl) return false;
     const layerRect = layerEl.getBoundingClientRect();
-    const avoidRect = avoidEl.getBoundingClientRect();
     if (layerRect.width === 0 || layerRect.height === 0) return false;
     const tileLeft = layerRect.left + (pos.left / 100) * layerRect.width - AMBIENT_COVER_MARGIN;
     const tileTop = layerRect.top + (pos.top / 100) * layerRect.height - AMBIENT_COVER_MARGIN;
     const tileRight = tileLeft + AMBIENT_COVER_W;
     const tileBottom = tileTop + AMBIENT_COVER_H;
-    return tileLeft < avoidRect.right && tileRight > avoidRect.left && tileTop < avoidRect.bottom && tileBottom > avoidRect.top;
+    return avoidRefs.some(ref => {
+      const avoidRect = ref.current?.getBoundingClientRect();
+      return avoidRect !== undefined && tileLeft < avoidRect.right && tileRight > avoidRect.left && tileTop < avoidRect.bottom && tileBottom > avoidRect.top;
+    });
   };
 
   return (
     <div className="ambient-layer" ref={layerRef}>
       {AMBIENT_SLOTS.map((slot, i) => (
-        <AmbientTile key={i} slot={slot} forceDespawn={forceDespawn} checkOverlap={checkOverlap} />
+        <AmbientTile
+          key={i}
+          slot={slot}
+          index={i}
+          forceDespawn={forceDespawn}
+          checkOverlap={checkOverlap}
+          catching={catching}
+          onPick={(cycle, tile) => pick(i, cycle, tile)}
+          getOnScreen={() => [...shown.current].filter(([slotIndex]) => slotIndex !== i).map(([, tile]) => tile)}
+          onShow={tile => (tile === null ? shown.current.delete(i) : shown.current.set(i, tile))}
+          onRegister={collect => (collect ? collectors.current.set(i, collect) : collectors.current.delete(i))}
+        />
       ))}
     </div>
   );

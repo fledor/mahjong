@@ -140,7 +140,7 @@ export function PortalTooltip({ children, style }: { children: ReactNode; style?
   );
 }
 
-export function WinningPatternTooltip(info: PatternInfo) {
+export function WinningPatternTooltip({ className = "", ...info }: PatternInfo & { className?: string }) {
   const anchorRef = useRef<HTMLSpanElement>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState<CSSProperties>({ visibility: "hidden" });
@@ -194,7 +194,7 @@ export function WinningPatternTooltip(info: PatternInfo) {
   return <>
     <span ref={anchorRef} hidden />
     {createPortal(
-      <div ref={tooltipRef} role="tooltip" className="pattern-tooltip pattern-tooltip--winning" style={position}>
+      <div ref={tooltipRef} role="tooltip" className={`pattern-tooltip pattern-tooltip--winning ${className}`} style={position}>
         <PatternContent {...info} />
       </div>,
       document.body,

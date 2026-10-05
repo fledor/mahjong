@@ -62,10 +62,10 @@ function play(bufferPromise: Promise<AudioBuffer | null>, volume: number): void 
     .catch(() => {});
 }
 
-export function playDiscardSound(): void {
-  play(discardBuffer, DISCARD_VOLUME);
+export function playDiscardSound(volumeScale = 1): void {
+  play(discardBuffer, DISCARD_VOLUME * volumeScale);
 }
 
-export function playClickSound(): void {
-  play(clickBuffer, CLICK_VOLUME);
+export function playClickSound(volumeScale = 1): void {
+  play(clickBuffer, CLICK_VOLUME * volumeScale);
 }

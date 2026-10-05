@@ -11,7 +11,7 @@
   display: flex;
   flex-direction: column;
   background: radial-gradient(120% 90% at 50% 38%, #3a2617 0%, #241810 45%, #150e09 100%);
-  font-family: "Noto Serif SC", Georgia, serif;
+  font-family: "Silkscreen", "Noto Serif SC", monospace;
   color: #e9d8b8;
   box-sizing: border-box;
   padding: 10px 34px 16px;
@@ -3683,4 +3683,143 @@
   right: calc(8px + env(safe-area-inset-right, 0px));
   bottom: 8px;
   width: min(300px, 36vw);
+}
+
+/* --- Caught background tiles --- */
+
+/* Let clicks reach the ambient tiles behind the menu; only the menu content takes them. */
+.setup-shell {
+  pointer-events: none;
+}
+
+.setup-shell-content {
+  pointer-events: auto;
+}
+
+.ambient-tile--catchable {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.ambient-tile--catchable .ambient-tile-grid {
+  pointer-events: none;
+}
+
+.ambient-tile--catchable:hover .ambient-tile-face {
+  filter: grayscale(0.8) brightness(0.68);
+  opacity: 0.65;
+}
+
+.ambient-tile--selected .ambient-tile-face {
+  filter: grayscale(0.8) brightness(0.68);
+  opacity: 0.65;
+}
+
+.catch-strip {
+  position: absolute;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 30px 12px 14px;
+  max-width: calc(100% - 40px);
+  border: 2px solid #6a4a2c;
+  background: rgba(14, 9, 5, 0.92);
+  box-shadow: 0 3px 0 #2a1b10, inset 0 0 0 1px rgba(233, 197, 134, 0.06);
+  font-family: "Silkscreen", monospace;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  animation: catch-strip-in 250ms steps(4);
+}
+
+.catch-strip--won {
+  border-color: #e8a33d;
+}
+
+.catch-hand {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.catch-meld {
+  display: flex;
+  gap: 2px;
+}
+
+.catch-flowers {
+  padding-left: 10px;
+  border-left: 2px solid rgba(233, 197, 134, 0.22);
+}
+
+.catch-result {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: center;
+}
+
+.catch-result strong {
+  color: #e8a33d;
+  font-weight: normal;
+}
+
+.catch-best {
+  opacity: 0.7;
+}
+
+.catch-clear {
+  position: absolute;
+  top: 2px;
+  right: 6px;
+  background: none;
+  border: 0;
+  color: inherit;
+  opacity: 0.6;
+  cursor: pointer;
+  font: inherit;
+}
+
+.catch-clear:hover {
+  opacity: 1;
+}
+
+@keyframes catch-strip-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.catch-patterns {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 12px;
+  margin-top: 2px;
+}
+
+.catch-pattern {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: help;
+  text-decoration: underline dotted rgba(233, 197, 134, 0.4);
+  text-underline-offset: 3px;
+}
+
+.catch-pattern:hover,
+.catch-pattern:focus-visible {
+  color: #f4e0bb;
+}
+
+.pattern-tooltip--winning.catch-tooltip .pattern-tooltip-desc {
+  font-size: 11px;
 }
