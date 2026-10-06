@@ -648,9 +648,9 @@ export function TableBoard({
             </button>
             <button
               type="button"
-              className={`ml-icon-btn ml-icon-btn--wide${muted ? "" : " ml-icon-btn--active"}`}
+              className={`ml-icon-btn ml-icon-btn--wide${muted ? " ml-icon-btn--active" : ""}`}
               onClick={toggleMuted}
-              aria-pressed={!muted}
+              aria-pressed={muted}
               aria-label={muted ? "Unmute" : "Mute"}
             >
               {muted ? "MUTED" : "SOUND"}
