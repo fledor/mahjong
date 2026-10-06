@@ -1,4 +1,5 @@
 import {
+  EIGHT_IMMORTALS,
   isSuited,
   rankOf,
   scoreHongKongHand,
@@ -16,6 +17,7 @@ const HONOR_ASSIST_CHANCE = 0.13;
 const MELDS_TO_WIN = 4;
 const MAX_SELECTED = 4;
 export const FIRST_FLOWER = 34;
+const FLOWER_COUNT = 8;
 
 export interface CatchMeld {
   kind: "chi" | "peng" | "gang";
@@ -43,7 +45,8 @@ export interface CatchState {
 
 export interface CatchWin {
   melds: CatchMeld[];
-  pair: TileId;
+  /* Null for the eight-flower win, which has no pair. */
+  pair: TileId | null;
   flowers: TileId[];
   mcr: { points: number; entries: { id: McrPatternId; name: string }[] } | null;
   hongKong: { fan: number | "limit"; names: string[] } | null;
@@ -104,7 +107,9 @@ export function selectTile(previous: CatchState, pick: SelectedTile, now: number
   }
   if (tile >= FIRST_FLOWER) {
     if (state.flowers.includes(tile)) return unchanged;
-    return { state: { ...state, flowers: [...state.flowers, tile], lastCatchAt: now }, consumed: [pick.slot] };
+    const flowers = [...state.flowers, tile];
+    const win = flowers.length === FLOWER_COUNT ? eightImmortalsWin(state.melds, flowers) : null;
+    return { state: { ...state, flowers, selected: win ? [] : state.selected, biased: win ? [] : state.biased, lastCatchAt: now, win }, consumed: [pick.slot] };
   }
   if (heldCount(state, tile) >= 4) return unchanged;
 
@@ -166,6 +171,11 @@ export function evaluateCatchHand(melds: CatchMeld[], pair: TileId, flowers: Til
     mcr: mcr ? { points: mcr.totalPoints, entries: mcr.entries.map(({ id, name }) => ({ id, name })) } : null,
     hongKong: hk ? { fan: hk.fan, names: hk.entries.map(entry => entry.name) } : null,
   };
+}
+
+/* Hong Kong only: MCR has no all-flowers win. */
+function eightImmortalsWin(melds: CatchMeld[], flowers: TileId[]): CatchWin {
+  return { melds, pair: null, flowers, mcr: null, hongKong: { fan: EIGHT_IMMORTALS.fan, names: [EIGHT_IMMORTALS.name] } };
 }
 
 function remainingCopies(state: CatchState, onScreen: readonly TileId[], tile: TileId): number {

@@ -51,7 +51,7 @@ export function CatchStrip({ state, best, onClear }: { state: CatchState; best: 
     <output className={`catch-strip${win ? " catch-strip--won" : ""}`} aria-label="Caught tiles">
       <div className="catch-hand">
         {melds.map((meld, i) => <MeldTiles key={i} meld={meld} />)}
-        {win && <MeldTiles meld={{ kind: "peng", tiles: [win.pair, win.pair] }} />}
+        {win?.pair != null && <MeldTiles meld={{ kind: "peng", tiles: [win.pair, win.pair] }} />}
         {flowers.length > 0 && (
           <div className={`catch-meld${melds.length > 0 ? " catch-flowers" : ""}`}>
             {flowers.map(tile => <Tile key={tile} face={tileFace(tile)} w={TILE_W} h={TILE_H} />)}

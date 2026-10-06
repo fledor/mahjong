@@ -170,4 +170,11 @@ describe("tile catch", () => {
     for (let i = 0; i < 1000; i++) if (Math.abs(pickCatchTile(held, [], random) - 3) <= 2) near++;
     expect(near).toBeGreaterThan(450);
   });
+  it("wins with Eight Immortals on the eighth flower", () => {
+    const flowers = [34, 35, 36, 37, 38, 39, 40, 41];
+    const seven = pickAll(flowers.slice(0, 7)).state;
+    expect(seven.win).toBeNull();
+    const { state } = pickAll(flowers.slice(7), seven, 7);
+    expect(state.win).toMatchObject({ pair: null, melds: [], flowers, mcr: null, hongKong: { fan: 8, names: ["Eight Immortals"] } });
+  });
 });
