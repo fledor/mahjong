@@ -234,7 +234,7 @@ const GENERAL_SETTING_INFO: Record<string, PatternInfo> = {
   fanCap: {
     tiles: [],
     description:
-      "Sets the maximum payout to 2^cap points; limit hands always pay this maximum.",
+      "Caps the base points at 2^cap; limit hands always score this maximum.",
   },
   timersEnabled: {
     tiles: [],

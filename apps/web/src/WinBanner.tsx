@@ -296,7 +296,7 @@ export function WinBanner({
                       <div className="win-payment-line">
                         <span>
                           {seatDisplayName(p.seat, mySeat, lobbySeats)}
-                          <small>{win.type === "hu" ? " · discard" : " · self-draw, half"}</small>
+                          <small>{win.type === "hu" ? " · discard, double" : " · self-draw"}</small>
                         </span>
                         <span className="win-val">-{p.points} points</span>
                       </div>

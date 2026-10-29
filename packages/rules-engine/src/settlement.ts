@@ -24,6 +24,7 @@ export interface Settlement {
   /* The winner's total gain. */
   points: number;
   deltas: number[];
+  /* What each self-draw payer pays; the discarder of a discard win pays double. */
   base: number;
   payments: SettlementPayment[];
 }
@@ -47,7 +48,7 @@ export function settleScore(state: GameState): Settlement | McrSettlement | null
   const payers = type === "zimo" ? SEATS.filter((s) => s !== winner) : discarder === null ? [] : [discarder];
   if (payers.length === 0) return null;
   const deltas = [0, 0, 0, 0];
-  const points = type === "zimo" ? base / 2 : base;
+  const points = type === "zimo" ? base : base * 2;
   const payments = payers.map((seat): SettlementPayment => {
     deltas[winner]! += points;
     deltas[seat]! -= points;

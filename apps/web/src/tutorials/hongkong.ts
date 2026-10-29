@@ -167,7 +167,7 @@ const STEPS: TutorialStep[] = [
     expect: { type: "claim" },
   },
   { text: "You won! Hands score fan for their patterns, and this table needs at least 3.", ring: ".win-score > ul:first-of-type" },
-  { text: "Fan sets the points, and the discarder pays them in full. Had you drawn the winning tile yourself, a Zimo button would appear and each opponent would pay half.", ring: ".win-base, .win-payment" },
+  { text: "Fan sets the points, and the discarder pays them double. Had you drawn the winning tile yourself, a Zimo button would appear and each opponent would pay them once.", ring: ".win-base, .win-payment" },
   { text: "That's the basics. In online games a timer limits each decision. Play a solo game, or head back to the menu.", target: ".win-card .win-actions", finish: true },
 ];
 

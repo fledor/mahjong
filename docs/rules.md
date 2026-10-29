@@ -71,9 +71,9 @@ All Honors, All Terminals, Nine Gates, and All Gangs.
 
 Base points are 2^fan, capped at 2^cap with a cap of 5, 8, 10 (default) or 13
 fan; a limit pays the cap. With half spicy (半辣), fan above four double every
-second fan: odd fan pays 1.5 times the fan below. The discarder pays the full
-base for a discard win. On a self-draw each opponent pays half the base, so
-the winner collects 1.5 times the base.
+second fan: odd fan pays 1.5 times the fan below. The discarder pays double
+the base for a discard win. On a self-draw each opponent pays the base, so
+the winner collects three times the base.
 
 ## Wenzhou
 

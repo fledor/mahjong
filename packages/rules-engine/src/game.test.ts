@@ -697,7 +697,7 @@ describe("settlement & next hand", () => {
     expect(fanToPoints(13, { halfSpicy: true, capFan: 8 })).toBe(256); // would be 384 uncapped
   });
 
-  it("settles a self-draw win: each opponent pays half, the dealer included", () => {
+  it("settles a self-draw win: each opponent pays the base, the dealer included", () => {
     const winner = makePlayer(parseHand("1w 2w 3w 4t 5t 6t 7o 8o 9o 2w 3w 4w dong dong"));
     const state = makeState([empty(), empty(), empty(), empty()], {
       players: [makePlayer(empty()), winner, makePlayer(empty()), makePlayer(empty())],
@@ -708,12 +708,12 @@ describe("settlement & next hand", () => {
     const s = hongKongSettlement(state)!;
     // All Chi (1) + Zimo (1) + Fully Concealed (1) = 3 fan → 8 points.
     expect(s.fan).toBe(3);
-    expect(s.deltas).toEqual([-4, 12, -4, -4]);
+    expect(s.deltas).toEqual([-8, 24, -8, -8]);
     expect(s.base).toBe(8);
     expect(s.payments).toEqual([
-      { seat: 0, points: 4 },
-      { seat: 2, points: 4 },
-      { seat: 3, points: 4 },
+      { seat: 0, points: 8 },
+      { seat: 2, points: 8 },
+      { seat: 3, points: 8 },
     ]);
   });
 
@@ -728,11 +728,11 @@ describe("settlement & next hand", () => {
     const s = hongKongSettlement(state)!;
     expect(s.base).toBe(8);
     expect(s.payments).toEqual([
-      { seat: 1, points: 4 },
-      { seat: 2, points: 4 },
-      { seat: 3, points: 4 },
+      { seat: 1, points: 8 },
+      { seat: 2, points: 8 },
+      { seat: 3, points: 8 },
     ]);
-    expect(s.points).toBe(12);
+    expect(s.points).toBe(24);
   });
 
   it("uses the game's own halfSpicy setting by default, without needing an explicit config", () => {
@@ -747,7 +747,7 @@ describe("settlement & next hand", () => {
     });
     const s = hongKongSettlement(state)!;
     expect(s.fan).toBe(3);
-    expect(s.deltas).toEqual([-4, 12, -4, -4]);
+    expect(s.deltas).toEqual([-8, 24, -8, -8]);
   });
 
   it("uses the game's own fanCap setting by default, without needing an explicit config", () => {
@@ -779,7 +779,7 @@ describe("settlement & next hand", () => {
     expect(half.points).toBeLessThan(full.points);
   });
 
-  it("settles a discard win: only the discarder pays the full base, the dealer included", () => {
+  it("settles a discard win: only the discarder pays, double the base, the dealer included", () => {
     const winner = makePlayer(parseHand("1w 2w 3w 4t 5t 6t 7o 8o 9o 2w 3w 4w dong"));
     const state = makeState([empty(), empty(), empty(), empty()], {
       players: [makePlayer(empty()), winner, makePlayer(empty()), makePlayer(empty())],
@@ -790,9 +790,9 @@ describe("settlement & next hand", () => {
     const s = hongKongSettlement(state)!;
     // All Chi (1) + Fully Concealed (1) = 2 fan → 4.
     expect(s.fan).toBe(2);
-    expect(s.deltas).toEqual([-4, 4, 0, 0]);
+    expect(s.deltas).toEqual([-8, 8, 0, 0]);
     expect(s.base).toBe(4);
-    expect(s.payments).toEqual([{ seat: 0, points: 4 }]);
+    expect(s.payments).toEqual([{ seat: 0, points: 8 }]);
   });
 
   it("settles a discard win between non-dealers", () => {
@@ -805,7 +805,7 @@ describe("settlement & next hand", () => {
     });
     const s = hongKongSettlement(state)!;
     expect(s.base).toBe(4);
-    expect(s.payments).toEqual([{ seat: 2, points: 4 }]);
+    expect(s.payments).toEqual([{ seat: 2, points: 8 }]);
   });
 
   it("passes the deal to the fixed next seat when a non-dealer wins, and carries scores", () => {
@@ -819,7 +819,7 @@ describe("settlement & next hand", () => {
     });
     const next = nextHandConfig(state, 5);
     expect(next.dealer).toBe(1);
-    expect(next.scores).toEqual([10 - 4, 20 + 12, 30 - 4, 40 - 4]);
+    expect(next.scores).toEqual([10 - 8, 20 + 24, 30 - 8, 40 - 8]);
     expect(next.handNumber).toBe(2);
   });
 
@@ -2826,6 +2826,6 @@ describe("Hong Kong flower win", () => {
     });
     state.players[0]!.flowers = [34, 35, 36, 37, 38, 39, 40, 41];
     expect(scoreWinner(state)).toMatchObject({ fan: 8, entries: [{ name: "Eight Immortals", fan: 8 }] });
-    expect(hongKongSettlement(state)!.deltas).toEqual([384, -128, -128, -128]);
+    expect(hongKongSettlement(state)!.deltas).toEqual([768, -256, -256, -256]);
   });
 });

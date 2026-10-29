@@ -119,7 +119,7 @@ function TurnOrderAndScoring({ game }: { game: GameState }) {
             {game.hongKong.halfSpicy
               ? `Fan converts to points as 2^fan through 4 fan, then doubles every two fan (half spicy), capped at ${2 ** game.hongKong.fanCap} points. Limit hands pay that maximum.`
               : `Fan converts to points as 2^fan, capped at ${2 ** game.hongKong.fanCap} (${game.hongKong.fanCap}+ fan or a limit hand).`}{" "}
-            A discard win is paid in full by the discarder; on a self-draw each opponent pays half. The dealer pays
+            On a discard win the discarder pays double; on a self-draw each opponent pays the points once. The dealer pays
             and collects the same as everyone else.
           </li>
         </>

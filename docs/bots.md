@@ -42,7 +42,7 @@ random peng and chi), 800 deals played twice with seats exchanged:
 | Expert | 28.1% vs 8.7% | not offered | not offered |
 
 Hard beats the reference by a similar factor (2.3 to 2.8) in all three. The reference's random
-claims hurt it most in MCR. Hong Kong expert beats hard by 8 to 10 points per hand (standard error 1.7) in two
+claims hurt it most in MCR. Hong Kong expert beats hard by 16 to 20 points per hand (standard error 3.4) in two
 runs on different deals, and wins more of its hands on discards than hard does.
 
 Hong Kong medium wins about as often as hard but earns far fewer points, because it settles for
@@ -82,7 +82,7 @@ cheap hands.
 - Headroom check: choose each position's best discard from one labeling and score the choice on
   an independent labeling (`LABEL_OFFSET` changes the replays). The difference to hard's own pick
   is the gain available from re-ranking hard's candidates, without the inflation that picking the
-  best of noisy values causes. Measured: Hong Kong +1.5 +- 0.7 points on a pick worth 7.7, Wenzhou
+  best of noisy values causes. Measured: Hong Kong +3.0 +- 1.4 points on a pick worth 15.4, Wenzhou
   -0.03 +- 0.06 on 1.6, MCR +0.68 +- 0.20 on 8.9.
 - `scripts/fit-expert.mjs hongkong ...` fits the Hong Kong model and prints
   `src/hongkong-expert-weights.ts`. `scripts/fit-defense.mjs` fits the deal-in risk feature in
