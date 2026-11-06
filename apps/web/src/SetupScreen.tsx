@@ -58,7 +58,8 @@ export function SetupScreen({
   const [aboutOpen, setAboutOpen] = useState(false);
   const tileCatch = useTileCatch();
   const [hoveredRuleset, setHoveredRuleset] = useState<Ruleset | null>(null);
-  const rulesetName = RULESET_LABEL[ruleset];
+  // Inside a room the host's settings decide the ruleset.
+  const rulesetName = RULESET_LABEL[mode === "online" && online.roomCode !== null ? online.config.ruleset : ruleset];
   // Measure the content footprint so ambient tiles avoid the menu.
   const menuContentRef = useRef<HTMLDivElement>(null);
   const topControlsRef = useRef<HTMLDivElement>(null);

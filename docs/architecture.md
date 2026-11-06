@@ -73,11 +73,21 @@ joiner and stays there after a reconnect. `joinOrder` lists occupied seats
 in join order for the lobby display; a leave removes a seat from it, a
 disconnect does not.
 
+The host's lobby settings are sent to the server as they change, and each
+lobby broadcast carries them so other players see the room's ruleset and
+settings. A reconnecting host adopts the room's settings. After the match
+ends, any player can return the room to its lobby: seats, tokens and
+settings stay, and the host can start a rematch.
+
 After a hand ends, the next hand starts once every connected player has
 asked for it; bots and disconnected seats do not hold it up, and each
 state broadcast reports who is ready. The redacted claim phase still shows
 that a claim window is open; hiding it would need a window on every discard
 and slow every hand, so it is accepted.
+
+Bot and timeout turns run from timers outside the message handler. A
+failing automatic turn is logged and replaced by another legal action, so
+an engine error cannot stop the process and lose every room.
 
 A minute sweep expires rooms after 30 minutes without a connected player
 and cancels their timers. Reconnecting resets that grace period. Rooms

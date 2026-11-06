@@ -382,6 +382,7 @@ function App() {
         nextHandReadiness={mode === "online" ? online.nextHandReadiness : null}
         onNext={nextHand}
         onNewGame={leaveGame}
+        onBackToLobby={mode === "online" ? online.returnToLobby : undefined}
         gameOver={gameOver}
         tutorialFinish={inTutorial ? {
           visible: tutorial.step.finish === true,

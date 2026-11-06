@@ -123,6 +123,7 @@ export function WinBanner({
   nextHandReadiness,
   onNext,
   onNewGame,
+  onBackToLobby,
   gameOver,
   tutorialFinish,
 }: {
@@ -132,6 +133,8 @@ export function WinBanner({
   nextHandReadiness?: NextHandReadiness | null;
   onNext: () => void;
   onNewGame: () => void;
+  /* Online only: after the match, returns the room to its lobby for a rematch. */
+  onBackToLobby?: () => void;
   gameOver: boolean;
   /* Replaces the hand-end actions; they stay hidden until the tutorial reaches its last step. */
   tutorialFinish?: { visible: boolean; onPlaySolo: () => void; onMenu: () => void };
@@ -199,6 +202,11 @@ export function WinBanner({
           {finalStandings}
           <div className="win-actions">
             {!gameOver && <NextHandButton readiness={nextHandReadiness} mySeat={mySeat} onNext={onNext} />}
+            {gameOver && onBackToLobby && (
+              <button type="button" className="btn-pixel" onClick={onBackToLobby}>
+                Back to lobby
+              </button>
+            )}
             <button type="button" className="btn-pixel btn-pixel--ghost" onClick={onNewGame}>
               Leave game
             </button>
@@ -341,6 +349,11 @@ export function WinBanner({
         ) : (
           <div className="win-actions">
             {!gameOver && <NextHandButton readiness={nextHandReadiness} mySeat={mySeat} onNext={onNext} />}
+            {gameOver && onBackToLobby && (
+              <button type="button" className="btn-pixel" onClick={onBackToLobby}>
+                Back to lobby
+              </button>
+            )}
             <button type="button" className="btn-pixel btn-pixel--ghost" onClick={onNewGame}>
               Leave game
             </button>

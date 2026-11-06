@@ -338,3 +338,67 @@ test('a host disconnecting in the lobby passes hosting to a connected player for
   await back.take('reconnected');
   assert.equal(room.hostSeat, bSeat);
 });
+
+test('players see the host lobby settings, which only the host can change before the game', async () => {
+  const a = await host(); const b = await client();
+  b.send({ type: 'joinRoom', code: a.session.code, name: 'B' }); await b.take('joined');
+  a.send({ type: 'updateConfig', config: { ...DEFAULT_MATCH_CONFIG, minFan: 1, botLevel: 'easy' } });
+  let lobby;
+  do lobby = await b.take('lobby'); while (lobby.config?.minFan !== 1);
+  assert.equal(lobby.config.botLevel, 'easy');
+  assert.equal(lobby.inGame, false);
+  b.send({ type: 'updateConfig', config: { ...DEFAULT_MATCH_CONFIG, minFan: 5 } });
+  b.send({ type: 'createRoom', name: 'barrier' }); await b.take('error');
+  assert.equal(a.room.config.minFan, 1);
+  a.send({ type: 'startGame', config: { ...DEFAULT_MATCH_CONFIG, minFan: 2 } });
+  do lobby = await b.take('lobby'); while (!lobby.inGame);
+  assert.equal(lobby.config.minFan, 2);
+  a.send({ type: 'updateConfig', config: { ...DEFAULT_MATCH_CONFIG, minFan: 4 } });
+  a.send({ type: 'createRoom', name: 'barrier' }); await a.take('error');
+  assert.equal(a.room.config.minFan, 2);
+});
+
+test('a finished match returns the room to its lobby for a rematch', async () => {
+  const a = await host(); const b = await client();
+  b.send({ type: 'joinRoom', code: a.session.code, name: 'B' }); const bSeat = (await b.take('joined')).seat;
+  const config = { ...DEFAULT_MATCH_CONFIG, gameLengthRounds: 1, minFan: 1 };
+  a.send({ type: 'startGame', config }); await a.take('state');
+  b.send({ type: 'returnToLobby' });
+  b.send({ type: 'createRoom', name: 'barrier' }); await b.take('error');
+  assert.ok(a.room.game, 'a match in progress stays');
+  a.room.game = { ...a.room.game, phase: 'draw-game', roundsCompleted: 1 };
+  a.inbox.length = 0; b.inbox.length = 0;
+  b.send({ type: 'returnToLobby' });
+  let lobby;
+  do lobby = await a.take('lobby'); while (lobby.inGame);
+  assert.equal(a.room.game, null);
+  assert.equal(lobby.config.minFan, 1);
+  assert.notEqual(lobby.seats[bSeat], null);
+  assert.ok(a.room.pendingDeadlines.every((d) => d === null));
+  a.send({ type: 'startGame', config });
+  const state = await b.take('state');
+  assert.equal(state.game.handNumber, 1);
+  assert.deepEqual(state.game.scores, [0, 0, 0, 0]);
+});
+
+test('a failing automatic turn falls back to a legal action instead of stopping the server', async () => {
+  const a = await host();
+  a.send({ type: 'startGame', config: DEFAULT_MATCH_CONFIG }); await a.take('state');
+  const room = a.room;
+  const errors = [];
+  const original = console.error;
+  console.error = (...args) => errors.push(args);
+  try {
+    room.config = { ...room.config, get botLevel() { throw new Error('boom'); } };
+    a.ws.close();
+    await once(a.ws, 'close');
+    const first = room.game;
+    const end = Date.now() + 4000;
+    while (room.game === first && Date.now() < end) await new Promise(r => setTimeout(r, 10));
+    assert.notEqual(room.game, first);
+    assert.ok(errors.some(([message]) => String(message).startsWith('Automatic turn failed')));
+  } finally {
+    console.error = original;
+    for (const deadline of room.pendingDeadlines) if (deadline) clearTimeout(deadline.timer);
+  }
+});

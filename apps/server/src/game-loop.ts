@@ -19,9 +19,9 @@ import {
   matchIsOver,
   type ServerMessage,
 } from "@mahjong/protocol";
-import { Room, broadcast, isBotSeat } from "./rooms.js";
+import { Room, broadcast, isBotSeat, reassignHost } from "./rooms.js";
 
-function roomMatchIsOver(room: Room): boolean {
+export function roomMatchIsOver(room: Room): boolean {
   if (!room.game || !room.config) return false;
   return matchIsOver(room.game, room.config.gameLengthRounds);
 }
@@ -111,8 +111,26 @@ export function scheduleNext(room: Room, completedSeat?: Seat): void {
 function runAutoTurn(room: Room, seat: Seat): void {
   if (!room.game) return;
   if (!actingSeats(room.game).includes(seat)) return;
-  const action = isBotSeat(room, seat) || room.game.phase === "draw" ? autoAction(room.game, seat, { level: room.config?.botLevel }) : timeoutAction(room.game, seat);
-  applyValidatedAction(room, seat, action);
+  const game = room.game;
+  try {
+    const action = isBotSeat(room, seat) || game.phase === "draw" ? autoAction(game, seat, { level: room.config?.botLevel }) : timeoutAction(game, seat);
+    applyValidatedAction(room, seat, action);
+  } catch (error) {
+    // Timer callbacks run outside the message handler, so an engine error here would otherwise
+    // stop the process and lose every room. Fall back to another legal action to keep the hand going.
+    console.error(`Automatic turn failed in room ${room.code} for seat ${seat}`, error);
+    // The action was applied and a later step failed; applying another would act twice.
+    if (room.game !== game) return;
+    for (const fallback of getLegalActions(game, seat)) {
+      try {
+        applyValidatedAction(room, seat, fallback);
+        return;
+      } catch (fallbackError) {
+        console.error(`Fallback action ${fallback.type} failed in room ${room.code}`, fallbackError);
+        if (room.game !== game) return;
+      }
+    }
+  }
 }
 
 /* The only path into `applyAction`, for players, bots and timeouts alike. */
@@ -183,4 +201,15 @@ function advanceToNextHand(room: Room): void {
   room.hasDiscardedThisHand = SEATS.map(() => false);
   scheduleNext(room);
   broadcastState(room);
+}
+
+/* Ends a finished match and keeps the seats, tokens and settings for a rematch. */
+export function returnToLobby(room: Room): boolean {
+  if (!roomMatchIsOver(room)) return false;
+  clearAllPendingDeadlines(room);
+  room.game = null;
+  room.nextHandReady = [];
+  room.hasDiscardedThisHand = SEATS.map(() => false);
+  if (!room.seats[room.hostSeat]?.ws) reassignHost(room);
+  return true;
 }

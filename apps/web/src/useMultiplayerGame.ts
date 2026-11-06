@@ -71,11 +71,15 @@ export function useMultiplayerGame() {
   const reconnectingRef = useRef(false);
   // A reload restores even an empty room; re-entering the lobby offers a fresh menu.
   const resumeEvenIfSoloRef = useRef(false);
+  // The host keeps its own edits; it adopts the room's settings only on the first lobby after
+  // connecting, such as after a reload.
+  const configSyncedRef = useRef(false);
 
   const resetToFreshMenu = useCallback(() => {
     if (retryTimer.current) clearTimeout(retryTimer.current);
     retryCount.current = 0;
     reconnectingRef.current = false;
+    configSyncedRef.current = false;
     const previous = wsRef.current;
     wsRef.current = null;
     previous?.close();
@@ -126,6 +130,16 @@ export function useMultiplayerGame() {
             return;
           }
         }
+        if (message.config && (message.hostSeat !== sessionRef.current?.seat || !configSyncedRef.current)) {
+          setConfig(message.config);
+        }
+        configSyncedRef.current = true;
+        if (!message.inGame) {
+          setStarted(false);
+          setGameOver(false);
+          setDeadlineAt(null);
+          setNextHandReadiness(null);
+        }
         setRoomCode(message.code);
         setLobbySeats(message.seats);
         setHostSeat(message.hostSeat);
@@ -158,6 +172,7 @@ export function useMultiplayerGame() {
         const previous = wsRef.current;
         wsRef.current = null;
         previous?.close();
+        configSyncedRef.current = false;
         setConnectionStatus("connecting");
         const ws = new WebSocket(SERVER_URL);
         wsRef.current = ws;
@@ -241,6 +256,16 @@ export function useMultiplayerGame() {
 
   const nextHand = useCallback(() => send({ type: "nextHand" }), [send]);
 
+  const returnToLobby = useCallback(() => send({ type: "returnToLobby" }), [send]);
+
+  // Share the host's lobby settings; the delay batches slider drags.
+  const isHost = roomCode !== null && mySeat !== null && mySeat === hostSeat;
+  useEffect(() => {
+    if (!isHost || started) return;
+    const timer = setTimeout(() => send({ type: "updateConfig", config }), 250);
+    return () => clearTimeout(timer);
+  }, [isHost, started, config, connectionStatus, send]);
+
   // Leaving vacates the seat server-side before clearing the local session.
   const newGame = useCallback(() => {
     send({ type: "leaveRoom" });
@@ -253,6 +278,7 @@ export function useMultiplayerGame() {
     startGame,
     newGame,
     nextHand,
+    returnToLobby,
     config,
     setConfig,
     started,

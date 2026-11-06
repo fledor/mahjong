@@ -1,5 +1,5 @@
 import { WebSocket, WebSocketServer } from "ws";
-import { jsonReplacer, type ClientMessage, type ServerMessage } from "@mahjong/protocol";
+import { jsonReplacer, normalizeMatchConfig, type ClientMessage, type ServerMessage } from "@mahjong/protocol";
 import type { Seat } from "@mahjong/rules-engine";
 import {
   Room,
@@ -21,6 +21,7 @@ import {
   broadcastState,
   isLegalFor,
   requestNextHand,
+  returnToLobby,
   scheduleNext,
 } from "./game-loop.js";
 
@@ -46,6 +47,8 @@ function broadcastLobby(room: Room): void {
       seats: room.seats.map((s) => (s ? { name: s.name, connected: s.ws !== null } : null)),
       hostSeat: room.hostSeat,
       joinOrder: room.joinOrder,
+      config: room.config,
+      inGame: room.game !== null,
     }),
   );
 }
@@ -114,6 +117,20 @@ function handleMessage(conn: Connection, message: ClientMessage): void {
       startRoomGame(conn.room, message.config);
       scheduleNext(conn.room);
       broadcastState(conn.room);
+      broadcastLobby(conn.room);
+      return;
+    }
+
+    case "updateConfig": {
+      if (!conn.room || conn.seat !== conn.room.hostSeat || conn.room.game) return;
+      conn.room.config = normalizeMatchConfig(message.config);
+      broadcastLobby(conn.room);
+      return;
+    }
+
+    case "returnToLobby": {
+      if (!conn.room || !returnToLobby(conn.room)) return;
+      broadcastLobby(conn.room);
       return;
     }
 
@@ -193,12 +210,16 @@ export function createServer(port = 8080) {
       const seatState = conn.room.seats[conn.seat];
       if (seatState?.ws !== ws) return;
       seatState.ws = null;
-      updateRoomPresence(conn.room);
-      if (!conn.room.game && conn.seat === conn.room.hostSeat) reassignHost(conn.room);
-      broadcastLobby(conn.room);
-      // The seat is now a bot and needs a bot deadline.
-      scheduleNext(conn.room);
-      advanceWhenReady(conn.room);
+      try {
+        updateRoomPresence(conn.room);
+        if (!conn.room.game && conn.seat === conn.room.hostSeat) reassignHost(conn.room);
+        broadcastLobby(conn.room);
+        // The seat is now a bot and needs a bot deadline.
+        scheduleNext(conn.room);
+        advanceWhenReady(conn.room);
+      } catch (error) {
+        console.error(`Failed to handle a disconnect in room ${conn.room.code}`, error);
+      }
     });
   });
 

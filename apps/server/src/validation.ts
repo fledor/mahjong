@@ -13,8 +13,10 @@ export function isClientMessage(v: unknown): v is ClientMessage {
     case "joinRoom": return name() && code();
     case "reconnect": return code() && integer(v.seat, 0, 3) && typeof v.token === "string" && /^[\da-f-]{36}$/.test(v.token);
     case "leaveRoom":
-    case "nextHand": return true;
-    case "startGame": return isMatchConfig(v.config);
+    case "nextHand":
+    case "returnToLobby": return true;
+    case "startGame":
+    case "updateConfig": return isMatchConfig(v.config);
     case "action": {
       const a = v.action;
       if (!object(a)) return false;
