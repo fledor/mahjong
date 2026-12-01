@@ -40,6 +40,7 @@ export function hasWinShape(state: GameState, player: PlayerState, extraTile?: T
     case "mcr":
       return decomposeMcrHand({ concealed: withTile(player.concealed, extraTile), melds: player.melds }).length > 0;
     case "hongkong":
+    case "classical":
       return hasHongKongWinShape(player, extraTile);
   }
 }
@@ -99,6 +100,8 @@ export function meetsMinFan(fan: FanValue | null, minFan: number): boolean {
   return minFan <= 0 || fan === "limit" || fan >= minFan;
 }
 
+/* A complete hand that also meets the ruleset's qualification: Hong Kong's minimum fan or MCR's
+ * eight points. Wenzhou and classical have none. */
 export function meetsWinRequirement(
   state: GameState,
   seat: Seat,
@@ -110,6 +113,7 @@ export function meetsWinRequirement(
   if (!hasWinShape(state, player, extraTile, selfDrawn)) return false;
   switch (state.ruleset) {
     case "wenzhou":
+    case "classical":
       return true;
     case "mcr":
       return prospectiveMcrScore(state, seat, player, selfDrawn, extraTile ?? state.lastDraw, robbingGang)?.canWin ?? false;

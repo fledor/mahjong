@@ -1,4 +1,4 @@
-import { MCR_RULES_VERSION, type GameState } from "@mahjong/rules-engine";
+import { CLASSICAL_RULES_VERSION, MCR_RULES_VERSION, type GameState } from "@mahjong/rules-engine";
 
 /* Encode Uint8Array values as JSON arrays and restore concealed counts on receipt; native JSON
  * serialization produces numeric-keyed objects instead. */
@@ -18,6 +18,8 @@ function hasRulesetState(raw: Record<string, unknown>): boolean {
       return isObject(raw.wenzhou);
     case "mcr":
       return raw.mcrRulesVersion === MCR_RULES_VERSION;
+    case "classical":
+      return isObject(raw.classical) && raw.classical.rulesVersion === CLASSICAL_RULES_VERSION;
     default:
       return false;
   }

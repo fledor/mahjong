@@ -13,12 +13,12 @@ function passiveAction(state, seat) {
     ?? drawn ?? discards[0] ?? legal[0];
 }
 
-const usage = 'Usage: node benchmark-bots.mjs <hongkong|wenzhou|mcr> [deals=64] [candidate=current] [opponent=baseline] [canonical|simplified]';
+const usage = 'Usage: node benchmark-bots.mjs <hongkong|wenzhou|mcr|classical> [deals=64] [candidate=current] [opponent=baseline] [canonical|simplified]';
 const [ruleset, dealsArg = '64', candidateName = 'current', opponentName = 'baseline', wenzhouPreset = 'canonical'] = process.argv.slice(2);
 // BENCH_SEEDS=a-b runs that seed range instead of 1..deals; BENCH_JSON=1 prints raw totals for merging shards.
 const [seedFrom, seedTo] = process.env.BENCH_SEEDS ? process.env.BENCH_SEEDS.split('-').map(Number) : [1, Number(dealsArg)];
 const deals = seedTo - seedFrom + 1;
-if (!['hongkong', 'wenzhou', 'mcr'].includes(ruleset) || !Number.isInteger(deals) || deals < 1 || deals > 20000) throw new Error(usage);
+if (!['hongkong', 'wenzhou', 'mcr', 'classical'].includes(ruleset) || !Number.isInteger(deals) || deals < 1 || deals > 20000) throw new Error(usage);
 
 // "current", "current:level=medium" or "current:payoffGrowth=2,planShare=0.6": the keys override the level's Hong Kong or Wenzhou style.
 function parsePolicy(spec) {
@@ -31,7 +31,7 @@ function parsePolicy(spec) {
   const entries = params.split(',').filter(Boolean).map(pair => pair.split('='));
   const level = entries.find(([key]) => key === 'level')?.[1];
   const style = Object.fromEntries(entries.filter(([key]) => key !== 'level').map(([key, value]) => [key, Number(value)]));
-  return (state, seat, rng) => autoAction(state, seat, { level, rng, hongKongStyle: style, wenzhouStyle: style });
+  return (state, seat, rng) => autoAction(state, seat, { level, rng, hongKongStyle: style, wenzhouStyle: style, classicalStyle: style });
 }
 const policies = { [candidateName]: parsePolicy(candidateName), [opponentName]: parsePolicy(opponentName) };
 
@@ -48,7 +48,7 @@ function rngFor(seed) {
 }
 
 const meetsMinimum = (fan) => fan === 'limit' || (typeof fan === 'number' && fan >= MIN_FAN);
-const waitQualifies = (wait) => ruleset === 'mcr' ? wait.mcr?.discardEligible : meetsMinimum(wait.fan);
+const waitQualifies = (wait) => ruleset === 'classical' || (ruleset === 'mcr' ? wait.mcr?.discardEligible : meetsMinimum(wait.fan));
 
 function newStats() {
   return { seatGames: 0, dealIns: 0, wallLeft: 0, wins: 0, selfDraws: 0, points: 0, pointsSq: 0, fanTotal: 0, drawReady: 0, drawReadyBelowMinimum: 0, decisions: 0, decisionMs: 0, maxDecisionMs: 0 };
@@ -91,7 +91,8 @@ function playHand(seed, swapped) {
     entry.wallLeft += tilesRemaining(game);
     if (game.win.type === 'zimo') entry.selfDraws++;
     else if (game.win.discarder !== null) stats[groupOf(game.win.discarder)].dealIns++;
-    entry.fanTotal += settlement?.fan === 'limit' ? 13 : (settlement?.fan ?? settlement?.tier?.multiplier ?? settlement?.base ?? 0);
+    entry.fanTotal += settlement?.ruleset === 'classical' ? settlement.hands[game.win.seat].total
+      : settlement?.fan === 'limit' ? 13 : (settlement?.fan ?? settlement?.tier?.multiplier ?? settlement?.base ?? 0);
   } else {
     for (const seat of [0, 1, 2, 3]) {
       const waits = currentWaits(game, seat);
@@ -135,7 +136,7 @@ const rows = [
   ['discards that dealt in, per 100 hands', fixed(100 * total.candidate.dealIns, total.candidate.seatGames), fixed(100 * total.opponent.dealIns, total.opponent.seatGames)],
   ['self-draw share of wins', pct(total.candidate.selfDraws, total.candidate.wins), pct(total.opponent.selfDraws, total.opponent.wins)],
   ['average points per hand', `${fixed(total.candidate.points, total.candidate.seatGames)} +-${pointsError(total.candidate)}`, `${fixed(total.opponent.points, total.opponent.seatGames)} +-${pointsError(total.opponent)}`],
-  ['average fan / tier multiplier / points per win', fixed(total.candidate.fanTotal, total.candidate.wins), fixed(total.opponent.fanTotal, total.opponent.wins)],
+  ['average fan / tier multiplier / points per win (classical: hand total)', fixed(total.candidate.fanTotal, total.candidate.wins), fixed(total.opponent.fanTotal, total.opponent.wins)],
   ['ready seats at a draw', total.candidate.drawReady, total.opponent.drawReady],
   ['ready seats below the minimum', ruleset === 'wenzhou' ? 'n/a' : total.candidate.drawReadyBelowMinimum, ruleset === 'wenzhou' ? 'n/a' : total.opponent.drawReadyBelowMinimum],
   ['average decision ms', fixed(total.candidate.decisionMs, total.candidate.decisions, 3), fixed(total.opponent.decisionMs, total.opponent.decisions, 3)],

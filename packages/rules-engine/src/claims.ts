@@ -8,7 +8,7 @@ import {
   type Seat,
 } from "./state.js";
 import { TILE_TYPE_COUNT, canStartChi, isSuited, type TileId } from "./tiles.js";
-import { drawReplacement, tilesRemaining } from "./wall.js";
+import { canReplaceGang, drawReplacement } from "./wall.js";
 import {
   possibleWenzhouChis,
   possibleWenzhouChisFromWildcard,
@@ -72,7 +72,7 @@ function pengGangMelds(state: GameState, concealed: Uint8Array, tile: TileId): T
     if (concealed[tile]! >= 3) melds.push([tile, tile, tile, tile]);
     if (concealed[tile]! >= 2) melds.push([tile, tile, tile]);
   }
-  return tilesRemaining(state) > 0 ? melds : melds.filter((meld) => meld.length === 3);
+  return canReplaceGang(state) ? melds : melds.filter((meld) => meld.length === 3);
 }
 
 /* The concrete melds `claim` can form on the current discard. A hu carries the winning tile as
@@ -112,12 +112,14 @@ function computeOpenClaims(state: GameState, discarder: Seat, tile: TileId, play
   return claims;
 }
 
+/* Seats that can win by robbing the current player's gang. Only a Hong Kong or classical Thirteen
+ * Orphans may rob a concealed gang. */
 export function computeRobbers(state: GameState, tile: TileId, concealed: boolean): Claim[] {
   const claims: Claim[] = [];
   for (let step = 1; step <= 3; step++) {
     const seat = ((state.current + step) % 4) as Seat;
     const player = state.players[seat]!;
-    if (concealed && (state.ruleset !== "hongkong" || player.melds.length > 0 || !isThirteenOrphans(withTile(player.concealed, tile)))) continue;
+    if (concealed && ((state.ruleset !== "hongkong" && state.ruleset !== "classical") || player.melds.length > 0 || !isThirteenOrphans(withTile(player.concealed, tile)))) continue;
     if (meetsWinRequirement(state, seat, player, false, tile, true)) claims.push({ seat, type: "hu" });
   }
   return claims;

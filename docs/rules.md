@@ -1,7 +1,8 @@
 # Rules
 
-The engine implements three rulesets. Code lives in `packages/rules-engine`:
-`hongkong-scoring.ts`, `wenzhou.ts`, and the `mcr-*.ts` modules, with shared
+The engine implements four rulesets. Code lives in `packages/rules-engine`:
+`hongkong-scoring.ts`, `wenzhou.ts`, `classical-scoring.ts` and
+`classical-settlement.ts`, and the `mcr-*.ts` modules, with shared
 flow in `claims.ts`, `gang.ts`, `wall.ts`, `win.ts`, and `settlement.ts`.
 
 ## Shared rules
@@ -11,11 +12,13 @@ flow in `claims.ts`, `gang.ts`, `wall.ts`, `win.ts`, and `settlement.ts`.
   lower-priority claim stays provisional while a higher-priority claimant can
   still override it.
 - Normal draws take the head of the wall. Flower and gang replacements take
-  the tail. Hong Kong and MCR use the whole wall.
+  the tail. Hong Kong and MCR use the whole wall; classical keeps a dead wall
+  for gang replacements.
 - A gang requires a replacement tile to remain. A concealed or added gang is
   declared only on a turn that began with a draw, not directly after a chi or
   peng claim. Robbing an added gang is a win on the promoted tile. In Hong
-  Kong, a player completing Thirteen Orphans may also rob a concealed gang.
+  Kong and classical, a player completing Thirteen Orphans may also rob a
+  concealed gang.
 - A concealed gang lies with its two outer tiles face down and two face up,
   so the table knows its tile. MCR keeps all four face down.
 - A seat holding three copies of a discard is offered both peng and gang.
@@ -229,6 +232,159 @@ The [summerinsects comparison implementation](https://github.com/summerinsects/m
 
 Use `wmo-2014` as the scoring-policy version in persisted MCR games and result evidence. Corrections to implementation bugs do not redefine the chosen rule edition. Any later rule-edition migration must be explicit and must not reinterpret a live saved hand silently.
 
+## Classical
+
+Implementation target: the classical Chinese rules of the Deutsche
+Mah-Jongg Liga (DMJL). Every hand scores, and losers settle with each other
+as well as with the winner. Where the DMJL leaves a point open, the decision
+table records the choice.
+
+### Sources
+
+| Document | Use |
+| --- | --- |
+| [DMJL scoring table](https://dmjl.de/wp-content/uploads/2009/05/DMJL_CC_Wertung_2005.pdf) (10/2005), SHA-256 `6b3e83e8e1be969a9edd0ecb92185c2a3eb3fa5ee2874d5189d5bd61e4233d20` | Points, doubles, limit hands |
+| [DMJL classical rules](https://dmjl.de/mah-jongg/klassische-regeln/) | Payments, claims, dead wall, dealer, match length |
+| [DMJL basic rules](https://dmjl.de/mah-jongg/grundregeln/) | Exposed and concealed sets, robbing a gang |
+| [Mah-Jongg Mainz](https://mah-jongg-mainz.de/wertungen/wertungen-grundregeln/), [Wikibooks](https://de.wikibooks.org/wiki/Mahjong), [Four Winds](https://4windsmj.com/kb/rules/chinese_classical/rules05.htm) | Only for points the DMJL does not settle |
+
+The Mainz club publishes the same table item for item.
+
+### Play
+
+- Use all 144 tiles. Flowers and seasons are set aside and replaced; bonus
+  tiles 1 to 4 belong to East, South, West and North.
+- A complete hand is four sets and a pair, or Thirteen Orphans with 14
+  tiles. Seven pairs is not a winning shape. There is no minimum score.
+- Claims follow the shared rules. A discard completes a pair only for a win.
+- The dead wall holds 16 tiles, seven stacks and two loose tiles. Only gang
+  replacements come from it, and it is not replenished. Flower replacements
+  come from the end of the live wall. The hand is drawn when the live wall
+  is empty and nobody claims the last discard.
+- Only an added gang can be robbed, except that a player completing
+  Thirteen Orphans may also rob a concealed gang.
+- East keeps the deal after an East win or a draw; any other win passes it.
+  A round lasts until each seat has lost the deal once, and a match has four
+  rounds, or is endless.
+
+### Points for sets
+
+These count in every hand, the winner's and the losers'.
+
+| Set | Exposed | Concealed |
+| --- | ---: | ---: |
+| Chi | 0 | 0 |
+| Peng of 2 to 8 | 2 | 4 |
+| Peng of 1, 9 or honors | 4 | 8 |
+| Gang of 2 to 8 | 8 | 16 |
+| Gang of 1, 9 or honors | 16 | 32 |
+
+A pair of dragons, of the seat wind or of the prevalent wind scores 2; a
+pair of a wind that is both scores 4. Each flower or season scores 4.
+
+### Points for going out
+
+| Condition | Points |
+| --- | ---: |
+| Going out | 20 |
+| Winning tile from the wall | 2 |
+| Winning tile is the only possible tile | 2 |
+| Winning tile completes a pair of 2 to 8 | 2 |
+| Winning tile completes a pair of 1, 9 or honors | 4 |
+
+The winning-tile bonuses add up.
+
+### Doubles for every hand
+
+| Pattern | Doubles |
+| --- | ---: |
+| Own flower and own season | 1 |
+| All four flowers | 1 |
+| All four seasons | 1 |
+| Peng or gang of dragons, each | 1 |
+| Peng or gang of the seat wind | 1 |
+| Peng or gang of the prevalent wind | 1 |
+| Three concealed pengs | 1 |
+| Small Three Dragons: two dragon pengs or gangs and a dragon pair | 1 |
+| Great Three Dragons, when not a limit hand | 2 |
+| Small Four Winds: three wind pengs or gangs and a wind pair | 1 |
+| Great Four Winds, when not a limit hand | 2 |
+
+The dragon and wind hands add to the doubles of their own pengs: Small Three
+Dragons totals 3, and Great Three Dragons that is not a limit hand totals 5.
+
+### Doubles for the winning hand
+
+| Pattern | Doubles |
+| --- | ---: |
+| Zero-point hand | 1 |
+| No chi | 1 |
+| All sets concealed | 1 |
+| One suit with honors | 1 |
+| One suit only | 3 |
+| Only 1, 9 and honors | 1 |
+| Winning tile from the dead wall | 1 |
+| Winning tile is the last tile of the live wall | 1 |
+| Winning tile is the discard after the live wall is empty | 1 |
+| Robbing the Gang | 1 |
+
+### Limit hands
+
+A winning limit hand scores the limit and nothing else.
+
+| Hand | Condition |
+| --- | --- |
+| Heavenly Hand | East is complete with the dealt 14 tiles. |
+| Earthly Hand | Another seat wins on East's first discard. |
+| Concealed Pure One Suit | One suit only, all sets concealed. |
+| Hidden Treasure | Four concealed pengs or gangs, winning tile from the wall. |
+| All Honors | Only winds and dragons. |
+| All Terminals | Only 1s and 9s. |
+| Twisting Snake | One suit: pengs or gangs of 1 and 9, a pair of 2, 5 or 8, and two chi of the remaining ranks. |
+| All Gangs | Four gangs. |
+| Great Three Dragons | Three dragon pengs or gangs, another peng or gang, and any pair. |
+| Great Four Winds | Four wind pengs or gangs and any pair. |
+| All Green | Only 2, 3, 4, 6 and 8 tiao and fa. |
+| Nine Gates | Concealed 1112345678999 of one suit, completed by any tile of that suit from the wall or a discard. |
+| Thirteen Orphans | One of each 1, 9 and honor, plus a pair of one of them. |
+| Gang on Gang | Winning on the replacement of a second gang declared in one turn. |
+| Plum Blossom on the Roof | Winning on a gang replacement that is 5 tong. |
+| Moon from the Bottom of the Sea | Self-drawing the last tile of the live wall when it is 1 tong. |
+| Scratching a Carrying Pole | Robbing a gang of 2 tiao. |
+| Nine Successive Wins | East's ninth consecutive win; the deal then passes. |
+
+### Total and payments
+
+A hand's total is its points times 2 to the power of its doubles, capped at
+the limit. The limit is 300, 500 (default) or 1000.
+
+The winner collects its total from each loser. The losers then pay each
+other the differences between their totals. Every payment involving East is
+doubled, between losers as well. A drawn hand has no payments.
+
+### Decisions and required examples
+
+| Topic | Decision | Reference / required fixture |
+| --- | --- | --- |
+| Limit | 500 by default, 300 and 1000 selectable. It caps every hand, losing hands included. | The DMJL states no value. Fixture: a hand above the limit pays the limit, and East pays twice that. |
+| Settlement | Winner from all, then pairwise differences between losers, doubled with East. | DMJL classical rules. Fixture: North wins with 52, East has 18, West 70, South 50; deltas North +208, East −272, West +72, South −8. |
+| Drawn hand | No payments; East keeps the deal. | Mainz, Wikibooks, Four Winds. |
+| Set completed by the winning discard | Scores as exposed, but the hand still counts as all sets concealed. | DMJL basic rules. Fixture: the same peng completed by a discard and by a self-draw. |
+| Losing hands | Exposed melds, declared gangs, concealed pengs in the hand, the highest-scoring single pair, flowers, and the doubles for every hand. Four undeclared identical tiles count as a concealed peng. | Mainz, Wikibooks; one pair by decision. Fixture: a losing hand with two dragon pairs counts one. |
+| Great Three Dragons and Great Four Winds | A limit for the winner when complete as the limit hand; otherwise 2 doubles, as in every hand. Great Three Dragons with a chi as the fourth set is no limit hand. | Both appear twice in the DMJL table. Fixture: three dragon pengs, a chi and a pair score 5 doubles. |
+| All Honors | A limit; the table's 2 doubles for honors-only applies only where the limit is not used, so it is unused. | DMJL table note. |
+| Only possible tile | Judged by the hand's shape: exactly one tile type completes it, whatever copies are visible. | Fixture: an edge wait whose other copies are all exposed still scores. |
+| Zero-point hand | No points from sets, pairs or flowers. Going-out points do not count against it. | Not defined by the DMJL. Fixture: an all-chi hand with one flower scores no double. |
+| Three concealed pengs | Concealed gangs count; a peng completed by a discard does not. | Follows the exposed-set decision. |
+| Moon from the Bottom of the Sea | Self-drawn only. | The DMJL wording names the live wall's last tile. |
+| Nine Successive Wins | Counts East's wins as East; a drawn hand neither counts nor resets the count. | Fixture: eight East wins, a draw, then a ninth win scores the limit and passes the deal. |
+| Gang on Gang | A flower replacement between the two gangs does not break it. | Matches Hong Kong's Win by Double Gang. |
+| Original call | Not implemented. | Its DMJL rules are not published. |
+
+### Versioning
+
+Use `dmjl-2005` as the scoring-policy version in persisted classical games.
+
 ## Rule checks
 
 - Engine unit tests cover each ruleset's scoring, claims, gangs, walls,
@@ -238,6 +394,10 @@ Use `wmo-2014` as the scoring-policy version in persisted MCR games and result e
   every ruleset and preset. After each action it checks tile conservation,
   hand sizes, zero-sum scores, and that redaction hides concealed hands and
   draws.
+- `classical-scoring.test.ts` covers every row of the classical tables, each
+  limit hand with near misses, and the decision fixtures above;
+  `classical-settlement.test.ts` covers payments, dealer progression, the
+  hand reveal and hints, and `classical.test.ts` the dead wall and robbing.
 - `mcr-fixtures.test.ts` has a positive and a near-miss case for each
   numbered MCR pattern. `mcr-scoring.test.ts` covers overlapping
   combinations, qualification, winning-tile placement, and edition-specific

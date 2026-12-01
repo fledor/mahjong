@@ -1,4 +1,6 @@
 import type { FanValue } from "./hongkong-scoring.js";
+import { isDealerNinthWin } from "./classical-scoring.js";
+import { classicalSettlement, type ClassicalSettlement } from "./classical-settlement.js";
 import { settleMcrScore, type McrSettlement } from "./mcr-game.js";
 import { SEATS, nextSeat, type GameConfig, type GameState, type PlayerState, type Seat, type WenzhouGameState, type WinRecord } from "./state.js";
 import { Wind, totalTileCount, type TileId } from "./tiles.js";
@@ -39,8 +41,12 @@ export function fanToPoints(fan: FanValue, { capFan = 10, halfSpicy = false }: {
   return Math.min(points, capPoints);
 }
 
-export function settleScore(state: GameState): Settlement | McrSettlement | null {
+/* Hong Kong: the discarder pays double the base; on a self-draw each opponent pays the base. The dealer
+ * pays and receives the same as other seats. MCR and classical have their own settlements; Wenzhou
+ * settles only through `nextHandConfig`. */
+export function settleScore(state: GameState): Settlement | McrSettlement | ClassicalSettlement | null {
   if (state.ruleset === "mcr") return settleMcrScore(state);
+  if (state.ruleset === "classical") return classicalSettlement(state);
   const score = scoreWinner(state);
   if (state.ruleset !== "hongkong" || !score || !state.win) return null;
   const { seat: winner, type, discarder } = state.win;
@@ -216,15 +222,25 @@ function scoreDeltas(state: GameState): number[] {
   return settleScore(state)?.deltas ?? [0, 0, 0, 0];
 }
 
+/* MCR passes the deal every hand. Elsewhere a dealer win or a draw keeps it, except that under
+ * Wenzhou scoring tiers a draw with any gang passes it, and a classical East's ninth consecutive win
+ * passes it. */
 function nextDealer(state: GameState): Seat {
   const passes =
     state.ruleset === "mcr" ||
+    isDealerNinthWin(state) ||
     (state.win !== null && state.win.seat !== state.dealer) ||
     (state.phase === "draw-game" &&
       state.ruleset === "wenzhou" &&
       state.wenzhou.rules.scoringTiers &&
       state.players.some((p) => p.melds.some((m) => m.kind === "gang")));
   return passes ? nextSeat(state.dealer) : state.dealer;
+}
+
+/* East's consecutive wins: a drawn hand neither counts nor resets them; a new dealer starts at 0. */
+function nextDealerWins(state: GameState, dealerChanged: boolean): number {
+  if (state.ruleset !== "classical" || dealerChanged) return 0;
+  return state.classical.dealerWins + (state.win ? 1 : 0);
 }
 
 /* The next hand's configuration after `state` ends. A round is four distinct dealers, however
@@ -246,5 +262,6 @@ export function nextHandConfig(state: GameState, seed?: number): GameConfig {
     scores: state.scores.map((score, seat) => score + deltas[seat]!),
     ...(state.ruleset === "hongkong" ? state.hongKong : {}),
     ...(state.ruleset === "wenzhou" ? { wenzhouRules: state.wenzhou.rules } : {}),
+    ...(state.ruleset === "classical" ? { classicalLimit: state.classical.limit, dealerWins: nextDealerWins(state, dealerChanged) } : {}),
   };
 }

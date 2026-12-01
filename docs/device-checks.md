@@ -32,6 +32,9 @@ layout problems from platform behavior.
 - Check opponent rack alignment and edge spacing in portrait.
 - Open settings, references, claim choices, and win results. Scroll long
   content and verify dismiss controls remain reachable.
+- Finish a classical hand: open each losing hand and the payments on the
+  score card, and scroll the classical reference. Hover or long-press entries
+  near every screen edge; tooltips stay on screen and off the hand.
 - Join by invite, background the app, switch networks, and return. Confirm
   reconnect status, restored seat, and continued play.
 - Install while online, wait for caching to finish, then launch and reload

@@ -1,4 +1,4 @@
-import { CANONICAL_OPTIONS, SETTING_INFO, type PatternInfo } from "./referenceData";
+import { CANONICAL_OPTIONS, SETTING_INFO, botLevelInfo, type PatternInfo } from "./referenceData";
 import { BOT_LEVELS, type BotLevel } from "@mahjong/rules-engine";
 import { defaultMatchConfig, type MatchConfig } from "@mahjong/protocol";
 
@@ -42,6 +42,8 @@ export function configSummaryEntries(config: MatchConfig, isOnline?: boolean): C
     if (config.fanCap !== defaults.fanCap) {
       entries.push({ label: `${config.fanCap}-fan cap`, info: SETTING_INFO.fanCap });
     }
+  } else if (config.ruleset === "classical") {
+    if (config.classicalLimit !== defaults.classicalLimit) entries.push({ label: `${config.classicalLimit} limit`, info: SETTING_INFO.classicalLimit });
   } else if (config.ruleset === "wenzhou") {
     if (config.wenzhouRules.allowWildcardGangUpgrade && !config.wenzhouRules.noWildcardClaims) entries.push({ label: "joker gang promotion", info: SETTING_INFO.allowWildcardGangUpgrade });
     const active = CANONICAL_OPTIONS.filter((option) => config.wenzhouRules[option]).length;
@@ -52,7 +54,7 @@ export function configSummaryEntries(config: MatchConfig, isOnline?: boolean): C
   if (config.gameLengthRounds !== defaults.gameLengthRounds) {
     entries.push({ label: GAME_LENGTH_OPTIONS[lengthIndex]!.label.toLowerCase(), info: SETTING_INFO.gameLength });
   }
-  if (config.botLevel !== defaults.botLevel) entries.push({ label: `${config.botLevel} bots`, info: SETTING_INFO.botLevel });
+  if (config.botLevel !== defaults.botLevel) entries.push({ label: `${config.botLevel} bots`, info: botLevelInfo(config.ruleset) });
   if (isOnline) {
     if (!config.timersEnabled) {
       entries.push({ label: "no timer", info: SETTING_INFO.timersEnabled });

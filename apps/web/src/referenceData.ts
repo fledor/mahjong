@@ -1,9 +1,12 @@
 import {
+  botLevelsFor,
   EIGHT_IMMORTALS,
   FAN_VALUES as ENGINE_FAN_VALUES,
   FLOWER_HAND,
   LIMIT_HAND_NAMES,
   parseTile,
+  type BotLevel,
+  type Ruleset,
   type TileId,
   type WenzhouRules,
 } from "@mahjong/rules-engine";
@@ -217,11 +220,6 @@ const GENERAL_SETTING_INFO: Record<string, PatternInfo> = {
     description:
       "Wind rounds in the match, 4 dealer terms each — not 4 hands each, since a dealer keeps dealing on their own win or a draw. 4 rounds (16 terms) is a traditional full game. Endless deals forever, no final standings.",
   },
-  botLevel: {
-    tiles: [],
-    description:
-      "How well the bots play. Easy bots make frequent mistakes, pass on many useful claims and settle for cheap hands. Medium bots make occasional mistakes. Hard bots play a strong, consistent game and go for higher-scoring hands when they can. Expert bots choose discards with a model fitted on simulated games against hard bots, and play differently: more discard wins and bigger hands. Online, the level applies to empty and disconnected seats.",
-  },
   consecutiveDealerBonus: {
     tiles: t("dong", "dong", "dong"),
     description: "House rule (連莊): +1 fan per hand the dealer has already retained the deal in a row.",
@@ -235,6 +233,10 @@ const GENERAL_SETTING_INFO: Record<string, PatternInfo> = {
     tiles: [],
     description:
       "Caps the base points at 2^cap; limit hands always score this maximum.",
+  },
+  classicalLimit: {
+    tiles: [],
+    description: "The most any hand can score, before East's doubling; limit hands always score it.",
   },
   timersEnabled: {
     tiles: [],
@@ -346,6 +348,19 @@ export const WENZHOU_RULE_GROUPS: { groupKey: string; title: string; options: We
 ];
 
 /* Help text for every match setting, keyed by setting. */
+const BOT_LEVEL_DESCRIPTIONS: Record<BotLevel, string> = {
+  easy: "Easy bots make frequent mistakes, pass on many useful claims and settle for cheap hands.",
+  medium: "Medium bots make occasional mistakes.",
+  hard: "Hard bots play a strong, consistent game and go for higher-scoring hands when they can.",
+  expert: "Expert bots choose discards with a model fitted on simulated games against hard bots, and play differently: more discard wins and bigger hands.",
+};
+
+/* The bot level help, describing only the levels the ruleset offers. */
+export function botLevelInfo(ruleset: Ruleset): PatternInfo {
+  const levels = botLevelsFor(ruleset).map((level) => BOT_LEVEL_DESCRIPTIONS[level]).join(" ");
+  return { tiles: [], description: `How well the bots play. ${levels} Online, the level applies to empty and disconnected seats.` };
+}
+
 export const SETTING_INFO: Record<string, PatternInfo> = {
   ...GENERAL_SETTING_INFO,
   ...Object.fromEntries(

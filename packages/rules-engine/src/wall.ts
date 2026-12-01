@@ -1,4 +1,5 @@
 import {
+  CLASSICAL_DEAD_WALL_SIZE,
   WENZHOU_DEAD_WALL_SIZE,
   clonePlayers,
   nextSeat,
@@ -8,13 +9,29 @@ import {
 import { isFlower, type TileId } from "./tiles.js";
 import { finishWin } from "./win.js";
 
+/* Tail tiles no normal or flower draw may take: Wenzhou's dead wall or joker indicator, or the
+ * classical dead wall, which only gang replacements use. */
 function reservedTailTiles(state: GameState): number {
+  if (state.ruleset === "classical") return CLASSICAL_DEAD_WALL_SIZE;
   if (state.ruleset !== "wenzhou") return 0;
   return state.wenzhou.rules.deadWall ? WENZHOU_DEAD_WALL_SIZE : 1;
 }
 
+/* Tiles left for normal and replacement draws combined; in classical, the live wall. */
 export function tilesRemaining(state: GameState): number {
   return state.wall.length - reservedTailTiles(state) - state.wallIndex - state.replacementDraws;
+}
+
+/* A gang needs a replacement tile, and no gang is declared once the live wall is empty. */
+export function canReplaceGang(state: GameState): boolean {
+  if (tilesRemaining(state) <= 0) return false;
+  return state.ruleset !== "classical" || state.classical.deadWallDraws < CLASSICAL_DEAD_WALL_SIZE;
+}
+
+function takeDeadWallTile(state: GameState): { state: GameState; tile: TileId } | null {
+  if (state.ruleset !== "classical" || state.classical.deadWallDraws >= CLASSICAL_DEAD_WALL_SIZE) return null;
+  const tile = state.wall[state.wall.length - 1 - state.classical.deadWallDraws]!;
+  return { state: { ...state, classical: { ...state.classical, deadWallDraws: state.classical.deadWallDraws + 1 } }, tile };
 }
 
 function takeReplacement(state: GameState): { state: GameState; tile: TileId } | null {
@@ -38,7 +55,9 @@ function revealFlower(state: GameState, tile: TileId): GameState {
 function receive(state: GameState, drawn: TileId, provenance: "normal" | "gang" | "flower"): GameState {
   let s = state;
   let tile = drawn;
+  let replacedFlower = false;
   while (isFlower(tile)) {
+    replacedFlower = true;
     if (s.ruleset === "mcr") {
       return { ...s, phase: "flower", pendingFlower: tile, lastDraw: tile, drawProvenance: "flower", wallExhausted: tilesRemaining(s) <= 0, drewThisTurn: false };
     }
@@ -60,7 +79,9 @@ function receive(state: GameState, drawn: TileId, provenance: "normal" | "gang" 
     // The last drawable tile, including a replacement, qualifies for last-tile wins.
     wallExhausted: tilesRemaining(s) <= 0,
     gangStreak,
-    drawProvenance: provenance,
+    // A classical flower replacement comes from the live wall, so the tile is no longer a dead-wall
+    // tile, though the gang still counts toward the streak.
+    drawProvenance: s.ruleset === "classical" && replacedFlower && provenance === "gang" ? "flower" : provenance,
     phase: "discard",
     drewThisTurn: true,
   };
@@ -72,8 +93,9 @@ export function draw(state: GameState): GameState {
   return receive(s, state.wall[state.wallIndex]!, "normal");
 }
 
+/* Draw a gang's replacement from the tail, in classical from the dead wall. */
 export function drawReplacement(state: GameState, players: PlayerState[]): GameState {
-  const replacement = takeReplacement({ ...state, players });
+  const replacement = state.ruleset === "classical" ? takeDeadWallTile({ ...state, players }) : takeReplacement({ ...state, players });
   if (!replacement) return { ...state, players, phase: "draw-game" };
   return receive(replacement.state, replacement.tile, "gang");
 }

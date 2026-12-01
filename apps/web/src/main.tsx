@@ -2,12 +2,15 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
+import { keepTooltipsOnScreen } from './keepTooltipsOnScreen'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
   </StrictMode>,
 )
+
+keepTooltipsOnScreen()
 
 // Preload the label font so the first toggle cannot briefly display fallback glyphs.
 document.fonts.load('27px "Ma Shan Zheng"').catch(() => {})

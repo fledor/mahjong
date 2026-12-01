@@ -21,6 +21,12 @@ export const RULESETS: RulesetInfo[] = [
     blurb: "Plays with a joker tile and 17-tile hands instead of 14. No fan requirement — first complete hand wins.",
   },
   {
+    id: "classical",
+    name: "Classical",
+    descriptor: "Traditional & Social",
+    blurb: "The classical Chinese game by German Mah-Jongg League rules. Every hand scores, and the losers settle with each other too.",
+  },
+  {
     id: "mcr",
     name: "MCR",
     descriptor: "Official & Complex",

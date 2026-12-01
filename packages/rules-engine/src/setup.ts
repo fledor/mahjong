@@ -1,5 +1,8 @@
 import { MCR_RULES_VERSION } from "./mcr-patterns.js";
 import {
+  CLASSICAL_DEAD_WALL_SIZE,
+  CLASSICAL_RULES_VERSION,
+  DEFAULT_CLASSICAL_LIMIT,
   SEATS,
   SIMPLIFIED_WENZHOU_RULES,
   emptyPlayers,
@@ -33,17 +36,21 @@ function dealSize(ruleset: Ruleset): number {
   return ruleset === "wenzhou" ? 16 : 13;
 }
 
+/* Wenzhou plays without flowers, MCR and classical always with them. */
 function usesFlowers(config: GameConfig, ruleset: Ruleset): boolean {
-  return ruleset === "hongkong" ? config.useFlowers ?? true : ruleset === "mcr";
+  return ruleset === "hongkong" ? config.useFlowers ?? true : ruleset !== "wenzhou";
 }
 
+/* Deal a hand. Flowers dealt are set aside and replaced from the tail of the wall, in classical
+ * from the end of the live wall; a Hong Kong seat dealt all eight wins at once. */
 export function createGame(config: GameConfig = {}): GameState {
   const ruleset = config.ruleset ?? "hongkong";
-  if (!["hongkong", "wenzhou", "mcr"].includes(ruleset)) throw new Error("Unsupported ruleset");
+  if (!["hongkong", "wenzhou", "mcr", "classical"].includes(ruleset)) throw new Error("Unsupported ruleset");
   const useFlowers = usesFlowers(config, ruleset);
   const wall = config.wall ? [...config.wall] : buildFullWall(useFlowers);
   if (!config.wall) shuffle(wall, config.seed);
   const players = emptyPlayers();
+  const reserved = ruleset === "classical" ? CLASSICAL_DEAD_WALL_SIZE : 0;
   let head = 0;
   let replacements = 0;
   for (const seat of SEATS) {
@@ -51,7 +58,7 @@ export function createGame(config: GameConfig = {}): GameState {
       let tile = wall[head++]!;
       while (isFlower(tile)) {
         players[seat]!.flowers.push(tile);
-        tile = wall[wall.length - 1 - replacements++]!;
+        tile = wall[wall.length - 1 - reserved - replacements++]!;
       }
       players[seat]!.concealed[tile]!++;
     }
@@ -120,5 +127,16 @@ export function createGame(config: GameConfig = {}): GameState {
     }
     case "mcr":
       return { ...table, ruleset, mcrRulesVersion: MCR_RULES_VERSION };
+    case "classical":
+      return {
+        ...table,
+        ruleset,
+        classical: {
+          rulesVersion: CLASSICAL_RULES_VERSION,
+          limit: config.classicalLimit ?? DEFAULT_CLASSICAL_LIMIT,
+          deadWallDraws: 0,
+          dealerWins: config.dealerWins ?? 0,
+        },
+      };
   }
 }

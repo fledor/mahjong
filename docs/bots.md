@@ -1,8 +1,9 @@
 # Bots
 
-Code: `packages/rules-engine/src/bot*.ts`, `hongkong-bot.ts`, `wenzhou-bot.ts`, `mcr-bot.ts`.
-The match setting `botLevel` (easy, medium, hard, expert) applies to solo bots and to
-empty and disconnected seats in online rooms.
+Code: `packages/rules-engine/src/bot*.ts`, `hongkong-bot.ts`, `wenzhou-bot.ts`, `mcr-bot.ts`,
+`classical-bot.ts`.
+The match setting `botLevel` applies to solo bots and to empty and disconnected seats in online
+rooms. Every ruleset offers easy, medium and hard; only Hong Kong also offers expert.
 
 ## Policies
 
@@ -18,6 +19,11 @@ empty and disconnected seats in online rooms.
   orphans), preferring simple tiles. A ready hand counts only winning tiles that reach eight
   points, and a claim is taken only if the claimed hand has such a wait. There is no planning
   toward scoring patterns.
+- Classical: each discard is valued by distance to a complete hand, the unseen tiles that improve
+  it, and the hand's value: what it scores as it stands, which a losing hand also collects, grown
+  by the concealed and one-suit multipliers still reachable. A claim is taken when the claimed
+  hand is worth more than the hand as held, so a chi pays for the concealed multiplier it gives
+  up. The discarder pays nothing extra, so there is no defensive play.
 - Bots read only their own hand and public information. `bot-privacy.test.ts` compares each
   decision on the full state with the player's redacted view for every ruleset and level.
 
@@ -25,7 +31,7 @@ empty and disconnected seats in online rooms.
 
 Hard is the policy above. Medium and easy use the same evaluators with discard mistakes (a
 choice among the next-best discards), passed claims, and a lower appetite for expensive hands.
-Expert exists for Hong Kong only (`botLevelsFor`); it re-ranks hard's six leading discards with
+Classical easy plays for speed alone. Expert exists for Hong Kong only (`botLevelsFor`); it re-ranks hard's six leading discards with
 a linear model over 34 features of the hand after each discard, fitted on simulated outcomes
 against hard bots. A saved or requested expert level in another ruleset becomes hard.
 
@@ -44,6 +50,12 @@ random peng and chi), 800 deals played twice with seats exchanged:
 Hard beats the reference by a similar factor (2.3 to 2.8) in all three. The reference's random
 claims hurt it most in MCR. Hong Kong expert beats hard by 16 to 20 points per hand (standard error 3.4) in two
 runs on different deals, and wins more of its hands on discards than hard does.
+
+Classical, 600 deals (seeds 1001 to 1600) played twice with seats exchanged, points per hand
+(standard error): hard beats the same policy without the value term by 12.5 (3.3), medium by
+21.2 (3.2), and the reference by 41.6 (3.5); medium beats easy by 42.9 (3.1). The value weight
+was tuned on seeds 1 to 300: gains peak near 0.8, and from 1.2 the bot gives up too many wins for
+bigger hands.
 
 Hong Kong medium wins about as often as hard but earns far fewer points, because it settles for
 cheap hands.

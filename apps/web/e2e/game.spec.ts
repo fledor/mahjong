@@ -12,7 +12,7 @@ async function solo(page: Page) {
   await expect(page.locator(':is(.hand-row, .ml-hand-row)')).toBeVisible();
 }
 
-for (const ruleset of ['Hong Kong', 'Wenzhou', 'MCR']) {
+for (const ruleset of ['Hong Kong', 'Wenzhou', 'Classical', 'MCR']) {
   test(`${ruleset} solo starts, discards, and restores on reload`, async ({ page, browserName }) => {
     if (browserName === 'webkit') test.setTimeout(60_000);
     await page.goto('/');
@@ -37,7 +37,7 @@ for (const ruleset of ['Hong Kong', 'Wenzhou', 'MCR']) {
   });
 }
 
-for (const ruleset of ['Hong Kong', 'MCR']) {
+for (const ruleset of ['Hong Kong', 'Classical', 'MCR']) {
 test(`${ruleset} players join and restore the same seat after reload`, async ({ page, context }) => {
   // A real close, backoff and reconnect can exceed the default timeout under CI load.
   test.setTimeout(60_000);

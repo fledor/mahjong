@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { TileId, WaitInfo } from "@mahjong/rules-engine";
+import { classicalEntryValue } from "./classicalDisplay";
 import type { PatternInfo } from "./referenceData";
 import { Tile } from "./Tile";
 import { tileFace } from "./tileArt";
@@ -227,6 +228,7 @@ export function WaitsTooltip({ waits, showFan = true }: { waits: WaitInfo[]; sho
             <Tile face={tileFace(wait.tile)} w={22} h={30} />
             <span className="waits-tooltip-remaining">×{wait.remaining} left</span>
             {wait.wenzhou && <span className="waits-tooltip-fan waits-tooltip-fan--mcr">Discard {wait.wenzhou.discardTier.name}<br />Self-draw {wait.wenzhou.selfDrawTier.name}</span>}
+            {wait.classical && <span className="waits-tooltip-fan waits-tooltip-fan--mcr">Discard {wait.classical.discardTotal}<br />Self-draw {wait.classical.selfDrawTotal}</span>}
             {wait.mcr && <span className="waits-tooltip-fan waits-tooltip-fan--mcr">Discard {wait.mcr.discardPoints}{wait.mcr.discardEligible ? " points" : " (needs 8)"}<br />Self-draw {wait.mcr.selfDrawPoints}{wait.mcr.selfDrawEligible ? " points" : " (needs 8)"}</span>}
             {showFan && !wait.mcr && <span className="waits-tooltip-fan">
               {wait.fan === null ? "—" : wait.fan === "limit" ? "LIMIT" : `${wait.fan} fan`}
@@ -274,13 +276,15 @@ export function MaxFanTooltip({
 }) {
   // Dim one physical copy, not every copy of the tile.
   const discardIndex = discard === null ? -1 : handTiles.indexOf(discard);
-  const { mcr } = wait;
+  const { mcr, classical } = wait;
   const value = mcr
     ? `${mcr.selfDrawPoints} points by self-draw${mcr.selfDrawEligible ? "" : " (needs 8)"}, ${mcr.discardPoints} on a discard`
+    : classical ? `${classical.selfDrawTotal} points by self-draw, ${classical.discardTotal} on a discard`
     : wait.fan === "limit" ? "Limit hand" : `${wait.fan} fan`;
   // MCR flower points sit outside the qualifying total shown in the title.
   const rows = mcr
     ? mcr.selfDrawEntries.filter((entry) => entry.id !== "flower-tiles").map((entry) => ({ name: entry.name, value: entry.points }))
+    : classical ? classical.entries.map((entry) => ({ name: entry.name, value: classicalEntryValue(entry) }))
     : wait.entries.map((entry) => ({ name: entry.name, value: entry.fan }));
   return (
     <div className="pattern-tooltip pattern-tooltip--above-center">

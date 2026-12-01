@@ -139,6 +139,7 @@ export function startRoomGame(room: Room, config: MatchConfig): void {
     consecutiveDealerBonus: config.consecutiveDealerBonus,
     fanCap: config.fanCap,
     wenzhouRules: config.wenzhouRules,
+    classicalLimit: config.classicalLimit,
   });
   room.timeBankMs = SEATS.map(() => config.timeBankSeconds * 1000);
   room.hasDiscardedThisHand = SEATS.map(() => false);

@@ -5,7 +5,7 @@
 <h1 align="center">Mahjong</h1>
 
 <p align="center">
-  Hong Kong, Wenzhou, and MCR mahjong in the browser, solo against bots or online with friends.<br>
+  Hong Kong, Wenzhou, classical, and MCR mahjong in the browser, solo against bots or online with friends.<br>
   <a href="https://mahjong.fledor.com">Play at mahjong.fledor.com</a>
 </p>
 
@@ -21,18 +21,21 @@
 
 ## Features
 
-- Three rulesets: Hong Kong old-style fan scoring, Wenzhou with a joker and
-  17-tile hands, and MCR (Mahjong Competition Rules) with its 81 patterns
-  and eight-point minimum. See [the rules](docs/rules.md).
+- Four rulesets: Hong Kong old-style fan scoring, Wenzhou with a joker and
+  17-tile hands, classical Chinese rules of the German Mah-Jongg League,
+  where every hand scores and the losers also settle with each other, and
+  MCR (Mahjong Competition Rules) with its 81 patterns and eight-point
+  minimum. See [the rules](docs/rules.md).
 - Solo play against three bots, and online rooms with invite links,
   reconnects, bot-filled seats, and optional decision clocks. Rooms need no
   accounts and expire after 30 minutes without a connected player.
-- Match settings per ruleset, such as minimum fan, flowers, fan cap, match
-  length, bot level (easy, medium, hard or expert), and the Wenzhou canonical options.
+- Match settings per ruleset, such as minimum fan, flowers, fan cap, the
+  classical limit, match length, bot level (easy, medium or hard, and expert
+  in Hong Kong), and the Wenzhou canonical options.
 - Hand hints: hover a discard to see the tiles that would complete the hand
-  and their unseen copies, with fan (Hong Kong) or points (MCR).
+  and their unseen copies, with fan (Hong Kong) or points (classical, MCR).
 - Score breakdowns that highlight the tiles behind each pattern, an in-game
-  rule reference, and a Hong Kong tutorial.
+  rule reference, and a tutorial for each ruleset.
 - Desktop, mobile portrait, and mobile landscape layouts. Installed as a PWA,
   solo play works offline.
 
@@ -102,7 +105,7 @@ Physical-device checks use the [manual matrix](docs/device-checks.md).
 ## Documentation
 
 - [Architecture and UI constraints](docs/architecture.md)
-- [Rules for Hong Kong, Wenzhou, and MCR](docs/rules.md)
+- [Rules for Hong Kong, Wenzhou, classical, and MCR](docs/rules.md)
 - [Bots: policies, levels, measurements and open work](docs/bots.md)
 - [Manual device checks](docs/device-checks.md)
 - [Contributor guidelines](AGENTS.md)

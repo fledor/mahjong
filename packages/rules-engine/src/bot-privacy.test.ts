@@ -35,6 +35,7 @@ const RULESETS: [string, GameConfig][] = [
   ["Wenzhou simplified", { ruleset: "wenzhou", wenzhouRules: SIMPLIFIED_WENZHOU_RULES }],
   ["Wenzhou canonical", { ruleset: "wenzhou", wenzhouRules: CANONICAL_WENZHOU_RULES }],
   ["MCR", { ruleset: "mcr" }],
+  ["classical", { ruleset: "classical" }],
 ];
 
 describe("bots do not use hidden information", () => {

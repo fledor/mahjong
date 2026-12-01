@@ -3,7 +3,7 @@ import { applyGang, gangActions } from "./gang.js";
 import { FLOWER_HAND } from "./hongkong-scoring.js";
 import { SEATS, type Action, type GameState, type PlayerState, type Seat } from "./state.js";
 import { TILE_TYPE_COUNT, isHonor, type TileId } from "./tiles.js";
-import { discardFlower, draw, replaceFlower, tilesRemaining } from "./wall.js";
+import { canReplaceGang, discardFlower, draw, replaceFlower, tilesRemaining } from "./wall.js";
 import { finishWin, meetsMinFan, meetsWinRequirement } from "./win.js";
 
 /* Seats with a pending decision. Several seats can decide a claim at once. */
@@ -42,7 +42,7 @@ function discardPhaseActions(state: GameState): Action[] {
   const actions: Action[] = legalDiscards(state, player).map((tile) => ({ type: "discard", tile }));
   if (state.drewThisTurn) {
     if (meetsWinRequirement(state, state.current, player, true)) actions.push({ type: "zimo" });
-    if (tilesRemaining(state) > 0) actions.push(...gangActions(state, player));
+    if (canReplaceGang(state)) actions.push(...gangActions(state, player));
   }
   if (state.ruleset === "hongkong" && player.flowers.length === 7 && meetsMinFan(FLOWER_HAND.fan, state.hongKong.minFan)) {
     actions.push({ type: "flower-win" });

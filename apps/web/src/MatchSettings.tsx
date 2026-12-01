@@ -1,7 +1,7 @@
 import { PatternTooltip, PortalTooltip } from "./PatternTooltip";
-import { SETTING_INFO, WENZHOU_OPTIONS, WENZHOU_RULE_ROWS_LEFT, WENZHOU_RULE_ROWS_RIGHT, type WenzhouOption } from "./referenceData";
+import { SETTING_INFO, WENZHOU_OPTIONS, WENZHOU_RULE_ROWS_LEFT, WENZHOU_RULE_ROWS_RIGHT, botLevelInfo, type WenzhouOption } from "./referenceData";
 import { useIsMobile } from "./useViewport";
-import { CANONICAL_WENZHOU_RULES, SIMPLIFIED_WENZHOU_RULES, botLevelsFor } from "@mahjong/rules-engine";
+import { CANONICAL_WENZHOU_RULES, CLASSICAL_LIMITS, DEFAULT_CLASSICAL_LIMIT, SIMPLIFIED_WENZHOU_RULES, botLevelsFor } from "@mahjong/rules-engine";
 import { DEFAULT_MATCH_CONFIG, defaultMatchConfig, type MatchConfig } from "@mahjong/protocol";
 import { BOT_LEVEL_LABELS, GAME_LENGTH_OPTIONS, gameLengthIndex, summarizeConfig, type ConfigSummaryEntry } from "./configSummary";
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
@@ -111,8 +111,11 @@ export function MatchConfigFields({
   // Use the summary's defaults so inert settings do not enable Reset.
   const isAtDefaults = summarizeConfig(config, isOnline) === "default settings";
   const [hovered, setHovered] = useState<string | null>(null);
-  const tip = (key: string) =>
-    hovered === key && SETTING_INFO[key] ? <PatternTooltip {...SETTING_INFO[key]} placement="below" /> : null;
+  const infoFor = (key: string) => (key === "botLevel" ? botLevelInfo(config.ruleset) : SETTING_INFO[key]);
+  const tip = (key: string) => {
+    const info = infoFor(key);
+    return hovered === key && info ? <PatternTooltip {...info} placement="below" /> : null;
+  };
   // Use long-press help on touch; prevent the synthetic click from also changing the setting.
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lingerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -204,6 +207,8 @@ export function MatchConfigFields({
   };
 
   const isHongKong = config.ruleset === "hongkong";
+  const isClassical = config.ruleset === "classical";
+  const limitIndex = Math.max(0, CLASSICAL_LIMITS.indexOf(config.classicalLimit));
 
   if (!expanded) {
     return (
@@ -281,6 +286,32 @@ export function MatchConfigFields({
                 </span>
               </span>
               {tip("fanCap")}
+            </label>
+          )}
+          {isClassical && (
+            <label
+              className="setup-field setup-field--slider"
+              {...rowTip("classicalLimit")}
+            >
+              <span>Limit</span>
+              <span className="setup-slider-row">
+                <span className="setup-slider-track">
+                  <input
+                    type="range"
+                    className="setup-slider"
+                    min={0}
+                    max={CLASSICAL_LIMITS.length - 1}
+                    step={1}
+                    value={limitIndex}
+                    onChange={(e) => setConfig({ ...config, classicalLimit: CLASSICAL_LIMITS[Number(e.target.value)]! })}
+                  />
+                  <SliderTicks count={CLASSICAL_LIMITS.length} defaultIndex={CLASSICAL_LIMITS.indexOf(DEFAULT_CLASSICAL_LIMIT)} />
+                </span>
+                <span className="setup-slider-value" style={{ width: SLIDER_VALUE_WIDTH }}>
+                  {config.classicalLimit}
+                </span>
+              </span>
+              {tip("classicalLimit")}
             </label>
           )}
           <label

@@ -30,9 +30,11 @@ export interface MeldedSet {
   hidden?: boolean;
 }
 
+/* The tiles of another player's concealed gang that the table can identify. Two lie face up,
+ * which fixes all four except in Wenzhou, where they may be jokers; MCR keeps the gang face down. */
 export function knownConcealedGangTiles(ruleset: Ruleset, meld: MeldedSet): TileId[] {
   if (ruleset === "mcr") return [];
-  return ruleset === "hongkong" ? meld.tiles : meld.tiles.slice(0, 2);
+  return ruleset === "wenzhou" ? meld.tiles.slice(0, 2) : meld.tiles;
 }
 
 export interface PlayerState {
@@ -47,7 +49,7 @@ export interface PlayerState {
  * "flower" is MCR's choice to replace or discard a drawn flower. */
 export type Phase = "maidi" | "flower" | "draw" | "discard" | "claim" | "won" | "draw-game";
 
-export type Ruleset = "hongkong" | "wenzhou" | "mcr";
+export type Ruleset = "hongkong" | "wenzhou" | "mcr" | "classical";
 
 /* Canonical Wenzhou options. The engine reads each flag; `simplified` only records the preset the
  * settings screen shows. See docs/rules.md. */
@@ -106,6 +108,18 @@ export const CANONICAL_WENZHOU_RULES: WenzhouRules = {
 
 export const WENZHOU_DEAD_WALL_SIZE = 16;
 
+export const CLASSICAL_LIMITS = [300, 500, 1000] as const;
+export type ClassicalLimit = (typeof CLASSICAL_LIMITS)[number];
+export const DEFAULT_CLASSICAL_LIMIT: ClassicalLimit = 500;
+/* The scoring policy of docs/rules.md "Classical"; a saved game with another version is rejected. */
+export const CLASSICAL_RULES_VERSION = "dmjl-2005";
+/* Seven stacks and two loose tiles, used only for gang replacements. */
+export const CLASSICAL_DEAD_WALL_SIZE = 16;
+
+export function isClassicalLimit(value: unknown): value is ClassicalLimit {
+  return (CLASSICAL_LIMITS as readonly unknown[]).includes(value);
+}
+
 export type ClaimType = "hu" | "peng" | "chi" | "gang";
 
 export interface Claim {
@@ -136,6 +150,15 @@ export interface WenzhouHand {
   dingdiSeats: Seat[];
   /* See `addSanBeiPoints`. */
   sanBeiPoints: number[];
+}
+
+export interface ClassicalHand {
+  rulesVersion: typeof CLASSICAL_RULES_VERSION;
+  limit: ClassicalLimit;
+  /* Gang replacements taken from the dead wall, the wall's last 16 tiles. */
+  deadWallDraws: number;
+  /* East's consecutive wins before this hand; a drawn hand neither counts nor resets them. */
+  dealerWins: number;
 }
 
 export interface WinRecord {
@@ -202,6 +225,7 @@ export type GameState = TableState & (
   | { ruleset: "hongkong"; hongKong: HongKongSettings }
   | { ruleset: "wenzhou"; wenzhou: WenzhouHand }
   | { ruleset: "mcr"; mcrRulesVersion: typeof MCR_RULES_VERSION }
+  | { ruleset: "classical"; classical: ClassicalHand }
 );
 
 export type WenzhouGameState = Extract<GameState, { ruleset: "wenzhou" }>;
@@ -242,6 +266,9 @@ export interface GameConfig {
   fanCap?: number;
   /* Wenzhou options, defaulting to the simplified preset. */
   wenzhouRules?: WenzhouRules;
+  classicalLimit?: ClassicalLimit;
+  /* Classical: East's consecutive wins carried into this hand. */
+  dealerWins?: number;
 }
 
 /* Concealed tiles plus every meld tile, gangs counting four. */

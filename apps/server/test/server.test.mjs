@@ -5,8 +5,8 @@ import WebSocket from 'ws';
 import { createServer } from '../dist/server.js';
 import { cleanupRooms, getRoom, ROOM_TTL_MS, startRoomGame } from '../dist/rooms.js';
 import { applyValidatedAction, requestNextHand, scheduleNext } from '../dist/game-loop.js';
-import { applyAction, parseHand, parseTile } from '@mahjong/rules-engine';
-import { DEFAULT_MATCH_CONFIG } from '@mahjong/protocol';
+import { applyAction, createGame, parseHand, parseTile } from '@mahjong/rules-engine';
+import { DEFAULT_MATCH_CONFIG, jsonReplacer, reviveGameState } from '@mahjong/protocol';
 
 let server, url, sockets;
 beforeEach(async () => {
@@ -90,6 +90,34 @@ test('starts Wenzhou without flowers even when the configuration requests them',
   await c.take('state');
   assert.equal(c.room.game.wall.length, 136);
   assert.equal(c.room.config.useFlowers, false);
+});
+
+test('starts classical with its limit and fixed flower settings', async () => {
+  const c = await host();
+  c.send({ type: 'startGame', config: { ...DEFAULT_MATCH_CONFIG, ruleset: 'classical', classicalLimit: 300, useFlowers: false, minFan: 3 } });
+  const { game } = await c.take('state');
+  assert.equal(game.ruleset, 'classical');
+  assert.deepEqual(game.classical, { rulesVersion: 'dmjl-2005', limit: 300, deadWallDraws: 0, dealerWins: 0 });
+  assert.equal(game.wall.length, 144);
+  assert.equal(c.room.config.useFlowers, true);
+  assert.equal(c.room.config.minFan, 0);
+});
+
+test('revives a classical state only with the current scoring version', () => {
+  const wire = JSON.parse(JSON.stringify(createGame({ ruleset: 'classical', seed: 1 }), jsonReplacer));
+  assert.equal(reviveGameState(wire).players[0].concealed instanceof Uint8Array, true);
+  assert.throws(() => reviveGameState({ ...wire, classical: { ...wire.classical, rulesVersion: 'other' } }), /Unsupported game state/);
+});
+
+test('rejects an unknown classical limit and defaults a missing one', async () => {
+  const bad = await host();
+  bad.send({ type: 'startGame', config: { ...DEFAULT_MATCH_CONFIG, ruleset: 'classical', classicalLimit: 400 } });
+  assert.equal((await bad.take('error')).message, 'invalid message');
+  assert.equal(bad.room.game, null);
+  const { classicalLimit: _omitted, ...older } = DEFAULT_MATCH_CONFIG;
+  const good = await host();
+  good.send({ type: 'startGame', config: { ...older, ruleset: 'classical' } });
+  assert.equal((await good.take('state')).game.classical.limit, 500);
 });
 
 test('a reconnect replaces the old socket without losing the new seat', async () => {

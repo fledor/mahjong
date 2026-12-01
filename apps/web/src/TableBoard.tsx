@@ -528,7 +528,9 @@ export function TableBoard({
                 onMouseEnter={() => setMaxFanHovered(true)}
                 onMouseLeave={() => setMaxFanHovered(false)}
               >
-                {bestReachable.wait.mcr ? bestReachable.wait.mcr.selfDrawPoints : bestReachable.wait.fan === "limit" ? "LIMIT" : bestReachable.wait.fan}
+                {bestReachable.wait.mcr ? bestReachable.wait.mcr.selfDrawPoints
+                  : bestReachable.wait.classical ? bestReachable.wait.classical.selfDrawTotal
+                  : bestReachable.wait.fan === "limit" ? "LIMIT" : bestReachable.wait.fan}
                 {maxFanHovered && (
                   <MaxFanTooltip discard={bestReachable.discard} wait={bestReachable.wait} handTiles={handTiles} />
                 )}
@@ -634,9 +636,9 @@ export function TableBoard({
               type="button"
               className={`ml-icon-btn ml-icon-btn--wide${openReferencePanel === primary.key ? " ml-icon-btn--active" : ""}`}
               onClick={() => setOpenReferencePanel((p) => (p === primary.key ? null : primary.key))}
-              aria-label={`${openReferencePanel === primary.key ? "Collapse" : "Expand"} ${game.ruleset === "mcr" ? "scoring patterns" : "fan values"}`}
+              aria-label={`${openReferencePanel === primary.key ? "Collapse" : "Expand"} ${game.ruleset === "mcr" || game.ruleset === "classical" ? "scoring patterns" : "fan values"}`}
             >
-              {game.ruleset === "mcr" ? "POINTS" : "FAN"}
+              {game.ruleset === "mcr" || game.ruleset === "classical" ? "POINTS" : "FAN"}
             </button>
             <button
               type="button"

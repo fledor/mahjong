@@ -1,7 +1,8 @@
-import { applyAction, autoActingSeats, canCompleteWenzhouHand, fullHandCounts, getLegalActions, prospectiveMcrScore, scoreMcrWinner, scoreWinner, type GameState, type Seat } from "@mahjong/rules-engine";
+import { applyAction, autoActingSeats, classicalSettlement, canCompleteWenzhouHand, fullHandCounts, getLegalActions, prospectiveMcrScore, scoreMcrWinner, scoreWinner, type GameState, type Seat } from "@mahjong/rules-engine";
 import { describe, expect, it } from "vitest";
 import { forLayout, matchesTutorialStep, playerMustAct, tutorialBotAction, type TutorialScript } from "./tutorial";
 import { HONGKONG_TUTORIAL, TUTORIAL_MIN_FAN } from "./tutorials/hongkong";
+import { CLASSICAL_TUTORIAL } from "./tutorials/classical";
 import { MCR_TUTORIAL } from "./tutorials/mcr";
 import { WENZHOU_TUTORIAL } from "./tutorials/wenzhou";
 
@@ -132,5 +133,30 @@ describe("MCR tutorial script", () => {
       game = applyAction(game, 0, getLegalActions(game, 0).find((action) => matchesTutorialStep(step, action))!);
     }
     throw new Error("the script never reached the 7-point draw");
+  });
+});
+
+describe("classical tutorial script", () => {
+  it("opens on the player's discard with the spring replaced from the live wall", () => {
+    const game = CLASSICAL_TUTORIAL.createGame();
+    expect(game).toMatchObject({ phase: "discard", current: 0 });
+    expect(game.players[0]!.flowers).toEqual([34]);
+    expect(game.ruleset === "classical" && game.classical.deadWallDraws).toBe(0);
+  });
+
+  it("offers each expected action at its step and settles the hand the script describes", () => {
+    let game = CLASSICAL_TUTORIAL.createGame();
+    for (const step of CLASSICAL_TUTORIAL.steps) {
+      if (!step.expect || step.expect.type === "labels") continue;
+      game = runBots(game);
+      const matching = getLegalActions(game, 0).filter((action) => matchesTutorialStep(step, action));
+      expect(matching, forLayout(step.text, "desktop")).toHaveLength(1);
+      game = applyAction(game, 0, matching[0]!);
+    }
+    expect(game.win).toMatchObject({ seat: 0, type: "hu", discarder: 3 });
+    const settlement = classicalSettlement(game)!;
+    expect(settlement.hands.map((hand) => hand.total)).toEqual([80, 0, 16, 2]);
+    expect(settlement.hands[0]).toMatchObject({ points: 40, doubles: 1 });
+    expect(settlement.deltas).toEqual([480, -178, -130, -172]);
   });
 });

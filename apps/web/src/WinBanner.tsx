@@ -1,4 +1,5 @@
 import { evidenceIndices } from "./winningPattern";
+import { ClassicalScoreCard } from "./ClassicalScoreCard";
 import { WinningPatternTooltip } from "./PatternTooltip";
 import { PATTERN_INFO } from "./referenceData";
 import { mcrPatternInfo } from "./mcrReferenceData";
@@ -144,7 +145,10 @@ export function WinBanner({
   useFitScale(cardRef, true, 16);
   const [activeFan, setActiveFan] = useState<number | null>(null);
   const [hoveredMcrFan, setHoveredMcrFan] = useState<number | null>(null);
-  const settlement = settleScore(game);
+  const settled = settleScore(game);
+  // Classical has its own score card; `settlement` covers Hong Kong and MCR.
+  const classical = settled?.ruleset === "classical" ? settled : null;
+  const settlement = settled?.ruleset === "classical" ? null : settled;
   const finalStandings = gameOver && (
     <div className="win-score">
       <div className="win-fan">Final results</div>
@@ -226,7 +230,7 @@ export function WinBanner({
   const winningTileIndex = win.tile === null ? -1 : mcrScore
     ? mcrScore.decomposition.groups.slice(0, mcrScore.winningGroup).reduce((sum, group) => sum + group.tiles.length, 0) + mcrScore.decomposition.groups[mcrScore.winningGroup]!.tiles.indexOf(win.tile)
     : winHandTiles.indexOf(win.tile);
-  const activeEntry = activeFan === null ? null : score?.entries[activeFan];
+  const activeEntry = activeFan === null ? null : classical ? classical.hands[win.seat]!.entries[activeFan] : score?.entries[activeFan];
   const activeMcrFan = activeFan ?? hoveredMcrFan;
   const mcrEntry = activeMcrFan === null ? null : mcrScore?.entries[activeMcrFan];
   const relevantTiles = mcrEntry && mcrScore ? (() => {
@@ -334,6 +338,9 @@ export function WinBanner({
             </li>)}<li><span>{win.seat === mySeat ? "You receive" : `${seatDisplayName(win.seat, mySeat, lobbySeats)} receives`}</span><span className="win-val">+{settlement.points}</span></li></ul>
           </>}
         </div>}
+        {classical && (
+          <ClassicalScoreCard game={game} settlement={classical} mySeat={mySeat} lobbySeats={lobbySeats} activeEntry={activeFan} onActiveEntry={setActiveFan} />
+        )}
         {wenzhouBreakdown}
         {!gameOver && wenzhouTally}
         {finalStandings}

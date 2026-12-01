@@ -1,17 +1,26 @@
 export * from "./tiles.js";
 export * from "./decomposition.js";
 export * from "./hongkong-scoring.js";
+export * from "./classical-scoring.js";
+export * from "./classical-settlement.js";
 export * from "./shanten.js";
 export * from "./wenzhou.js";
 export {
   CANONICAL_WENZHOU_RULES,
+  CLASSICAL_DEAD_WALL_SIZE,
+  CLASSICAL_LIMITS,
+  CLASSICAL_RULES_VERSION,
+  DEFAULT_CLASSICAL_LIMIT,
   SEATS,
   SIMPLIFIED_WENZHOU_RULES,
   WENZHOU_DEAD_WALL_SIZE,
   fullHandCounts,
+  isClassicalLimit,
   nextSeat,
   seatWindOf,
   type Action,
+  type ClassicalHand,
+  type ClassicalLimit,
   type Claim,
   type ClaimType,
   type GameConfig,
@@ -29,7 +38,7 @@ export {
   type WinRecord,
 } from "./state.js";
 export { createGame } from "./setup.js";
-export { tilesRemaining } from "./wall.js";
+export { canReplaceGang, tilesRemaining } from "./wall.js";
 export { currentHandFan, hasHongKongWinShape, scoreWinner } from "./win.js";
 export { bestReachableWait, currentWaits, waitsAfterDiscard, type ReachableWait, type WaitInfo } from "./hints.js";
 export { currentlyOfferedClaims, possibleChis } from "./claims.js";

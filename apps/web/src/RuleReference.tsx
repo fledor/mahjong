@@ -2,18 +2,36 @@ import { Fragment, useState } from "react";
 import type { GameState, WenzhouHand } from "@mahjong/rules-engine";
 import { McrReference } from "./McrReference";
 import { InlinePatternDetail, PatternTooltip } from "./PatternTooltip";
-import { CAISHEN_TILE, FAN_VALUES_SORTED, LIMIT_HANDS, PATTERN_INFO, WENZHOU_OPTIONS, WENZHOU_RULE_GROUPS } from "./referenceData";
+import {
+  CLASSICAL_EVERY_HAND_DOUBLES,
+  CLASSICAL_GOING_OUT_ROWS,
+  CLASSICAL_LIMIT_HANDS,
+  CLASSICAL_PATTERN_INFO,
+  CLASSICAL_SET_ROWS,
+  CLASSICAL_WINNING_DOUBLES,
+  type ClassicalRow,
+} from "./classicalReferenceData";
+import { CAISHEN_TILE, FAN_VALUES_SORTED, LIMIT_HANDS, PATTERN_INFO, WENZHOU_OPTIONS, WENZHOU_RULE_GROUPS, type PatternInfo } from "./referenceData";
 import { Tile } from "./Tile";
 import { tileFace } from "./tileArt";
 
-function PatternRows({ names, fan, isMobile, limit }: { names: readonly string[]; fan?: Record<string, number>; isMobile: boolean; limit?: boolean }) {
+/* Rows show their example on hover; a tap pins it, and mobile shows it inline. Inside a scrolling
+ * list, tooltips open below the row in a portal so the list cannot clip them. */
+function PatternRows({ names, fan, isMobile, limit, patterns = PATTERN_INFO, scrolling = false }: {
+  names: readonly string[];
+  fan?: Record<string, number | string>;
+  isMobile: boolean;
+  limit?: boolean;
+  patterns?: Record<string, PatternInfo>;
+  scrolling?: boolean;
+}) {
   const [hovered, setHovered] = useState<string | null>(null);
   const [pinned, setPinned] = useState<string | null>(null);
   const toggle = (name: string) => setPinned((p) => (p === name ? null : name));
   return (
-    <ul className="rules-list">
+    <ul className="rules-list" onWheel={scrolling ? () => setHovered(null) : undefined}>
       {names.map((name) => {
-        const info = PATTERN_INFO[name];
+        const info = patterns[name];
         return (
           <Fragment key={name}>
             <li className="rules-row">
@@ -28,7 +46,7 @@ function PatternRows({ names, fan, isMobile, limit }: { names: readonly string[]
                 <span className={`rules-name${limit ? " rules-name--limit" : ""}`}>{name}</span>
                 {fan && <span className="rules-fan">{fan[name]}</span>}
               </button>
-              {!isMobile && (hovered === name || pinned === name) && info && <PatternTooltip {...info} />}
+              {!isMobile && (hovered === name || pinned === name) && info && <PatternTooltip {...info} placement={scrolling ? "below" : "left"} />}
             </li>
             {isMobile && pinned === name && info && <InlinePatternDetail {...info} />}
           </Fragment>
@@ -47,6 +65,40 @@ function FanValues({ noFlowersBonus, isMobile }: { noFlowersBonus: boolean; isMo
       <div className="rules-title">LIMIT HANDS</div>
       <PatternRows names={LIMIT_HANDS} isMobile={isMobile} limit />
     </>
+  );
+}
+
+function ClassicalRows({ rows, isMobile }: { rows: ClassicalRow[]; isMobile: boolean }) {
+  return (
+    <PatternRows
+      names={rows.map((r) => r.name)}
+      fan={Object.fromEntries(rows.map((r) => [r.name, r.value]))}
+      isMobile={isMobile}
+      patterns={CLASSICAL_PATTERN_INFO}
+      scrolling={!isMobile}
+    />
+  );
+}
+
+function ClassicalReference({ limit, isMobile }: { limit: number; isMobile: boolean }) {
+  return (
+    <div className={isMobile ? undefined : "classical-reference"}>
+      <p className="classical-note">A hand scores its points times every multiplier, up to the limit. Every hand scores, not only the winner's.</p>
+      <div className="rules-title">POINTS · EXPOSED / CONCEALED</div>
+      <ClassicalRows rows={CLASSICAL_SET_ROWS} isMobile={isMobile} />
+      <div className="rules-divider" />
+      <div className="rules-title">POINTS FOR GOING OUT</div>
+      <ClassicalRows rows={CLASSICAL_GOING_OUT_ROWS} isMobile={isMobile} />
+      <div className="rules-divider" />
+      <div className="rules-title">MULTIPLIERS · EVERY HAND</div>
+      <ClassicalRows rows={CLASSICAL_EVERY_HAND_DOUBLES} isMobile={isMobile} />
+      <div className="rules-divider" />
+      <div className="rules-title">MULTIPLIERS · WINNER ONLY</div>
+      <ClassicalRows rows={CLASSICAL_WINNING_DOUBLES} isMobile={isMobile} />
+      <div className="rules-divider" />
+      <div className="rules-title">LIMIT HANDS · {limit}</div>
+      <PatternRows names={CLASSICAL_LIMIT_HANDS} isMobile={isMobile} limit patterns={CLASSICAL_PATTERN_INFO} scrolling={!isMobile} />
+    </div>
   );
 }
 
@@ -82,6 +134,16 @@ function JokerAndCaishen({ wenzhou }: { wenzhou: WenzhouHand }) {
 }
 
 function TurnOrderAndScoring({ game }: { game: GameState }) {
+  if (game.ruleset === "classical") {
+    return (
+      <ul className="rules-list rules-list--text">
+        <li className="rules-row rules-row--text">East keeps the deal after an East win or a draw; any other win passes it. A round lasts until each seat has dealt.</li>
+        <li className="rules-row rules-row--text">Every hand scores: its points times every multiplier (×2, ×4, ×8), capped at {game.classical.limit}. Limit hands score the limit.</li>
+        <li className="rules-row rules-row--text">The winner collects its score from each player. The others then pay each other the differences between their scores. Every payment with East is doubled.</li>
+        <li className="rules-row rules-row--text">The last 16 tiles are the dead wall, used only for gang replacements. A drawn hand pays nothing.</li>
+      </ul>
+    );
+  }
   if (game.ruleset === "mcr") {
     return (
       <ul className="rules-list rules-list--text">
@@ -151,5 +213,6 @@ export function ReferenceTopicContent({ topic, game, isMobile }: { topic: string
     return group ? <RuleGroupRules group={group} wenzhou={game.wenzhou} /> : null;
   }
   if (game.ruleset === "mcr") return <McrReference isMobile={isMobile} />;
+  if (game.ruleset === "classical") return <ClassicalReference limit={game.classical.limit} isMobile={isMobile} />;
   return <FanValues noFlowersBonus={game.hongKong.noFlowersBonus} isMobile={isMobile} />;
 }

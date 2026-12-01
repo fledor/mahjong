@@ -31,6 +31,7 @@ const CONFIGS: Record<string, GameConfig> = {
     wenzhouRules: { ...CANONICAL_WENZHOU_RULES, allowWildcardGangUpgrade: true, noWildcardClaims: false },
   },
   MCR: { ruleset: "mcr" },
+  classical: { ruleset: "classical" },
 };
 const SEEDS = 12;
 const HANDS_PER_SEED = 3;
@@ -43,9 +44,10 @@ function random(seed: number): () => number {
 /* Every physical tile, wherever it is: wall, hands, melds, discards, flowers, or in transit. */
 function physicalTileCounts(state: GameState): number[] {
   const counts = new Array<number>(FLOWER_START + FLOWER_COUNT).fill(0);
-  const reserved = state.ruleset !== "wenzhou" ? 0 : state.wenzhou.rules.deadWall ? 16 : 1;
+  const reserved = state.ruleset === "classical" ? 16 : state.ruleset !== "wenzhou" ? 0 : state.wenzhou.rules.deadWall ? 16 : 1;
   const wallEnd = state.wall.length - reserved - state.replacementDraws;
-  for (const tile of [...state.wall.slice(state.wallIndex, wallEnd), ...state.wall.slice(state.wall.length - reserved)]) counts[tile]!++;
+  const reserveEnd = state.wall.length - (state.ruleset === "classical" ? state.classical.deadWallDraws : 0);
+  for (const tile of [...state.wall.slice(state.wallIndex, wallEnd), ...state.wall.slice(state.wall.length - reserved, reserveEnd)]) counts[tile]!++;
   for (const player of state.players) {
     player.concealed.forEach((n, tile) => (counts[tile]! += n));
     for (const tile of [...player.melds.flatMap((m) => m.tiles), ...player.discards, ...player.flowers]) counts[tile]!++;
@@ -75,6 +77,7 @@ function violations(before: GameState, action: Action, state: GameState): string
     const view = redactGameStateFor(state, viewer);
     for (const seat of SEATS) {
       if (seat === viewer || state.phase === "draw-game" || state.win?.seat === seat) continue;
+      if (state.ruleset === "classical" && state.phase === "won") continue;
       if (view.players[seat]!.concealed.some((n, tile) => tile > 0 && n > 0)) problems.push("redaction leaks a concealed hand");
     }
     if (view.lastDraw !== null && viewer !== state.current) problems.push("redaction leaks the last draw");

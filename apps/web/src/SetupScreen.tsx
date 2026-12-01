@@ -136,10 +136,10 @@ export function SetupScreen({
           </div>
           {mode === null ? (
             <div className="setup-shell-stack">
-              <div className="setup-card ruleset-picker">
+              <div className="setup-card ruleset-picker ruleset-picker--choices">
                 {RULESETS.map((r, i) => (
                   <Fragment key={r.id}>
-                    {i > 0 && <div className="setup-column-divider" />}
+                    {i % 2 === 1 && <div className="setup-column-divider" />}
                     <div
                       className="ruleset-card-wrap"
                       onMouseEnter={() => setHoveredRuleset(r.id)}

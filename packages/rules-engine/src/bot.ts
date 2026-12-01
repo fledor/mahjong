@@ -1,5 +1,6 @@
 import { DEFAULT_BOT_LEVEL, MCR_NOISE, type BotLevel, type BotNoise } from "./bot-levels.js";
 import { chooseRanked } from "./bot-support.js";
+import { CLASSICAL_LEVEL_STYLES, bestClassicalDiscard, classicalClaim, type ClassicalStyle } from "./classical-bot.js";
 import { HONGKONG_LEVEL_STYLES, bestHongKongDiscard, hongKongClaim, type HongKongStyle } from "./hongkong-bot.js";
 import { mcrClaimHasQualifiedWait, rankMcrDiscards } from "./mcr-bot.js";
 import { WENZHOU_LEVEL_STYLES, bestWenzhouDiscard, wenzhouClaim, wenzhouFinishChance, type WenzhouStyle } from "./wenzhou-bot.js";
@@ -19,19 +20,22 @@ export interface BotOptions {
   /* Overrides for the level's tuning. */
   hongKongStyle?: Partial<HongKongStyle>;
   wenzhouStyle?: Partial<WenzhouStyle>;
+  classicalStyle?: Partial<ClassicalStyle>;
 }
 
 interface Tuning {
   hongKong: HongKongStyle;
   wenzhou: WenzhouStyle;
+  classical: ClassicalStyle;
   mcr: BotNoise;
   rng: () => number;
 }
 
-function tuningFor({ level = DEFAULT_BOT_LEVEL, rng = Math.random, hongKongStyle, wenzhouStyle }: BotOptions): Tuning {
+function tuningFor({ level = DEFAULT_BOT_LEVEL, rng = Math.random, hongKongStyle, wenzhouStyle, classicalStyle }: BotOptions): Tuning {
   return {
     hongKong: { ...HONGKONG_LEVEL_STYLES[level], ...hongKongStyle },
     wenzhou: { ...WENZHOU_LEVEL_STYLES[level], ...wenzhouStyle },
+    classical: { ...CLASSICAL_LEVEL_STYLES[level], ...classicalStyle },
     mcr: MCR_NOISE[level],
     rng,
   };
@@ -71,6 +75,9 @@ export function autoAction(state: GameState, seat: Seat, options: BotOptions = {
       } else if (state.ruleset === "hongkong") {
         const claim = hongKongClaim(state, seat, claims.filter((a) => a.type === "claim"), tuning.hongKong, tuning.rng);
         if (claim) return claim;
+      } else if (state.ruleset === "classical") {
+        const claim = classicalClaim(state, seat, claims.filter((a) => a.type === "claim"), tuning.classical, tuning.rng);
+        if (claim) return claim;
       } else if (state.ruleset === "wenzhou") {
         const claim = wenzhouClaim(state, seat, claims.filter((a) => a.type === "claim"), own.type === "chi" ? "chi" : "peng", tuning.wenzhou, tuning.rng);
         if (claim) return claim;
@@ -92,6 +99,8 @@ function chooseDiscard(state: GameState, seat: Seat, legal: Action[], tuning: Tu
     ? chooseRanked(rankMcrDiscards(state, seat, discardTiles), tuning.mcr, tuning.rng)?.tile ?? null
     : state.ruleset === "hongkong"
     ? bestHongKongDiscard(state, seat, discardTiles, tuning.hongKong, tuning.rng)
+    : state.ruleset === "classical"
+    ? bestClassicalDiscard(state, seat, discardTiles, tuning.classical, tuning.rng)
     : bestWenzhouDiscard(state, seat, discardTiles, tuning.wenzhou, tuning.rng);
   return { type: "discard", tile: best ?? discardTiles[0]! };
 }

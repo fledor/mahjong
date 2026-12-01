@@ -1,8 +1,17 @@
 import { TILE_TYPE_COUNT, TileId } from "./tiles.js";
 import { knownConcealedGangTiles, type GameState, type PlayerState, type Ruleset, type Seat } from "./state.js";
 
+/* The state one seat may see; the server's only hidden-information boundary. It keeps the
+ * GameState shape so clients render it unchanged.
+ * - Wall order and other seats' concealed tiles are hidden; concealed counts survive in one
+ *   placeholder bucket. Concealed gangs show what the table can see: see `knownConcealedGangTiles`.
+ * - The last draw is shown only to the player who drew it.
+ * - Open and provisional claims are shown only to their own seat, so a viewer cannot tell who
+ *   else can claim a discard.
+ * - The winner's hand is revealed after a win, and every hand after an exhaustive draw or a
+ *   classical win, where every hand is scored. */
 export function redactGameStateFor(state: GameState, viewer: Seat): GameState {
-  const revealAll = state.phase === "draw-game";
+  const revealAll = state.phase === "draw-game" || (state.ruleset === "classical" && state.phase === "won");
   const revealWinner = state.win?.seat ?? null;
   return {
     ...state,

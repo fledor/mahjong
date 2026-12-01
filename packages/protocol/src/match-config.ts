@@ -1,4 +1,4 @@
-import { DEFAULT_BOT_LEVEL, clampBotLevel, isBotLevel, nextHandConfig, SIMPLIFIED_WENZHOU_RULES, type BotLevel, type GameState, type Ruleset, type WenzhouRules } from "@mahjong/rules-engine";
+import { DEFAULT_BOT_LEVEL, DEFAULT_CLASSICAL_LIMIT, clampBotLevel, isBotLevel, isClassicalLimit, nextHandConfig, SIMPLIFIED_WENZHOU_RULES, type BotLevel, type ClassicalLimit, type GameState, type Ruleset, type WenzhouRules } from "@mahjong/rules-engine";
 
 /* Shared match settings. gameLengthRounds is enforced by the solo client or multiplayer server
  * after a hand ends. */
@@ -25,6 +25,8 @@ export interface MatchConfig {
   botLevel: BotLevel;
   /* Wenzhou only. */
   wenzhouRules: WenzhouRules;
+  /* Classical only: the most a hand can score. */
+  classicalLimit: ClassicalLimit;
 }
 
 export const DEFAULT_MATCH_CONFIG: MatchConfig = {
@@ -41,6 +43,7 @@ export const DEFAULT_MATCH_CONFIG: MatchConfig = {
   timeBankIncrementSeconds: 3,
   botLevel: DEFAULT_BOT_LEVEL,
   wenzhouRules: SIMPLIFIED_WENZHOU_RULES,
+  classicalLimit: DEFAULT_CLASSICAL_LIMIT,
 };
 
 /* Defaults for a newly chosen ruleset. Wenzhou's larger hand gets a longer decision clock. */
@@ -55,7 +58,7 @@ const BOOLEAN_SETTINGS = ["useFlowers", "noFlowersBonus", "halfSpicy", "consecut
 
 export function isMatchConfig(v: unknown): v is MatchConfig {
   return isObject(v) &&
-    (v.ruleset === "hongkong" || v.ruleset === "wenzhou" || v.ruleset === "mcr") &&
+    (v.ruleset === "hongkong" || v.ruleset === "wenzhou" || v.ruleset === "mcr" || v.ruleset === "classical") &&
     isInteger(v.minFan, 0, v.ruleset === "mcr" ? 8 : 5) &&
     isInteger(v.gameLengthRounds, 0, 8) &&
     [5, 8, 10, 13].includes(v.fanCap as number) &&
@@ -63,6 +66,7 @@ export function isMatchConfig(v: unknown): v is MatchConfig {
     isInteger(v.timeBankIncrementSeconds, 0, 10) &&
     BOOLEAN_SETTINGS.every((k) => typeof v[k] === "boolean") &&
     (v.botLevel === undefined || isBotLevel(v.botLevel)) &&
+    (v.classicalLimit === undefined || isClassicalLimit(v.classicalLimit)) &&
     isObject(v.wenzhouRules) &&
     Object.keys(SIMPLIFIED_WENZHOU_RULES).every((k) => typeof (v.wenzhouRules as Record<string, unknown>)[k] === "boolean");
 }
@@ -78,13 +82,24 @@ export function matchIsOver(
   );
 }
 
+/* Fill a missing bot level or classical limit, limit the bot level to the ruleset's levels, and fix
+ * settings a ruleset does not offer: MCR and classical always use flowers, MCR has its own
+ * qualification, classical has none, and Wenzhou never uses flowers. */
 export function normalizeMatchConfig(input: MatchConfig): MatchConfig {
-  const config = { ...input, botLevel: clampBotLevel(input.ruleset, isBotLevel(input.botLevel) ? input.botLevel : DEFAULT_BOT_LEVEL) };
+  // Saved sessions and older clients predate the bot level and the classical limit, and not every
+  // ruleset offers every level.
+  const config = {
+    ...input,
+    botLevel: clampBotLevel(input.ruleset, isBotLevel(input.botLevel) ? input.botLevel : DEFAULT_BOT_LEVEL),
+    classicalLimit: isClassicalLimit(input.classicalLimit) ? input.classicalLimit : DEFAULT_CLASSICAL_LIMIT,
+  };
   switch (config.ruleset) {
     case "mcr":
       return { ...config, minFan: 8, useFlowers: true, noFlowersBonus: false, halfSpicy: false, consecutiveDealerBonus: false };
     case "wenzhou":
       return { ...config, useFlowers: false, noFlowersBonus: false };
+    case "classical":
+      return { ...config, minFan: 0, useFlowers: true, noFlowersBonus: false, halfSpicy: false, consecutiveDealerBonus: false };
     case "hongkong":
       return config;
   }

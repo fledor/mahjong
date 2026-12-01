@@ -6,11 +6,13 @@ export interface ReferenceTopic {
   title: string;
 }
 
+/* The first topic: fan values, MCR or classical patterns, or Wenzhou's jokers. */
 export function primaryTopic(game: GameState): ReferenceTopic {
   switch (game.ruleset) {
     case "wenzhou":
       return { key: "joker", title: "JOKER & CAISHEN" };
     case "mcr":
+    case "classical":
       return { key: "fan", title: "SCORING PATTERNS" };
     case "hongkong":
       return { key: "fan", title: "FAN VALUES" };

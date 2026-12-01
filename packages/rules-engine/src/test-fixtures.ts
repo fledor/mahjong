@@ -1,5 +1,5 @@
 import { settleScore, type Settlement } from "./settlement.js";
-import { SIMPLIFIED_WENZHOU_RULES, type GameState, type HongKongSettings, type PlayerState, type Ruleset, type WenzhouHand, type WenzhouRules, type WinRecord } from "./state.js";
+import { CLASSICAL_RULES_VERSION, DEFAULT_CLASSICAL_LIMIT, SIMPLIFIED_WENZHOU_RULES, type ClassicalHand, type GameState, type HongKongSettings, type PlayerState, type Ruleset, type WenzhouHand, type WenzhouRules, type WinRecord } from "./state.js";
 import { TILE_TYPE_COUNT, buildFullWall, parseTile, type TileId } from "./tiles.js";
 
 export function makePlayer(concealed: Uint8Array): PlayerState {
@@ -13,14 +13,15 @@ function testWall(): TileId[] {
   return [...flowers, ...wall];
 }
 
-export type Fixture = Partial<Omit<GameState, "ruleset" | "hongKong" | "wenzhou" | "mcrRulesVersion" | "win">> & {
+export type Fixture = Partial<Omit<GameState, "ruleset" | "hongKong" | "wenzhou" | "mcrRulesVersion" | "classical" | "win">> & {
   ruleset?: Ruleset;
   hongKong?: Partial<HongKongSettings>;
   wenzhou?: Partial<WenzhouHand>;
+  classical?: Partial<ClassicalHand>;
   win?: Partial<WinRecord> & Pick<WinRecord, "seat" | "type">;
 };
 
-export function makeState(concealed: Uint8Array[], { ruleset = "hongkong", hongKong, wenzhou, win, ...table }: Fixture = {}): GameState {
+export function makeState(concealed: Uint8Array[], { ruleset = "hongkong", hongKong, wenzhou, classical, win, ...table }: Fixture = {}): GameState {
   const base = {
     wall: testWall(),
     wallIndex: 0,
@@ -85,6 +86,12 @@ export function makeState(concealed: Uint8Array[], { ruleset = "hongkong", hongK
       };
     case "mcr":
       return { ...base, ruleset, mcrRulesVersion: "wmo-2014" };
+    case "classical":
+      return {
+        ...base,
+        ruleset,
+        classical: { rulesVersion: CLASSICAL_RULES_VERSION, limit: DEFAULT_CLASSICAL_LIMIT, deadWallDraws: 0, dealerWins: 0, ...classical },
+      };
   }
 }
 
@@ -110,6 +117,6 @@ export function empty(): Uint8Array {
 
 export function hongKongSettlement(state: GameState): Settlement | null {
   const settlement = settleScore(state);
-  if (settlement?.ruleset === "mcr") throw new Error("expected a Hong Kong settlement");
+  if (settlement && settlement.ruleset !== "hongkong") throw new Error("expected a Hong Kong settlement");
   return settlement;
 }

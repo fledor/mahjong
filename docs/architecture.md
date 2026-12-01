@@ -14,16 +14,17 @@ chosen action. Network callers validate actions before applying them.
 | `win.ts` | Win shapes, qualification and the win record |
 | `claims.ts`, `gang.ts` | Claim priority and resolution, gangs |
 | `actions.ts` | Acting seats, legal actions and dispatch |
-| `hints.ts` | Waits and the best reachable fan or MCR points |
+| `hints.ts` | Waits and the best reachable fan, or MCR or classical points |
 | `settlement.ts` | Payments and next-hand configuration |
-| `hongkong-scoring.ts`, `wenzhou.ts`, `mcr-*.ts` | Ruleset scoring and rules |
-| `bot.ts`, `bot-levels.ts`, `hongkong-bot.ts`, `wenzhou-bot.ts`, `mcr-bot.ts`, `bot-support.ts`, `shanten.ts` | Bot policies, difficulty levels and hand distance |
+| `hongkong-scoring.ts`, `wenzhou.ts`, `classical-scoring.ts`, `classical-settlement.ts`, `mcr-*.ts` | Ruleset scoring and rules |
+| `bot.ts`, `bot-levels.ts`, `hongkong-bot.ts`, `wenzhou-bot.ts`, `classical-bot.ts`, `mcr-bot.ts`, `bot-support.ts`, `shanten.ts` | Bot policies, difficulty levels and hand distance |
 | `bot-defense.ts`, `hongkong-expert-weights.ts` | Fitted deal-in risk and expert discard weights |
 | `redact.ts` | Per-seat views for the server |
 
 A `GameState` describes one hand. Fields shared by every ruleset sit at the
 top level; Hong Kong settings live in `hongKong`, Wenzhou hand state in
-`wenzhou`, and the MCR rules version in `mcrRulesVersion`, keyed by
+`wenzhou`, the classical limit, dead-wall draws and East's win count in
+`classical`, and the MCR rules version in `mcrRulesVersion`, keyed by
 `ruleset`. `win` records the winner and win conditions once a hand is won.
 `nextHandConfig` carries settlement, dealer succession, and round progress
 into the next hand. Seat wind is relative to the current dealer; physical
@@ -37,7 +38,8 @@ Bots value each discard by the hand plans it keeps open: the chance of
 finishing a plan in the draws left, times what the finished hand pays. Hong
 Kong plans cover flat, one-suit, all-chi and all-pengs hands and must reach the
 table's minimum fan; Wenzhou plans cover joker use, joker-free Hard hands and
-All Triplets, plus the Caishen Qian bounty. `shapedDistance` caches the
+All Triplets, plus the Caishen Qian bounty. Classical bots weigh hand distance
+against the hand's value, which a losing hand also collects. `shapedDistance` caches the
 restricted hand-distance searches they share. Levels below hard lower the
 same evaluators' ambition and add discard mistakes and missed claims; Hong
 Kong expert re-ranks hard's leading discards with a fitted model. Bots read
@@ -121,8 +123,8 @@ An expired room returns the client to the lobby with an explanation.
 ## Completion hints and winning results
 
 `currentWaits` and `waitsAfterDiscard` return completing tile identities and
-remaining unseen copies. Hong Kong hints include fan and MCR hints include
-discard-win and self-draw points. Wenzhou hints use
+remaining unseen copies. Hong Kong hints include fan; MCR and classical hints
+include discard-win and self-draw points. Wenzhou hints use
 its five-meld completion rules, joker substitution, and White Dragon proxy
 without fan values. The desktop `READY` hover lists Wenzhou discard options
 and their waits, or the current waits between turns. Hovering a legal
@@ -137,7 +139,11 @@ Winning results separate fan from points, show the full/half spicy base
 calculation, and list negative payer amounts and the winner's positive
 total. Wenzhou scoring tiers show the tier and its reason, the stake, each
 payment, and Caishen Qian and Dingdi; an exhaustive draw shows Caishen Qian.
-`wenzhouSettlement` supplies these parts and the score totals alike. Hovering a fan row highlights its contributing tiles and dims the
+`wenzhouSettlement` supplies these parts and the score totals alike.
+Classical results list the winner's points and multipliers, every player's
+hand total and net result, and the payments between players; a losing hand
+opens to show its tiles and scoring. `classicalSettlement` supplies both the
+card and the score totals. Hovering a fan row highlights its contributing tiles and dims the
 others. The tooltip
 portals above the interface without resizing the window and avoids the
 winning hand and hovered row. `winningPattern.ts` selects physical tile
@@ -155,16 +161,20 @@ copies, including when a pair and a chi share a tile identity.
 | `gameChrome.ts` | Shared board props, and the context for display preferences and screen actions |
 | `ActionOverlay.tsx`, `BoardPieces.tsx`, `DiscardZone.tsx`, `OpponentPanel.tsx` | Board components |
 | `useDiscardFlash.ts` | Discard animation and sound |
-| `WinBanner.tsx` | Hand and match results |
-| `RuleReference.tsx`, `referenceTopics.ts`, `referenceData.ts` | Rule reference panels and their data |
+| `WinBanner.tsx`, `ClassicalScoreCard.tsx` | Hand and match results |
+| `RuleReference.tsx`, `referenceTopics.ts`, `referenceData.ts`, `classicalReferenceData.ts` | Rule reference panels and their data |
+| `tutorial.ts`, `tutorials/*.ts`, `TutorialCoach.tsx` | Scripted tutorial hands, one per ruleset |
 | `useBoardScale.ts`, `useViewport.ts` | Board measurement, responsive queries and fullscreen |
-| `PatternTooltip.tsx` | Pattern examples and hand hints |
+| `PatternTooltip.tsx`, `keepTooltipsOnScreen.ts` | Pattern examples, hand hints and tooltip placement |
 
 Below-placed tooltips (settings rows, the ruleset picker) portal to
 `document.body` at fixed coordinates so they can escape short containers.
 A first invisible render measures the anchored position and flips the
 tooltip above when needed, then the portaled render takes over. The `left`
-placement stays anchored in place.
+placement stays anchored in place. `keepTooltipsOnScreen` then checks every
+open tooltip each frame: it moves it back inside the viewport and off the hand,
+the claim box, the winning hand and the desktop side panels, taking the
+smallest move that clears them. Areas under an overlay do not count.
 
 ## Layout constraints
 
