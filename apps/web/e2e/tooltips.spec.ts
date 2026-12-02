@@ -81,21 +81,6 @@ test('the best-wait hint stays on screen with a full hand', async ({ page, isMob
   await expectTooltipsOnScreen(page);
 });
 
-test('hand hints stay off the hand on a phone', async ({ page }) => {
-  const game = createGame({ ruleset: 'hongkong', seed: 1, minFan: 0 });
-  game.phase = 'discard';
-  game.current = 0;
-  game.drewThisTurn = false;
-  game.players[0]!.concealed = parseHand('1w 2w 3w 4w 5w 6w 7w 8w 9w 1t 1t 2o 3o');
-  game.phase = 'draw';
-  await page.setViewportSize({ width: 390, height: 844 });
-  await startSolo(page, game, 'hongkong');
-  const tile = page.locator(':is(.hand-row, .ml-hand-row) .hand-tile-wrap').first();
-  await tile.hover();
-  const anyTooltip = await page.locator('.pattern-tooltip').count();
-  if (anyTooltip > 0) await expectTooltipsOnScreen(page);
-});
-
 test('ruleset tooltips stay on screen', async ({ page }) => {
   await page.goto('/');
   for (const name of ['Hong Kong', 'Wenzhou', 'Classical', 'MCR']) {

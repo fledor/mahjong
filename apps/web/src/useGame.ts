@@ -6,6 +6,7 @@ import {
   createGame,
   nextHandConfig,
   type Action,
+  type GameConfig,
   type GameState,
   type Seat,
 } from "@mahjong/rules-engine";
@@ -23,6 +24,12 @@ import {
 } from "@mahjong/protocol";
 
 export const HUMAN_SEAT: Seat = 0;
+
+/* A new solo match starts with a random dealer, so the player begins on a random seat wind as in an
+ * online room. */
+export function soloMatchConfig(config: MatchConfig, random = Math.random): GameConfig {
+  return { ...normalizeMatchConfig(config), dealer: Math.floor(random() * 4) as Seat };
+}
 
 interface StoredSoloSession {
   config: MatchConfig;
@@ -100,7 +107,7 @@ export function useGame() {
 
   // Rule toggles are locked once a match starts; "New game" returns to setup.
   const startGame = useCallback(() => {
-    setGame(createGame(normalizeMatchConfig(config)));
+    setGame(createGame(soloMatchConfig(config)));
     setStarted(true);
   }, [config]);
 

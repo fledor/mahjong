@@ -17,13 +17,15 @@ function wonHand(): GameState {
   return game;
 }
 
-test('the classical score card shows every hand and a zero-sum result', async ({ page }) => {
+test('the classical score card highlights entries, shows every hand and settles zero-sum', async ({ page }) => {
   const saved = JSON.stringify({ config: { ...DEFAULT_MATCH_CONFIG, ruleset: 'classical' }, game: wonHand(), started: true }, jsonReplacer);
   await page.addInitScript(value => sessionStorage.setItem('mahjong-solo-session', value), saved);
   await page.goto('/');
   const card = page.locator('.win-card--won');
   await expect(card.locator('.win-fan')).toHaveText('160 points');
   await expect(card.locator('.win-base')).toContainText('= 160');
+  await card.getByRole('button', { name: /Red Dragon/ }).hover();
+  await expect(card.locator('.win-hand > div[style*="grayscale"]')).toHaveCount(16 - 3);
   const results = card.locator('.classical-table .classical-row-net');
   await expect(results).toHaveCount(4);
   const nets = (await results.allTextContents()).map(text => Number(text.replace('−', '-')));
@@ -37,14 +39,4 @@ test('the classical score card shows every hand and a zero-sum result', async ({
   await expect(page.locator('.pattern-tooltip--winning')).toContainText('prevalent wind');
   await card.getByRole('button', { name: /Show payments/ }).click();
   await expect(card.locator('.win-payment-line', { hasText: '→' })).not.toHaveCount(0);
-});
-
-test('a classical entry highlights the tiles behind it', async ({ page }) => {
-  const saved = JSON.stringify({ config: { ...DEFAULT_MATCH_CONFIG, ruleset: 'classical' }, game: wonHand(), started: true }, jsonReplacer);
-  await page.addInitScript(value => sessionStorage.setItem('mahjong-solo-session', value), saved);
-  await page.goto('/');
-  const card = page.locator('.win-card--won');
-  await card.getByRole('button', { name: /Red Dragon/ }).hover();
-  const dimmed = card.locator('.win-hand > div[style*="grayscale"]');
-  await expect(dimmed).toHaveCount(16 - 3);
 });

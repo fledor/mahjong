@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { createGame } from '@mahjong/rules-engine';
 import { DEFAULT_MATCH_CONFIG, jsonReplacer } from '@mahjong/protocol';
-import { loadStoredSolo } from './useGame';
+import { loadStoredSolo, soloMatchConfig } from './useGame';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -58,4 +58,10 @@ it('limits a saved expert level to the rulesets that offer it', () => {
   expect(loadStoredSolo()!.config.botLevel).toBe('expert');
   vi.stubGlobal('sessionStorage', { getItem: () => save('wenzhou') });
   expect(loadStoredSolo()!.config.botLevel).toBe('hard');
+});
+
+it('starts each solo match with a random dealer, so the player can begin on any seat wind', () => {
+  const dealers = [0, 0.3, 0.6, 0.9].map((r) => soloMatchConfig({ ...DEFAULT_MATCH_CONFIG, ruleset: 'classical' }, () => r).dealer);
+  expect(dealers).toEqual([0, 1, 2, 3]);
+  expect(createGame(soloMatchConfig(DEFAULT_MATCH_CONFIG, () => 0.6)).dealer).toBe(2);
 });

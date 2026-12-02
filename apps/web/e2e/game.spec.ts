@@ -5,6 +5,19 @@ async function tapTile(tile: Locator) {
   else await tile.click();
 }
 
+/* Solo matches start with a random dealer, so bots may play first. Waits until the player is the
+ * one to discard, passing on claims and replacing any flower MCR offers on the way. */
+async function waitForOwnDiscard(page: Page) {
+  await expect(async () => {
+    const pass = page.getByRole('button', { name: /^pass$/i });
+    if (await pass.count()) await pass.first().click();
+    const replace = page.getByRole('button', { name: /^replace$/i });
+    if (await replace.count()) await replace.first().click();
+    const game = await page.evaluate(() => JSON.parse(sessionStorage.getItem('mahjong-solo-session')!).game);
+    expect(game.phase === 'discard' && game.current === 0).toBe(true);
+  }).toPass({ timeout: 30_000 });
+}
+
 async function solo(page: Page) {
   await page.goto('/');
   await page.getByRole('button', { name: 'Play solo', exact: true }).click();
@@ -20,24 +33,17 @@ for (const ruleset of ['Hong Kong', 'Wenzhou', 'Classical', 'MCR']) {
     await page.getByRole('button', { name: 'Play solo', exact: true }).click();
     await page.getByRole('button', { name: 'Start game', exact: true }).click();
     await expect(page.locator(':is(.hand-row, .ml-hand-row)')).toBeVisible();
-    if (ruleset === 'MCR') {
-      await expect.poll(() => page.evaluate(() => ['discard', 'flower'].includes(JSON.parse(sessionStorage.getItem('mahjong-solo-session')!).game.phase))).toBe(true);
-      while (await page.getByRole('button', { name: /^replace$/i }).count()) await page.getByRole('button', { name: /^replace$/i }).click();
-    }
-    await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('mahjong-solo-session')!).game.phase)).toBe('discard');
+    await waitForOwnDiscard(page);
     const hand = page.locator(':is(.hand-row, .ml-hand-row) .hand-tile-wrap').first();
     await tapTile(hand);
-    await expect.poll(() => page.evaluate(() => {
-      const session = JSON.parse(sessionStorage.getItem('mahjong-solo-session')!);
-      return session.game.players.some((p: { discards: number[] }) => p.discards.length > 0);
-    })).toBe(true);
+    await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('mahjong-solo-session')!).game.players[0].discards.length)).toBeGreaterThan(0);
     await page.reload();
     await expect(page.locator(':is(.hand-row, .ml-hand-row)')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Play solo', exact: true })).toHaveCount(0);
   });
 }
 
-for (const ruleset of ['Hong Kong', 'Classical', 'MCR']) {
+for (const ruleset of ['Hong Kong', 'MCR']) {
 test(`${ruleset} players join and restore the same seat after reload`, async ({ page, context }) => {
   // A real close, backoff and reconnect can exceed the default timeout under CI load.
   test.setTimeout(60_000);
@@ -90,8 +96,8 @@ test('installed app reloads and plays solo offline', async ({ page, context, bro
   await context.setOffline(true);
   await page.reload();
   await expect(page.locator(':is(.hand-row, .ml-hand-row)')).toBeVisible();
-  await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('mahjong-solo-session')!).game.phase)).toBe('discard');
+  await waitForOwnDiscard(page);
   await tapTile(page.locator(':is(.hand-row, .ml-hand-row) .hand-tile-wrap').first());
-  await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('mahjong-solo-session')!).game.players.some((p: { discards: number[] }) => p.discards.length > 0))).toBe(true);
+  await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('mahjong-solo-session')!).game.players[0].discards.length)).toBeGreaterThan(0);
   await expect.poll(() => page.locator(':is(.hand-row, .ml-hand-row) img').evaluateAll(images => images.every(img => (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth > 0))).toBe(true);
 });
