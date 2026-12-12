@@ -108,6 +108,7 @@ Physical-device checks use the [manual matrix](docs/device-checks.md).
 - [Rules for Hong Kong, Wenzhou, classical, and MCR](docs/rules.md)
 - [Bots: policies, levels, measurements and open work](docs/bots.md)
 - [Manual device checks](docs/device-checks.md)
+- [Self-hosting](docs/self-hosting.md)
 - [Contributor guidelines](AGENTS.md)
 
 The code is licensed under the [MIT License](LICENSE). Tile-art, sound and
