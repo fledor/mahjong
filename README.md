@@ -110,6 +110,7 @@ Physical-device checks use the [manual matrix](docs/device-checks.md).
 - [Manual device checks](docs/device-checks.md)
 - [Contributor guidelines](AGENTS.md)
 
-Tile-art and font licenses are retained in the notices under
+The code is licensed under the [MIT License](LICENSE). Tile-art, sound and
+font licenses are retained in the notices under
 [`apps/web/public`](apps/web/public). The screenshots include the flower
 and season art by Cangjie6 (Dewclouds), CC BY-SA 4.0, via Wikimedia Commons.

@@ -22,8 +22,7 @@
 
 ## Commits
 
-- Concise messages. Push to `main` after
-  committing.
+- Concise messages. Push to `main` after committing.
 
 ## Development server
 
