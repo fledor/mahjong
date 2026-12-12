@@ -39,10 +39,6 @@
 - Desktop, mobile portrait, and mobile landscape layouts. Installed as a PWA,
   solo play works offline.
 
-<p align="center">
-  <img src="docs/images/board-wenzhou.jpg" alt="A Wenzhou hand with 17 tiles and the revealed joker" width="860">
-</p>
-
 ## Repository
 
 | Directory | Purpose |
