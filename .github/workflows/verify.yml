@@ -41,6 +41,10 @@ jobs:
           - project: webkit
             browser: webkit
             os: macos-latest
+            sampleMemory: true
+          - project: webkit
+            browser: webkit
+            os: ubuntu-latest
           - project: touch-portrait
             browser: chromium
             os: ubuntu-latest
@@ -63,7 +67,18 @@ jobs:
       - run: pnpm --filter @mahjong/server build
       - run: pnpm --filter @mahjong/web exec playwright install --with-deps ${{ matrix.browser }}
       - run: pnpm --filter @mahjong/web test:e2e --project=${{ matrix.project }}
-        if: ${{ !matrix.fixedViewport }}
+        if: ${{ !matrix.fixedViewport && !matrix.sampleMemory }}
+      # The macOS webkit runner has been shut down mid-run; samples go to the step log so they survive that.
+      - run: |
+          sysctl hw.memsize hw.ncpu
+          (while true; do
+            echo "[mem] $(date +%T) $(memory_pressure -Q | tail -1)"
+            vm_stat | awk '/Pages (free|active|wired|occupied by compressor)|Swapouts/'
+            ps -Ao rss,pcpu,comm -m | head -6
+            sleep 5
+          done) &
+          pnpm --filter @mahjong/web test:e2e --project=${{ matrix.project }}
+        if: ${{ matrix.sampleMemory }}
       - run: pnpm --filter @mahjong/web test:e2e e2e/portrait-hand.spec.ts --project=touch-landscape --grep 'fixed portrait'
         if: ${{ matrix.fixedViewport }}
       - run: pnpm --filter @mahjong/web test:e2e e2e/portrait-hand.spec.ts --project=touch-landscape --grep 'browser chrome' --repeat-each=3 --retries=0 --reporter=list --output=test-results-resize
