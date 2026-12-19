@@ -28,6 +28,7 @@ jobs:
     needs: verify
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
+    # On macos-26 runners WebKit's graphics memory grows past the 7 GB VM limit and the runner is killed.
     strategy:
       fail-fast: false
       matrix:
@@ -40,13 +41,13 @@ jobs:
             os: ubuntu-latest
           - project: webkit
             browser: webkit
-            os: macos-latest
+            os: macos-15
           - project: touch-portrait
             browser: chromium
             os: ubuntu-latest
           - project: touch-landscape
             browser: webkit
-            os: macos-latest
+            os: macos-15
           - project: touch-landscape
             browser: webkit
             os: ubuntu-latest
@@ -67,7 +68,7 @@ jobs:
       - run: pnpm --filter @mahjong/web test:e2e e2e/portrait-hand.spec.ts --project=touch-landscape --grep 'fixed portrait'
         if: ${{ matrix.fixedViewport }}
       - run: pnpm --filter @mahjong/web test:e2e e2e/portrait-hand.spec.ts --project=touch-landscape --grep 'browser chrome' --repeat-each=3 --retries=0 --reporter=list --output=test-results-resize
-        if: ${{ matrix.project == 'touch-landscape' && matrix.os == 'macos-latest' }}
+        if: ${{ matrix.project == 'touch-landscape' && matrix.os == 'macos-15' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
