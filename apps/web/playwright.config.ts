@@ -1,5 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
 
+// Tracing WebKit on macOS keeps the IOSurface of every captured frame in wired memory, which can't be
+// compressed or swapped; tracing every test filled a 7 GB CI runner until it was shut down.
+const macWebkitTrace = process.platform === 'darwin' ? { trace: 'on-first-retry' as const } : {};
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
@@ -18,9 +22,9 @@ export default defineConfig({
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
     { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
-    { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+    { name: 'webkit', use: { ...devices['Desktop Safari'], ...macWebkitTrace } },
     { name: 'touch-portrait', use: { ...devices['Pixel 7'], browserName: 'chromium' } },
-    { name: 'touch-landscape', use: { ...devices['iPhone 13'], viewport: { width: 844, height: 390 }, browserName: 'webkit' } },
+    { name: 'touch-landscape', use: { ...devices['iPhone 13'], viewport: { width: 844, height: 390 }, browserName: 'webkit', ...macWebkitTrace } },
   ],
   webServer: [
     { command: 'pnpm --filter @mahjong/server start', port: 18080, env: { PORT: '18080' } },

@@ -34,9 +34,12 @@ for (const ruleset of ['Hong Kong', 'Wenzhou', 'Classical', 'MCR']) {
     await page.getByRole('button', { name: 'Start game', exact: true }).click();
     await expect(page.locator(':is(.hand-row, .ml-hand-row)')).toBeVisible();
     await waitForOwnDiscard(page);
+    const readGame = () => page.evaluate(() => JSON.stringify(JSON.parse(sessionStorage.getItem('mahjong-solo-session')!).game));
+    const before = await readGame();
     const hand = page.locator(':is(.hand-row, .ml-hand-row) .hand-tile-wrap').first();
     await tapTile(hand);
-    await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('mahjong-solo-session')!).game.players[0].discards.length)).toBeGreaterThan(0);
+    // A claimed discard leaves the discarder's pile, so check that the game moved on instead of counting discards.
+    await expect.poll(readGame).not.toBe(before);
     await page.reload();
     await expect(page.locator(':is(.hand-row, .ml-hand-row)')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Play solo', exact: true })).toHaveCount(0);
