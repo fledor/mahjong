@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { TileId } from "@mahjong/rules-engine";
 import { Tile } from "./Tile";
 import { tileFace } from "./tileArt";
 import { gapScale, type SelectedTile } from "./tileCatch";
+import { SHELL_GRADIENT_CENTER, SHELL_GRADIENT_RADII, SHELL_GRADIENT_STOPS } from "./shellGradient";
 const AMBIENT_TILE_W = 30;
 
 const AMBIENT_TILE_H = 42;
@@ -106,6 +107,145 @@ export interface AmbientCatch {
   boosted: boolean;
 }
 
+// CSS "ease", which the cells' fade used as a CSS transition.
+function ease(t: number): number {
+  const [x1, y1, x2, y2] = [0.25, 0.1, 0.25, 1];
+  const bezier = (u: number, a: number, b: number) => 3 * a * u * (1 - u) ** 2 + 3 * b * u ** 2 * (1 - u) + u ** 3;
+  let u = t;
+  for (let i = 0; i < 8; i++) {
+    const slope = 3 * x1 * (1 - u) ** 2 + 6 * (x2 - x1) * u * (1 - u) + 3 * (1 - x2) * u ** 2;
+    if (slope === 0) break;
+    u = Math.min(1, Math.max(0, u - (bezier(u, x1, x2) - t) / slope));
+  }
+  return bezier(u, y1, y2);
+}
+
+interface CellFade {
+  from: number;
+  to: number;
+  start: number;
+}
+
+/* Draws all cover cells of one tile on a canvas. As thousands of separately transitioning
+ * elements, the cells kept the browser restyling and repainting on every frame. */
+function AmbientCover({
+  revealed,
+  delays,
+  pos,
+  layerSize,
+}: {
+  revealed: boolean;
+  delays: number[];
+  pos: { left: number; top: number };
+  layerSize: { width: number; height: number };
+}) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const opacity = useRef(AMBIENT_CELLS.map(() => 1));
+  const fades = useRef<CellFade[]>([]);
+  const frame = useRef(0);
+  const geometry = useRef({ pos, layerSize });
+
+  const cover = useRef<HTMLCanvasElement | null>(null);
+  // Opacity each cell was last drawn with, so a frame redraws only the cells that changed.
+  const drawn = useRef<number[]>([]);
+
+  // Render the tile's patch of the shell gradient once; cells copy their pixels from it.
+  const renderCover = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const { pos, layerSize } = geometry.current;
+    const dpr = window.devicePixelRatio || 1;
+    const width = Math.round(AMBIENT_COVER_W * dpr);
+    const height = Math.round(AMBIENT_COVER_H * dpr);
+    canvas.width = width;
+    canvas.height = height;
+    drawn.current = AMBIENT_CELLS.map(() => 0);
+    const source = (cover.current ??= document.createElement("canvas"));
+    source.width = width;
+    source.height = height;
+    const ctx = source.getContext("2d");
+    if (!ctx || layerSize.width === 0 || layerSize.height === 0) return;
+    const originX = ((pos.left / 100) * layerSize.width - AMBIENT_COVER_MARGIN) * dpr;
+    const originY = ((pos.top / 100) * layerSize.height - AMBIENT_COVER_MARGIN) * dpr;
+    const radiusX = SHELL_GRADIENT_RADII.x * layerSize.width * dpr;
+    const squash = (SHELL_GRADIENT_RADII.y * layerSize.height) / (SHELL_GRADIENT_RADII.x * layerSize.width);
+    // A circular gradient scaled vertically reproduces the CSS ellipse.
+    const centerX = SHELL_GRADIENT_CENTER.x * layerSize.width * dpr - originX;
+    const centerY = SHELL_GRADIENT_CENTER.y * layerSize.height * dpr - originY;
+    ctx.setTransform(1, 0, 0, squash, centerX, centerY);
+    const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, radiusX);
+    for (const [offset, color] of SHELL_GRADIENT_STOPS) gradient.addColorStop(offset, color);
+    ctx.fillStyle = gradient;
+    // The transform centres the gradient, so the canvas's own area sits at an offset.
+    ctx.fillRect(-centerX, -centerY / squash, width, height / squash);
+  }, []);
+
+  const draw = useCallback(() => {
+    const ctx = canvasRef.current?.getContext("2d");
+    const source = cover.current;
+    if (!ctx || !source) return;
+    const dpr = window.devicePixelRatio || 1;
+    // Neighbouring cells share each rounded device-pixel edge, so no seam can open between them.
+    const edgeX = (col: number) => Math.round(col * AMBIENT_CELL_W * dpr);
+    const edgeY = (row: number) => Math.round(row * AMBIENT_CELL_H * dpr);
+    AMBIENT_CELLS.forEach((_, i) => {
+      const alpha = opacity.current[i] ?? 0;
+      if (alpha === drawn.current[i]) return;
+      drawn.current[i] = alpha;
+      const col = i % AMBIENT_GRID_COLS;
+      const row = Math.floor(i / AMBIENT_GRID_COLS);
+      const x = edgeX(col);
+      const y = edgeY(row);
+      const w = edgeX(col + 1) - x;
+      const h = edgeY(row + 1) - y;
+      ctx.clearRect(x, y, w, h);
+      if (alpha <= 0) return;
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(source, x, y, w, h, x, y, w, h);
+    });
+    ctx.globalAlpha = 1;
+  }, []);
+
+  useLayoutEffect(() => {
+    geometry.current = { pos, layerSize };
+    renderCover();
+    draw();
+  }, [renderCover, draw, pos, layerSize]);
+
+  // Like the CSS transitions this replaces, each fade starts from the cell's current opacity.
+  useEffect(() => {
+    const now = performance.now();
+    const to = revealed ? 0 : 1;
+    fades.current = opacity.current.map((from, i) => ({ from, to, start: now + (delays[i] ?? 0) }));
+    const tick = (time: number) => {
+      let running = false;
+      fades.current.forEach((fade, i) => {
+        const t = Math.min(1, Math.max(0, (time - fade.start) / AMBIENT_CELL_TRANSITION_MS));
+        opacity.current[i] = fade.from + (fade.to - fade.from) * ease(t);
+        if (t < 1) running = true;
+      });
+      draw();
+      frame.current = running ? requestAnimationFrame(tick) : 0;
+    };
+    cancelAnimationFrame(frame.current);
+    frame.current = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame.current);
+  }, [revealed, delays, draw]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      className="ambient-tile-grid"
+      style={{
+        left: -AMBIENT_COVER_MARGIN,
+        top: -AMBIENT_COVER_MARGIN,
+        width: AMBIENT_COVER_W,
+        height: AMBIENT_COVER_H,
+      }}
+    />
+  );
+}
+
 /* Reveal and cover individual cells to assemble a tile without fading the whole face. */
 function AmbientTile({
   slot,
@@ -117,7 +257,9 @@ function AmbientTile({
   getOnScreen,
   onShow,
   onRegister,
+  layerSize,
 }: {
+  layerSize: { width: number; height: number };
   slot: AmbientSlot;
   index: number;
   forceDespawn: boolean;
@@ -286,35 +428,10 @@ function AmbientTile({
       role="presentation"
       onClick={catchable ? () => onPick(cycle, tile) : undefined}
     >
-      {/* Apply desaturation to the wrapper; a filter on the tile changes the containing block for
-       * its fixed-background cover cells. */}
       <div className="ambient-tile-face">
         <Tile face={tileFace(tile)} w={AMBIENT_TILE_W} h={AMBIENT_TILE_H} />
       </div>
-      <div
-        className="ambient-tile-grid"
-        style={{
-          left: -AMBIENT_COVER_MARGIN,
-          top: -AMBIENT_COVER_MARGIN,
-          width: AMBIENT_COVER_W,
-          height: AMBIENT_COVER_H,
-        }}
-      >
-        {AMBIENT_CELLS.map((cell, i) => (
-          <div
-            key={i}
-            className="ambient-tile-cell"
-            style={{
-              left: cell.x,
-              top: cell.y,
-              width: AMBIENT_CELL_W,
-              height: AMBIENT_CELL_H,
-              opacity: revealed ? 0 : 1,
-              transitionDelay: `${delays[i]}ms`,
-            }}
-          />
-        ))}
-      </div>
+      <AmbientCover revealed={revealed} delays={delays} pos={pos} layerSize={layerSize} />
     </div>
   );
 }
@@ -330,6 +447,14 @@ export function AmbientTileLayer({
   catching?: AmbientCatch;
 }) {
   const layerRef = useRef<HTMLDivElement>(null);
+  const [layerSize, setLayerSize] = useState({ width: 0, height: 0 });
+  useLayoutEffect(() => {
+    const layerEl = layerRef.current;
+    if (!layerEl) return;
+    const observer = new ResizeObserver(() => setLayerSize({ width: layerEl.clientWidth, height: layerEl.clientHeight }));
+    observer.observe(layerEl);
+    return () => observer.disconnect();
+  }, []);
   const collectors = useRef(new Map<number, () => void>());
   const shown = useRef(new Map<number, TileId>());
   const pick = (slot: number, cycle: number, tile: TileId) => {
@@ -359,6 +484,7 @@ export function AmbientTileLayer({
           key={i}
           slot={slot}
           index={i}
+          layerSize={layerSize}
           forceDespawn={forceDespawn}
           checkOverlap={checkOverlap}
           catching={catching}

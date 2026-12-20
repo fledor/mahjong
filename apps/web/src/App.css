@@ -72,7 +72,6 @@
   position: absolute;
 }
 
-/* Desaturate here: a filter on .ambient-tile would break its fixed-background cover cells. */
 .ambient-tile-face {
   filter: grayscale(0.9) brightness(0.6);
   opacity: 0.55;
@@ -81,15 +80,6 @@
 /* Positioned inline, slightly larger than the tile to cover its shadow. */
 .ambient-tile-grid {
   position: absolute;
-}
-
-/* Opaque cover cells reproduce the shell background so hidden tile pixels blend into the menu
- * background. */
-.ambient-tile-cell {
-  position: absolute;
-  background: radial-gradient(120% 90% at 50% 38%, #3a2617 0%, #241810 45%, #150e09 100%);
-  background-attachment: fixed;
-  transition: opacity 500ms ease;
 }
 
 /* Corners: brand and stats top-left, fan reference top-right. */
