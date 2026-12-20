@@ -202,7 +202,9 @@ export function TutorialCoach({
           key={i}
           className="tutorial-ring"
           style={{ left: r.x - RING_PAD, top: r.y - RING_PAD, width: r.w + RING_PAD * 2, height: r.h + RING_PAD * 2 }}
-        />
+        >
+          <span className="tutorial-ring-glow" />
+        </div>
       ))}
       <aside ref={cardRef} className={`tutorial-card tutorial-card--${layout} tutorial-card--${placement}`} aria-live="polite">
         <span className="tutorial-card-count">

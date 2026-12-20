@@ -2960,23 +2960,41 @@
   box-shadow: inset 0 0 0 1px rgba(233, 197, 134, 0.06);
 }
 
-@keyframes mlTurnPulse {
-  0%,
-  100% {
-    box-shadow:
-      inset 0 0 0 1px rgba(255, 138, 61, 0.18),
-      0 0 12px rgba(255, 138, 61, 0.2);
-  }
+/* Pulse the glow by crossfading two fixed shadows: animating box-shadow itself repaints every
+ * frame, while opacity stays on the compositor. */
+@keyframes glow-fade-in {
   50% {
-    box-shadow:
-      inset 0 0 0 1px rgba(255, 138, 61, 0.3),
-      0 0 22px rgba(255, 138, 61, 0.45);
+    opacity: 1;
+  }
+}
+
+@keyframes glow-fade-out {
+  50% {
+    opacity: 0;
   }
 }
 
 .ml-opp-card--active {
+  position: relative;
   border-color: #ff8a3d;
-  animation: mlTurnPulse 2.4s ease-in-out infinite;
+  box-shadow: inset 0 0 0 1px rgba(255, 138, 61, 0.24);
+}
+
+/* Only the outer glow pulses; the faint inner ring stays at its midpoint. */
+.ml-opp-card--active::before,
+.ml-opp-card--active::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  pointer-events: none;
+  animation: glow-fade-out 2.4s ease-in-out infinite;
+  box-shadow: 0 0 12px rgba(255, 138, 61, 0.2);
+}
+
+.ml-opp-card--active::after {
+  opacity: 0;
+  animation-name: glow-fade-in;
+  box-shadow: 0 0 22px rgba(255, 138, 61, 0.45);
 }
 
 .ml-opp-row {
@@ -3510,10 +3528,32 @@
   z-index: 2060;
   pointer-events: none;
   border: 2px solid #e8a33d;
-  box-shadow: 0 0 0 1px rgba(20, 12, 6, 0.8), 0 0 14px rgba(232, 163, 61, 0.55);
-  animation: tutorial-ring-pulse 1.4s ease-in-out infinite;
 }
 
+/* Paint order matters: the two crossfading glows first, then the dark edge on top of both. */
+.tutorial-ring::before,
+.tutorial-ring-glow {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  animation: glow-fade-out 1.4s ease-in-out infinite;
+  box-shadow: 0 0 14px rgba(232, 163, 61, 0.55);
+}
+
+.tutorial-ring-glow {
+  opacity: 0;
+  animation-name: glow-fade-in;
+  box-shadow: 0 0 22px rgba(232, 163, 61, 0.85);
+}
+
+.tutorial-ring::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border: 1px solid rgba(20, 12, 6, 0.8);
+}
+
+/* Only shown on the tutorial's last screen, so its box-shadow pulse stays as it is. */
 .btn-pixel.btn-pixel--tutorial {
   border-color: #e8a33d;
   color: #f4e0bb;
@@ -3524,12 +3564,6 @@
 @keyframes tutorial-button-pulse {
   50% {
     box-shadow: 0 3px 0 #2a1b10, 0 0 22px rgba(232, 163, 61, 0.85);
-  }
-}
-
-@keyframes tutorial-ring-pulse {
-  50% {
-    box-shadow: 0 0 0 1px rgba(20, 12, 6, 0.8), 0 0 22px rgba(232, 163, 61, 0.85);
   }
 }
 
