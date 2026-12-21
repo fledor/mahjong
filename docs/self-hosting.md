@@ -36,6 +36,7 @@ them.
 
   ```text
   mahjong.example.com {
+  	header X-Clacks-Overhead "GNU Terry Pratchett"
   	@ws header Connection *Upgrade*
   	reverse_proxy @ws localhost:8080
   	root * /srv/mahjong/apps/web/dist
